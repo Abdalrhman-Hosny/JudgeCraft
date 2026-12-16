@@ -1,0 +1,62 @@
+# Dev:  docker compose up -d db   then   npm run db:migrate && npm run dev:api / dev:worker
+# Prod: docker compose --profile app up -d --build
+# Secrets come from .env (never committed). Memory limits fit a 2 GB box.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: judgecraft
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=40", "-c", "work_mem=4MB"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:5432:5432"]          # localhost only, never public
+    mem_limit: 512m
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d judgecraft"], interval: 5s, retries: 10 }
+
+  migrate:
+    profiles: [app]
+    build: .
+    command: ["npx", "tsx", "packages/db/src/migrate.ts"]
+    environment:
+      MIGRATE_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/judgecraft
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+
+  api:
+    profiles: [app]
+    build: .
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      COOKIE_SECURE: "true"
+      DATABASE_URL: postgres://judgecraft_app:${APP_DB_PASSWORD}@db:5432/judgecraft
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    mem_limit: 300m
+
+  worker:
+    profiles: [app]
+    build: .
+    command: ["npx", "tsx", "apps/worker/src/index.ts"]
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      JUDGE_MODE: ${JUDGE_MODE:-docker}     # 'mock' is refused in production unless ALLOW_MOCK_JUDGE is set
+      ALLOW_MOCK_JUDGE: ${ALLOW_MOCK_JUDGE:-}
+      DATABASE_URL: postgres://judgecraft_app:${APP_DB_PASSWORD}@db:5432/judgecraft
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    mem_limit: 700m
+
+  caddy:
+    profiles: [app]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { DOMAIN: "${DOMAIN:?set DOMAIN in .env}" }
+    volumes: [./infra/Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, ./apps/web/dist:/srv:ro]
+    depends_on: [api]
+    mem_limit: 100m
+
+volumes: { pgdata: {}, caddy_data: {} }
