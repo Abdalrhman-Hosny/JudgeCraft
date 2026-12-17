@@ -133,7 +133,24 @@ if (!localStorage.getItem(STORAGE_KEYS.levelRates)) {
   writeJsonStorage(STORAGE_KEYS.levelRates, DEFAULT_LEVEL_RATES);
 }
 
+// Live data from the API. Text is escaped once here because the page templates insert it as HTML.
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LIVE = { problems: null, students: null, csrf: '' };
+async function loadLive() {
+  try {
+    const get = async (p) => { const r = await fetch('/api/v1' + p, { credentials: 'same-origin' }); if (!r.ok) throw new Error(p); return r.json(); };
+    const [me, probs, studs] = await Promise.all([get('/auth/me'), get('/problems'), get('/admin/students')]);
+    LIVE.csrf = me.csrfToken;
+    LIVE.problems = probs.problems.map((p) => ({ id: 'prob-' + p.id, titleAr: esc(p.title), titleEn: esc(p.title), level: p.level_id, topicAr: '—', topicEn: '—',
+      sourceType: 'topic', sourceAr: 'توبيك', sourceEn: 'Topic', solved: 0, points: p.points, status: 'published' }));
+    LIVE.students = studs.students.map((x) => ({ rank: x.rank, nameAr: esc(x.full_name), nameEn: esc(x.full_name), level: x.current_level || 1, points: x.points_total,
+      lastAr: x.last_active ? new Date(x.last_active).toLocaleDateString('ar-EG') : '—', lastEn: x.last_active ? new Date(x.last_active).toLocaleDateString('en-GB') : '—',
+      solvedCount: x.solved, attemptsCount: 0 }));
+  } catch (_) { /* keep the sample data if the API is unreachable */ }
+}
+
 function getProblemsStore() {
+  if (LIVE.problems) return LIVE.problems;
   const list = readJsonStorage(STORAGE_KEYS.problems, DEFAULT_PROBLEMS);
   return Array.isArray(list) ? list : JSON.parse(JSON.stringify(DEFAULT_PROBLEMS));
 }
@@ -154,6 +171,7 @@ function setContestsStore(list) {
 }
 
 function getStudentsStore() {
+  if (LIVE.students) return LIVE.students;
   const list = readJsonStorage(STORAGE_KEYS.students, DEFAULT_STUDENTS);
   return Array.isArray(list) ? list : JSON.parse(JSON.stringify(DEFAULT_STUDENTS));
 }
@@ -2364,14 +2382,16 @@ navItems.forEach(item => {
   });
 });
 
-applyTheme();
-applyLanguage();
-setActiveNav(currentPage);
+loadLive().finally(() => {
+  applyTheme();
+  applyLanguage();
+  setActiveNav(currentPage);
+});
 
 const sidebarLogoutBtn = document.getElementById('sidebarLogoutBtn');
 if (sidebarLogoutBtn) {
   sidebarLogoutBtn.addEventListener('click', () => {
-    const msg = currentLang === 'ar' ? 'تم تسجيل الخروج بنجاح.' : 'Logged out successfully.';
-    alert(msg);
+    fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'x-csrf-token': LIVE.csrf } })
+      .finally(() => location.replace('/admin/login-page/'));
   });
 }
