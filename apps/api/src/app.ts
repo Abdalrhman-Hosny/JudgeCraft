@@ -11,7 +11,7 @@ import { submissionRoutes } from './routes/submissions.ts';
 import { eventRoutes } from './routes/events.ts';
 import { isProd } from './config.ts';
 
-export async function buildApp(boss: PgBoss) {
+export async function buildApp(boss: PgBoss | null) {
   const app = Fastify({
     logger: isProd ? { redact: ['req.headers.cookie', 'req.headers.authorization'] } : false,
     trustProxy: true, // behind Caddy

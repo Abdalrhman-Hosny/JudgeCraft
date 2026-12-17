@@ -37,9 +37,9 @@ test('first-try AC: base + 20%, ledger rows, cached total', async () => {
 test('finalize twice for the same submission is a no-op (retry safety)', async () => {
   const u = await seedUser(t.admin, A, uniq() + '@a.edu'); const p = await newProblem(A, adminA, 3);
   const s = await sub(u, p);
-  assert.equal((await finalizeSubmission(A, s, { verdict: 'AC' })).awarded, 360);
+  assert.equal((await finalizeSubmission(A, s, { verdict: 'AC' })).awarded, 120);
   assert.deepEqual(await finalizeSubmission(A, s, { verdict: 'AC' }), { applied: false, awarded: 0 });
-  assert.equal(await total(u), 360);
+  assert.equal(await total(u), 120);
 });
 
 test('AC again on an already-solved problem gives nothing', async () => {

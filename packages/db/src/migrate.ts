@@ -20,8 +20,9 @@ export async function migrate(opts?: { url?: string; appPassword?: string; log?:
     // application role: not superuser, cannot bypass RLS
     const exists = await client.query(`SELECT 1 FROM pg_roles WHERE rolname = 'judgecraft_app'`);
     const verb = exists.rowCount ? 'ALTER' : 'CREATE';
+    const flags = exists.rowCount ? '' : 'NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE'; // managed DBs forbid altering these
     const { rows } = await client.query(
-      `SELECT format('${verb} ROLE judgecraft_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L', $1::text) AS q`,
+      `SELECT format('${verb} ROLE judgecraft_app LOGIN ${flags} PASSWORD %L', $1::text) AS q`,
       [appPassword],
     );
     await client.query(rows[0].q);
@@ -43,7 +44,7 @@ export async function migrate(opts?: { url?: string; appPassword?: string; log?:
         throw new Error(`migration ${file} failed: ${(e as Error).message}`);
       }
     }
-    await installQueue(client, url, log);
+    if (!process.env.SKIP_QUEUE) await installQueue(client, url, log);
     log('migrations up to date');
   } finally {
     await client.end();

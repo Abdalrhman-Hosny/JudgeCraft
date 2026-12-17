@@ -1,3 +1,5 @@
+import { createJudge } from '../../../worker/src/judge.ts';
+import { processSubmission } from '../../../worker/src/process.ts';
 import type { FastifyInstance } from 'fastify';
 import type PgBoss from 'pg-boss';
 import { languageFromFilename, submitSchema } from '@jc/shared';
@@ -12,7 +14,7 @@ const id = (v: unknown) => {
   return n;
 };
 
-export function submissionRoutes(boss: PgBoss) {
+export function submissionRoutes(boss: PgBoss | null) {
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', authenticate);
 
@@ -49,7 +51,9 @@ export function submissionRoutes(boss: PgBoss) {
       });
 
       // enqueue AFTER commit; a reaper for stuck PENDING rows comes with the Judge step
-      await enqueueJudge(boss, { submissionId: sub.id, collegeId: req.user!.collegeId! });
+      const job = { submissionId: sub.id, collegeId: req.user!.collegeId! };
+      if (boss) await enqueueJudge(boss, job);
+      else await processSubmission(createJudge(), job, true); // serverless: no worker process
       return reply.code(202).send({ submissionId: sub.id, verdict: 'PENDING' });
     });
 
