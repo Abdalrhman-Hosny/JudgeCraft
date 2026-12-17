@@ -75,6 +75,13 @@ async function problemPage(id) {
     catch (e) { err.textContent = message(e); }
     send.disabled = false;
   } }, 'إرسال');
+  const word = h('input', { placeholder: 'كلمة إنجليزي من المسألة', maxLength: 40, dir: 'ltr' }), meaning = h('p', { className: 'text' });
+  const translate = h('button', { onclick: async () => {
+    translate.disabled = true; meaning.textContent = '...';
+    try { meaning.textContent = (await api(`/problems/${id}/translate`, { word: word.value.trim() })).meaning; }
+    catch (e) { meaning.textContent = ({ 400: 'اكتب من كلمة لـ 3 كلمات إنجليزي', 422: 'الكلمة دي مش موجودة في المسألة', 503: 'الترجمة لسه متفعلتش' })[e.status] || message(e); }
+    translate.disabled = false;
+  } }, 'ترجم الكلمة');
   const part = (title, text) => text ? [h('h4', {}, title), h('p', { className: 'text' }, text)] : [];
   frame('#problems', h('div', { className: 'cols' },
     h('div', { className: 'card' }, h('h2', {}, p.title),
@@ -82,7 +89,7 @@ async function problemPage(id) {
       h('span', { className: 'tag' }, `${p.timeLimitMs / 1000} ثانية · ${p.memoryLimitMb} ميجا`),
       h('p', { className: 'text' }, p.statementMd), part('المدخلات', p.inputMd), part('المخرجات', p.outputMd),
       (p.samples || []).map(s => h('pre', {}, `Input:\n${s.input}\nOutput:\n${s.output}`))),
-    h('div', {}, h('div', { className: 'card' }, h('h3', {}, 'ارفع ملف الحل'), h('div', { className: 'row' }, file, h('span', { className: 'tag blue' }, 'اللغة من الامتداد'), send), err),
+    h('div', {}, h('div', { className: 'card' }, h('h3', {}, 'ترجمة كلمة'), word, translate, meaning), h('div', { className: 'card' }, h('h3', {}, 'ارفع ملف الحل'), h('div', { className: 'row' }, file, h('span', { className: 'tag blue' }, 'اللغة من الامتداد'), send), err),
       h('div', { className: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, ['#', 'النتيجة', 'الوقت', 'الذاكرة'].map(t => h('th', {}, t)))), rows)), h('div', { className: 'card hint' }, h('h3', {}, 'جربت 3 محاولات، محتاج تلميح؟'), h('p', {}, 'التلميحات لسه بتتعمل.'), h('button', { disabled: true }, 'اطلب تلميح')))));
   await load();
 }

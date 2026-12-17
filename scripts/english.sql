@@ -1,0 +1,6 @@
+UPDATE problems SET title='Sum of Digits', statement_md='Read an integer n and print the sum of its digits.', input_md='One line containing n (1 ≤ n ≤ 10^9)', output_md='The sum of the digits' WHERE slug='digit-sum';
+UPDATE problems SET title='Maximum Element', statement_md='Read n followed by n integers, and print the largest one.', input_md='n (1 ≤ n ≤ 1000), then n integers', output_md='The largest integer' WHERE slug='max-of-n';
+UPDATE problems SET title='Count the Vowels', statement_md='Read a lowercase word and print how many vowels (a e i o u) it contains.', input_md='A word of length 1 to 1000', output_md='The count' WHERE slug='count-vowels';
+UPDATE problems SET title='Sum from 1 to n', statement_md='Read n and print the sum of all integers from 1 to n.', input_md='n (1 ≤ n ≤ 10^9)', output_md='The sum. Watch out for integer overflow' WHERE slug='sum-1-to-n';
+UPDATE problems SET title='Sort the Numbers', statement_md='Sort the given integers in ascending order.', input_md='n (1 ≤ n ≤ 100000), then n integers', output_md='The sorted integers separated by spaces' WHERE slug='sort-numbers';
+UPDATE problems SET title='Climbing Stairs', statement_md='You can climb one or two steps at a time. In how many distinct ways can you climb n steps?', input_md='n (1 ≤ n ≤ 80)', output_md='The number of ways' WHERE slug='stairs';
