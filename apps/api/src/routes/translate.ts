@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withTenant } from '@jc/db';
 import { AppError, badRequest, notFound } from '../lib/errors.ts';
+import { askAi } from '../lib/ai.ts';
 import { authenticate } from '../lib/auth-hook.ts';
 
 // 1 to 3 English words only: not a sentence, not a question to the model
@@ -22,26 +23,11 @@ export async function translateRoutes(app: FastifyInstance) {
     // only words that really appear in this problem (the input is letters only, so safe inside a RegExp)
     if (!new RegExp(`\\b${word}\\b`, 'i').test(text)) throw new AppError(422, 'word_not_in_problem');
 
-    const key = process.env.AI_API_KEY;
-    if (!key) throw new AppError(503, 'ai_not_configured');
-    const res = await fetch('https://abliterator.ai/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: 'deepseek-v4.1-flash-abliterated',
-        max_tokens: 800,
-        messages: [
-          { role: 'system', content: 'You translate one English word or short term into Arabic, using the problem text only to pick the right meaning. '
-            + 'Reply in Arabic with the meaning and one short line explaining the term. Never translate, summarise or explain the problem, and never hint at a solution.' },
-          { role: 'user', content: `<problem>\n${text}\n</problem>\nTerm: ${word}` },
-        ],
-      }),
-      signal: AbortSignal.timeout(30_000),
-    }).catch(() => null);
-    if (!res?.ok) throw new AppError(502, 'ai_failed');
-    const data = await res.json() as { choices?: { message?: { content?: string } }[] };
-    const meaning = data.choices?.[0]?.message?.content?.trim();
+    if (!process.env.AI_API_KEY) throw new AppError(503, 'ai_not_configured');
+    const meaning = await askAi(
+      'Translate the term into Arabic as it is used in the problem. Reply with the Arabic translation ONLY: a few words, no explanation, no punctuation, no extra lines.',
+      `<problem>\n${text}\n</problem>\nTerm: ${word}`);
     if (!meaning) throw new AppError(502, 'ai_failed');
-    return { meaning: meaning.slice(0, 500) };
+    return { meaning: meaning.split('\n')[0].slice(0, 60) };
   });
 }

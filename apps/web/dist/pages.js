@@ -5,21 +5,23 @@ const table = (head, rows) => h('table', {}, h('tr', {}, head.map(t => h('th', {
 const bar = (label, value) => h('div', {}, h('div', {}, `${label}: ${value}%`), h('progress', { value, max: 100, style: 'width:100%' }));
 const go = (href, text) => h('a', { href, className: 'pill on' }, text);
 const chips = rows => rows.map(r => r.map((c, i) => i > 3 ? h('span', { className: 'tag ' + (c[0] === '-' ? 'WA' : 'AC') }, c) : c));
-const questions = [
-  ['ما ناتج جمع الأرقام من 1 لـ 4؟', ['4', '10', '15', '24'], 1],
-  ['تعقيد البحث الثنائي؟', ['O(n)', 'O(log n)', 'O(n²)'], 1],
-  ['الـ BFS بيستخدم أنهي هيكل؟', ['Stack', 'Queue', 'Heap'], 1]
-];
-let answers = [];
+let questions = [], answers = [], result = null;
+async function finish() {
+  frame('#quiz', card('بنصحح إجاباتك…'));
+  try {
+    result = await api('/quiz/submit', { answers: questions.map((q, i) => answers[i] ?? null) });
+    location.hash = '#result';
+  } catch (e) { frame('#quiz', card(message(e))); }
+}
 function quiz(i) {
-  const [text, options] = questions[i];
+  const { text, options } = questions[i];
   const move = n => frame('#quiz', quiz(n));
-  return card(`كويز تحديد المستوى · سؤال ${i + 1} من ${questions.length}`, demo(),
+  return card(`كويز تحديد المستوى · سؤال ${i + 1} من ${questions.length}`,
     h('progress', { value: i + 1, max: questions.length, style: 'width:100%' }), h('h3', {}, text),
     options.map((o, n) => h('label', { className: 'opt' },
       h('input', { type: 'radio', name: 'q', checked: answers[i] === n, onchange: () => answers[i] = n }), ' ' + o)),
     i ? h('button', { onclick: () => move(i - 1) }, 'السابق') : null, ' ',
-    h('button', { className: 'main', onclick: () => i + 1 < questions.length ? move(i + 1) : location.hash = '#result' }, i + 1 < questions.length ? 'التالي' : 'إنهاء'));
+    h('button', { className: 'main', onclick: () => i + 1 < questions.length ? move(i + 1) : finish() }, i + 1 < questions.length ? 'التالي' : 'إنهاء'));
 }
 const pages = {
   '#home': async () => {
@@ -36,11 +38,15 @@ const pages = {
         h('div', {},
           h('div', { className: 'card green' }, h('h3', {}, 'خريطة طريق كليتك'), h('p', {}, 'فيديوهات شرح لكل توبيك من كليتك، ميزة مدفوعة.'), h('button', {}, 'اعرف أكتر'))))];
   },
-  '#quiz': () => { answers = []; return [quiz(0)]; },
+  '#quiz': async () => { ({ questions } = await api('/quiz')); answers = []; return [quiz(0)]; },
   '#result': () => {
-    const score = Math.round(questions.filter((q, i) => q[2] === answers[i]).length * 100 / questions.length);
-    return [h('div', { className: 'half' }, card('نتيجتك', demo(), h('div', { className: 'ring', style: `background:conic-gradient(#12b76a ${score}%,#e2e8f0 0)` }, h('b', {}, score + '%')), h('p', {}, score < 50 ? 'راجع المستوى اللي قبله' : score < 100 ? 'تقدر تدخل المستوى، وركز على التوبيكس الضعيفة' : 'تقدر تنتقل للمستوى اللي بعده'), go('#home', 'الرئيسية')), card('التوبيكس اللي محتاجة مذاكرة', demo(), bar('DP أساسي (غلط)', 60), bar('رسوم أساسية (غلط)', 40), bar('Backtracking (غلط)', 20))),
-      card('تقرير الذكاء الاصطناعي', h('p', {}, 'هيظهر هنا بعد ربط الـ AI.'))];
+    if (!result) return [card('لسه معملتش الكويز', go('#quiz', 'ابدأ الكويز'))];
+    const { score, weak, report } = result;
+    return [h('div', { className: 'half' },
+      card('نتيجتك', h('div', { className: 'ring', style: `background:conic-gradient(#12b76a ${score}%,#e2e8f0 0)` }, h('b', {}, score + '%')),
+        h('p', {}, score < 50 ? 'راجع المستوى اللي قبله' : score < 100 ? 'تقدر تدخل المستوى، وركز على التوبيكس الضعيفة' : 'تقدر تنتقل للمستوى اللي بعده'), go('#home', 'الرئيسية')),
+      card('التوبيكس اللي محتاجة مذاكرة', weak.length ? weak.map(w => bar(w.name + ' (غلط)', w.wrong)) : h('p', {}, 'مفيش'))),
+      card('تقرير الذكاء الاصطناعي', h('p', { className: 'text' }, report || 'التقرير مش متاح دلوقتي.'))];
   },
   '#rank': async () => {
     const { me, students } = await api('/leaderboard');
