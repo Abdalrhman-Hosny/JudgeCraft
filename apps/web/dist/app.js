@@ -28,7 +28,7 @@ function frame(active, ...content) {
     h('div', {}, points, h('button', { title: 'خروج', className: 'av', onclick: async () => { await api('/auth/logout', null, 'POST'); user = null; document.body.className = ''; route(); } }))), ...content);
 }
 function loginPage(register) {
-  location.replace('/admin/login-page/'); // the team's login page is the only one in use
+  if (!location.pathname.startsWith('/admin/')) location.replace('/admin/login-page/'); // the team's login page is the only one in use
   return;
   const field = (placeholder, type = 'text') => h('input', { placeholder, type, required: true });
   const slug = field('كود الكلية'), email = field('الإيميل', 'email'), pass = field('الباسورد', 'password'), name = field('الاسم');
