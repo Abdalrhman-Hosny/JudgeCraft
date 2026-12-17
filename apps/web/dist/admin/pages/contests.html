@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Judge Admin - contests</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body data-standalone-page="contests">
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="uni-logo-box">
+          <img src="../images/batu-logo.png" alt="جامعة برج العرب التكنولوجية - Borg Al Arab Technological University" class="uni-logo-img" />
+        </div>
+        <div class="ta-platform-badge">
+          <span class="ta-cap-icon" aria-hidden="true">🎓</span>
+          <span class="ta-platform-label" data-i18n="ta_platform">إداري</span>
+        </div>
+        <div class="ta-profile-card">
+          <img src="../images/omnia-avatar.jpg" alt="م / امنية عابدين على" class="ta-avatar-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='grid';" />
+          <div class="ta-avatar-fallback" style="display:none;">أ</div>
+          <div class="ta-profile-meta">
+            <strong class="ta-profile-name">م / امنية عابدين على</strong>
+            <span class="ta-profile-email">omniaabden447@gmail.com</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-group">
+          <div class="nav-group-title" data-i18n="grp_analytics">التحليلات</div>
+          <a href="stats.html" class="nav-item" data-page="stats"><span class="nav-label" data-i18n="nav_stats">الإحصائيات</span></a>
+          <a href="reports.html" class="nav-item" data-page="reports"><span class="nav-label" data-i18n="nav_reports">التقارير</span></a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-title" data-i18n="grp_management">الإدارة</div>
+          <a href="students.html" class="nav-item" data-page="students"><span class="nav-label" data-i18n="nav_students">الطلبة</span></a>
+          <a href="question-bank.html" class="nav-item" data-page="question-bank"><span class="nav-label" data-i18n="nav_bank">بنك الأسئلة</span></a>
+          <a href="contests.html" class="nav-item" data-page="contests"><span class="nav-label" data-i18n="nav_contests">المسابقات</span></a>
+          <a href="notifications.html" class="nav-item" data-page="notifications"><span class="nav-label" data-i18n="nav_notifications">الإشعارات</span></a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-title" data-i18n="grp_system">النظام</div>
+          <a href="permissions.html" class="nav-item" data-page="permissions"><span class="nav-label" data-i18n="nav_permissions">الصلاحيات</span></a>
+          <a href="audit-log.html" class="nav-item" data-page="audit-log"><span class="nav-label" data-i18n="nav_audit">سجل التدقيق</span></a>
+          <a href="college-settings.html" class="nav-item" data-page="college-settings"><span class="nav-label" data-i18n="nav_settings">إعدادات الكلية</span></a>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" class="sidebar-logout-btn" id="sidebarLogoutBtn" data-i18n="logout_label">
+          <span>تسجيل خروج</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar topbar-greeting">
+        <div class="topbar-right greeting-user-block">
+          <span class="greeting-sub" data-i18n="good_evening">مساء الخير</span>
+          <strong class="greeting-name" data-i18n="short_name">امنية عابدين</strong>
+        </div>
+        <div class="topbar-left greeting-cluster">
+          <span class="date-pill">
+            <span class="date-dot" aria-hidden="true"></span>
+            <span id="liveDateText" data-i18n="today_date">الخميس، ١٧ ديسمبر</span>
+          </span>
+          <button class="icon-btn topbar-round-btn" id="themeToggle" type="button" title="تبديل الوضع"></button>
+          <button class="lang-btn topbar-pill-btn" id="langBtn" type="button">
+            <span id="langText">EN</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="page-container" id="pageContainer"></section>
+    </main>
+  </div>
+
+  <script>
+    window.__STANDALONE_PAGE__ = "contests";
+  </script>
+  <script src="../js/guard.js"></script><script src="../js/app.js"></script>
+</body>
+</html>

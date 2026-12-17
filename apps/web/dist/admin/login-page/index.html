@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login & Create Account</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="auth-slide-body">
+  <button type="button" class="lang-switch-btn" id="langSwitchBtn" aria-label="Switch language">
+    <i class='bx bx-globe'></i>
+    <span id="langBtnText">العربية</span>
+  </button>
+
+  <div class="auth-container" id="authContainer">
+    <div class="form-box login">
+      <form id="loginForm"><p id="formMsg" role="alert" style="color:#b42318;min-height:1.2em;margin:0"></p>
+        <h1 data-i18n="loginTitle">Login</h1>
+
+        <div class="role-selector" role="tablist" aria-label="Account Role">
+          <button type="button" class="role-tab" id="roleStudentBtn" data-role="student" aria-selected="false">
+            <i class='bx bxs-graduation'></i>
+            <span data-i18n="roleStudent">Student</span>
+          </button>
+          <button type="button" class="role-tab active" id="roleMembersBtn" data-role="members" aria-selected="true">
+            <i class='bx bxs-group'></i>
+            <div class="role-tab-text">
+              <span class="role-main" data-i18n="roleMembers">University Members</span>
+              <span class="role-sub" data-i18n="roleMembersSub">Admin / Academic</span>
+            </div>
+          </button>
+        </div>
+
+        <div class="input-box">
+          <input type="text" id="loginCollege" dir="ltr" placeholder="College code" maxlength="40" required />
+          <i class='bx bxs-school'></i>
+        </div>
+
+        <div class="input-box">
+          <input type="email" id="loginUsername" data-i18n-placeholder="loginUserPh" placeholder="Username or Email" required />
+          <i class='bx bxs-user'></i>
+        </div>
+
+        <div class="input-box">
+          <input type="password" id="loginPassword" data-i18n-placeholder="loginPassPh" placeholder="Password" required />
+          <i class='bx bxs-lock-alt'></i>
+        </div>
+
+        <div class="forgot-link">
+          <a href="#" data-i18n="forgotPass">Forgot password?</a>
+        </div>
+
+        <button type="submit" class="btn-submit" data-i18n="loginBtn">Login</button>
+
+        <p class="social-text" data-i18n="orLoginWith">Or login with</p>
+        <div class="social-icons">
+          <a href="#" title="Google"><i class='bx bxl-google'></i></a>
+          <a href="#" title="Facebook"><i class='bx bxl-facebook'></i></a>
+          <a href="#" title="GitHub"><i class='bx bxl-github'></i></a>
+          <a href="#" title="LinkedIn"><i class='bx bxl-linkedin'></i></a>
+        </div>
+      </form>
+    </div>
+
+    <div class="form-box register">
+      <form id="registerForm"><p id="regMsg" role="alert" style="color:#b42318;min-height:1.2em;margin:0"></p>
+        <h1 data-i18n="registerTitle">Sign Up</h1>
+        <p class="student-only-badge">
+          <i class='bx bxs-graduation'></i>
+          <span data-i18n="studentAccountsOnly">Student accounts only</span>
+        </p>
+
+        <div class="input-box">
+          <input type="text" id="regUsername" data-i18n-placeholder="regUserPh" placeholder="Full Name / Username" required />
+          <i class='bx bxs-user'></i>
+        </div>
+
+        <div class="input-box">
+          <input type="email" id="regEmail" data-i18n-placeholder="regEmailPh" placeholder="Email Address" required />
+          <i class='bx bxs-envelope'></i>
+        </div>
+
+        <div class="input-box select-input-box">
+          <label for="universitySelect" data-i18n="universityLabel">University</label>
+          <select id="universitySelect" required>
+            <option value="" disabled selected data-i18n="universityPh">Select your university</option>
+            <option value="demo" data-i18n="uniBatu">Borg Al Arab Technological University</option>
+            <option value="cairo" data-i18n="uniCairo">Cairo University</option>
+            <option value="alex" data-i18n="uniAlex">Alexandria University</option>
+            <option value="ainshams" data-i18n="uniAinShams">Ain Shams University</option>
+            <option value="mansoura" data-i18n="uniMansoura">Mansoura University</option>
+            <option value="other" data-i18n="uniOther">Other University</option>
+          </select>
+          <i class='bx bxs-institution'></i>
+        </div>
+
+        <div class="input-box">
+          <input type="password" id="regPassword" data-i18n-placeholder="regPassPh" placeholder="Password" required />
+          <i class='bx bxs-lock-alt'></i>
+        </div>
+
+        <button type="submit" class="btn-submit" data-i18n="registerBtn">Create Account</button>
+
+        <p class="social-text" data-i18n="orSignUpWith">Or sign up with</p>
+        <div class="social-icons">
+          <a href="#" title="Google"><i class='bx bxl-google'></i></a>
+          <a href="#" title="Facebook"><i class='bx bxl-facebook'></i></a>
+          <a href="#" title="GitHub"><i class='bx bxl-github'></i></a>
+          <a href="#" title="LinkedIn"><i class='bx bxl-linkedin'></i></a>
+        </div>
+      </form>
+    </div>
+
+    <div class="toggle-box">
+      <div class="toggle-panel toggle-left">
+        <h2 data-i18n="leftHeading">Welcome!</h2>
+        <p data-i18n="leftText">New student? Create your account now.</p>
+        <button type="button" class="btn-toggle" id="registerToggleBtn" data-i18n="leftBtn">Sign Up</button>
+      </div>
+
+      <div class="toggle-panel toggle-right">
+        <h2 data-i18n="rightHeading">Welcome Back!</h2>
+        <p data-i18n="rightText">Already have an account? Sign in now.</p>
+        <button type="button" class="btn-toggle" id="loginToggleBtn" data-i18n="rightBtn">Login</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
