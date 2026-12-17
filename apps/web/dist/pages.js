@@ -23,12 +23,8 @@ function quiz(i) {
 }
 const pages = {
   '#home': async () => {
-    const [{ problems }, { submissions }] = await Promise.all([api('/problems'), api('/me/submissions')]);
+    const [{ problems }, { submissions }, { notifications }] = await Promise.all([api('/problems'), api('/me/submissions'), api('/notifications')]);
     const level = user.currentLevel || 1, pct = v => submissions.length ? Math.round(submissions.filter(s => s.verdict === v).length * 100 / submissions.length) : 0;
-    const skills = [['Backtracking', 78], ['هياكل بيانات', 60], ['DP أساسي', 46], ['رسوم أساسية', 72], ['الرياضيات', 42], ['النصوص', 81]];
-    const point = (v, i) => { const t = Math.PI / 3 * i; return `${100 + v * Math.sin(t)},${100 - v * Math.cos(t)}`; };
-    const radar = h('div', { style: 'text-align:center' });
-    radar.innerHTML = `<svg width="200" height="200" fill="none"><polygon stroke="#d5d8e0" points="${skills.map((s, i) => point(90, i)).join(' ')}"/><polygon stroke="#12b76a" stroke-width="2" fill="#12b76a33" points="${skills.map((s, i) => point(s[1] * .9, i)).join(' ')}"/></svg>`;
     const box = n => { const all = problems.filter(p => p.level_id == n), done = all.filter(p => p.solved).length, v = all.length ? Math.round(done * 100 / all.length) : 0;
       return h('div', { className: 'lvl' }, h('div', { className: 'row' }, h('b', {}, `المستوى ${n}`), h('span', { className: 'tag AC' }, n > level ? 'مقفول' : v + '%')), h('h3', {}, levels[n]),
         h('div', { className: 'track' }, h('i', { style: `width:${v}%` })), h('small', {}, n > level ? 'اجتز كويز المستوى' : `${done} / ${all.length} مسألة`)); };
@@ -36,8 +32,8 @@ const pages = {
       h('div', { className: 'two' },
         h('div', {}, card('المستويات', h('div', { className: 'half' }, [1, 2, 3, 4].map(box))),
           h('div', { className: 'half' }, card('نتائج محاولاتك', ['AC', 'WA', 'TLE'].map(v => h('span', { className: 'tag ' + v }, `${v} ${pct(v)}%`))),
-            card('الإشعارات', demo(), h('p', {}, 'تمت إضافة مسألة جديدة في المستوى 2'), h('p', {}, 'هاكاثون الكلية متاح، احجز مقعدك')))),
-        h('div', {}, card('مهاراتك في التوبيكس', demo(), radar, skills.map(([n, v]) => h('div', { className: 'row' }, n, h('span', { className: 'tag ' + (v >= 70 ? 'AC' : v >= 50 ? 'TLE' : 'WA') }, v + '%')))),
+            card('الإشعارات', notifications.length ? notifications.map(n => h('p', {}, ({ new_problem: 'اتضافت مسألة جديدة', points_awarded: 'كسبت نقاط جديدة' })[n.type] || 'إشعار')) : h('p', {}, 'مفيش إشعارات')))),
+        h('div', {},
           h('div', { className: 'card green' }, h('h3', {}, 'خريطة طريق كليتك'), h('p', {}, 'فيديوهات شرح لكل توبيك من كليتك، ميزة مدفوعة.'), h('button', {}, 'اعرف أكتر'))))];
   },
   '#quiz': () => { answers = []; return [quiz(0)]; },
@@ -46,19 +42,21 @@ const pages = {
     return [h('div', { className: 'half' }, card('نتيجتك', demo(), h('div', { className: 'ring', style: `background:conic-gradient(#12b76a ${score}%,#e2e8f0 0)` }, h('b', {}, score + '%')), h('p', {}, score < 50 ? 'راجع المستوى اللي قبله' : score < 100 ? 'تقدر تدخل المستوى، وركز على التوبيكس الضعيفة' : 'تقدر تنتقل للمستوى اللي بعده'), go('#home', 'الرئيسية')), card('التوبيكس اللي محتاجة مذاكرة', demo(), bar('DP أساسي (غلط)', 60), bar('رسوم أساسية (غلط)', 40), bar('Backtracking (غلط)', 20))),
       card('تقرير الذكاء الاصطناعي', h('p', {}, 'هيظهر هنا بعد ربط الـ AI.'))];
   },
-  '#rank': () => [card('الترتيب داخل الكلية', demo(), table(['الرانك', 'الطالب', 'المستوى', 'النقاط'], [[1, 'طالب (1)', 3, '2,150'], [2, 'طالب (2)', 2, '1,640'], [3, 'طالب (3)', 2, '1,240']]))],
-  '#contest': () => [card('هاكاثون الكلية', demo(), h('p', {}, 'المستوى 2 · 18 / 40 مقعد'),
-      h('button', { className: 'main', onclick: e => { e.target.textContent = 'تم الحجز (تجريبي)'; e.target.disabled = true; } }, 'احجز مقعدي')),
-    card('لوحة النتائج (متجمدة في آخر ساعة)', table(['الترتيب', 'الطالب', 'حل', 'الوقت', 'A', 'B', 'C'], chips([[1, 'طالب (1)', 3, 142, '+12', '+48', '+82'], [2, 'طالب (2)', 3, 171, '+20', '+61', '+90'], [3, 'طالب (3)', 2, 75, '+15', '+60', '-1']])))],
+  '#rank': async () => {
+    const { me, students } = await api('/leaderboard');
+    return [card('الترتيب داخل الكلية', table(['الرانك', 'الطالب', 'المستوى', 'المحلول', 'النقاط'], students.map(s => [s.rank, s.id == me ? `${s.full_name} (أنت)` : s.full_name, s.current_level || '-', s.solved, s.points_total])))];
+  },
+  '#contest': () => [card('هاكاثون الكلية', h('p', {}, 'المسابقات لسه بتتعمل.'))],
   '#admin': async () => {
     if (user.role === 'student') return [card('غير مسموح')];
     const { problems } = await api('/problems');
-    const side = h('div', { className: 'card side' }, ['نظرة عامة', 'الطلبة', 'المسائل', 'بنك الأسئلة (Excel)', 'المسابقات', 'الإشعارات', 'الادمن والصلاحيات', 'التقارير'].map(t => h('a', { className: t === 'الطلبة' ? 'on' : '' }, t)));
+    const { students } = await api('/admin/students');
     const stat = (t, v) => h('div', { className: 'card' }, t, h('div', { className: 'big' }, v));
-    return [h('div', { className: 'two', style: 'grid-template-columns:1fr 3fr' }, side, h('div', {},
-      h('div', { className: 'row' }, h('h2', {}, 'الطلبة'), demo(), h('input', { placeholder: 'ابحث عن طالب', style: 'width:240px' }), h('button', { className: 'main' }, 'دعوة ادمن')),
-      h('div', { className: 'cols' }, stat('عدد الطلبة', 5), stat('متوسط النقاط', '1,262'), stat('مسائل حُلّت اليوم', 7)),
-      card('', table(['الرانك', 'الطالب', 'المستوى', 'النقاط', 'آخر نشاط'], [[1, 'طالب (1)', 3, '2,150', 'اليوم'], [2, 'طالب (2)', 2, '1,640', 'اليوم'], [3, 'طالب (3)', 2, '1,240', 'أمس'], [4, 'طالب (4)', 1, '720', 'من 3 أيام'], [5, 'طالب (5)', 1, '560', 'من 5 أيام']])),
-      card('المسائل المنشورة', table(['المسألة', 'المستوى', 'النقاط'], problems.map(p => [p.title, p.level_id, p.points])))))];
+    const body = h('div'), search = h('input', { placeholder: 'ابحث عن طالب' });
+    const draw = () => body.replaceChildren(table(['الرانك', 'الطالب', 'المستوى', 'النقاط', 'آخر نشاط'], students.filter(s => s.full_name.includes(search.value)).map(s => [s.rank, s.full_name, s.current_level || '-', s.points_total, s.last_active ? new Date(s.last_active).toLocaleDateString('ar-EG') : '-'])));
+    search.oninput = draw; draw();
+    return [h('div', { className: 'cols' }, stat('عدد الطلبة', students.length), stat('متوسط النقاط', students.length ? Math.round(students.reduce((t, s) => t + s.points_total, 0) / students.length) : 0), stat('المسائل المنشورة', problems.length)),
+      card('الطلبة', search, body),
+      card('المسائل المنشورة', table(['المسألة', 'المستوى', 'النقاط'], problems.map(p => [p.title, p.level_id, p.points])))];
   }
 };

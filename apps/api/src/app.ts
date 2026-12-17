@@ -8,6 +8,7 @@ import { AppError } from './lib/errors.ts';
 import { authRoutes } from './routes/auth.ts';
 import { problemRoutes } from './routes/problems.ts';
 import { submissionRoutes } from './routes/submissions.ts';
+import { statsRoutes } from './routes/stats.ts';
 import { eventRoutes } from './routes/events.ts';
 import { isProd } from './config.ts';
 
@@ -39,6 +40,7 @@ export async function buildApp(boss: PgBoss | null) {
   await app.register(authRoutes, { prefix: '/api/v1/auth' });
   await app.register(problemRoutes, { prefix: '/api/v1/problems' });
   await app.register(submissionRoutes(boss), { prefix: '/api/v1' });
+  await app.register(statsRoutes, { prefix: '/api/v1' });
   await app.register(eventRoutes, { prefix: '/api/v1' });
   return app;
 }
