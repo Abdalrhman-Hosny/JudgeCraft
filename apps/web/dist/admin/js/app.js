@@ -568,18 +568,13 @@ function renderPage(pageKey) {
           </div>
 
           <div class="form-group">
-            <label for="problemSubject">${ar ? 'اختيار المادة' : 'Select Subject'}</label>
-            <select id="problemSubject">
-              <option value="programming-1">${ar ? 'أساسيات البرمجة (Programming 1)' : 'Programming 1'}</option>
-              <option value="data-structures">${ar ? 'هياكل البيانات (Data Structures)' : 'Data Structures'}</option>
-              <option value="algorithms">${ar ? 'تصميم وتحليل الخوارزميات (Algorithms)' : 'Algorithms'}</option>
-              <option value="oop-java">${ar ? 'البرمجة الكائنية Java (OOP)' : 'Object-Oriented Programming (Java)'}</option>
-            </select>
+            <label for="problemSubject">${ar ? 'المستوى والتوبيك' : 'Level & Topic'}</label>
+            <select id="problemSubject"><optgroup label="المستوى 1"><option value="1">المستوى 1 - رياضيات ومحاكاة</option><option value="1">المستوى 1 - نصوص وبت وتكرار ذاتي</option><option value="1">المستوى 1 - ترتيب وطمع</option><option value="1">المستوى 1 - بحث ومجاميع تراكمية</option></optgroup><optgroup label="المستوى 2"><option value="2">المستوى 2 - Backtracking وبناء</option><option value="2">المستوى 2 - هياكل بيانات</option><option value="2">المستوى 2 - DP أساسي</option><option value="2">المستوى 2 - رسوم أساسية (BFS وDFS)</option></optgroup><optgroup label="المستوى 3"><option value="3">المستوى 3 - DP متقدم</option><option value="3">المستوى 3 - أقصر المسارات</option><option value="3">المستوى 3 - الأشجار</option><option value="3">المستوى 3 - استعلامات النطاقات</option><option value="3">المستوى 3 - الرياضيات</option></optgroup><optgroup label="المستوى 4"><option value="4">المستوى 4 - رسوم متقدمة</option><option value="4">المستوى 4 - النصوص</option><option value="4">المستوى 4 - الهندسة</option><option value="4">المستوى 4 - تقنيات متقدمة</option><option value="4">المستوى 4 - تحدي نهائي</option></optgroup></select>
           </div>
 
           <div class="form-group">
-            <label for="problemScore">${ar ? 'الدرجة' : 'Score / Grade'}</label>
-            <input id="problemScore" type="number" min="1" max="1000" value="100" required />
+            <label for="problemScore">${ar ? 'النقاط (100 لكل مسألة في كل المستويات)' : 'Points (100 per problem, all levels)'}</label>
+            <input id="problemScore" readonly type="number" min="1" max="1000" value="100" required />
           </div>
 
           <div class="form-group">
@@ -591,6 +586,15 @@ function renderPage(pageKey) {
           <div class="form-group full">
             <label for="problemStatement">${ar ? 'كتابة المسألة' : 'Problem Statement'}</label>
             <textarea id="problemStatement" rows="6" required placeholder="${ar ? 'اكتب نص المسألة والمدخلات والمخرجات المطلوبة...' : 'Write problem statement, input, and expected output...'}"></textarea>
+          </div><div class="form-group">
+            <label for="problemTimeLimit">${ar ? 'حد الوقت (ثواني)' : 'Time limit (seconds)'}</label>
+            <input id="problemTimeLimit" type="number" min="1" max="10" value="1" required />
+          </div><div class="form-group">
+            <label for="problemMemLimit">${ar ? 'حد الذاكرة (ميجا)' : 'Memory limit (MB)'}</label>
+            <input id="problemMemLimit" type="number" min="16" max="1024" value="256" required />
+          </div><div class="form-group full">
+            <label for="problemHintNotes">${ar ? 'ملاحظات الحل (يعتمد عليها تلميح الذكاء الاصطناعي)' : 'Solution notes (used for AI hints)'}</label>
+            <textarea id="problemHintNotes" rows="3" required placeholder="${ar ? 'فكرة الحل بدون كود' : 'Solution idea, no code'}"></textarea>
           </div>
 
           <div class="form-group full solution-matcher-box">
@@ -603,6 +607,8 @@ function renderPage(pageKey) {
                 <select id="matchModeSelect">
                   <option value="strict">${ar ? 'مطابقة دقيقة (حرف بحرف)' : 'Strict Match (Exact)'}</option>
                   <option value="trim" selected>${ar ? 'تجاهل المسافات والأسطر الفارغة' : 'Ignore Whitespace & Blank Lines'}</option>
+                  <option value="float">${ar ? 'أرقام عشرية بفارق مسموح' : 'Floats with tolerance'}</option>
+                  <option value="checker">${ar ? 'Checker مخصص' : 'Custom checker'}</option>
                   <option value="case-insensitive">${ar ? 'تجاهل حالة الأحرف والمسافات' : 'Case-Insensitive & Whitespace'}</option>
                 </select>
                 <button type="button" class="btn-outline" id="testMatchBtn">${ar ? 'اختبار المطابقة مع حل طالب تجريبي' : 'Test Match vs Sample Student'}</button>
@@ -939,15 +945,7 @@ function renderPage(pageKey) {
             <input id="adminEmail" type="email" placeholder="name@example.com" required />
           </div>
 
-          <div class="form-group">
-            <label for="adminPassword">${ar ? 'الباسورد' : 'Password'}</label>
-            <input id="adminPassword" type="password" required />
-          </div>
-
-          <div class="form-group">
-            <label for="adminPasswordConfirm">${ar ? 'تأكيد الباسورد' : 'Confirm Password'}</label>
-            <input id="adminPasswordConfirm" type="password" required />
-          </div>
+          
 
 
           <div class="form-group">
@@ -1063,7 +1061,7 @@ function renderPage(pageKey) {
           </div>
 
           <div class="form-group full" style="flex-direction:row; gap:12px; align-items:center;">
-            <button type="submit" class="btn-primary">${ar ? 'إنشاء الحساب' : 'Create Account'}</button>
+            <button type="submit" class="btn-primary">${ar ? 'إرسال الدعوة' : 'Send Invite'}</button>
             <span id="adminCreateMsg" style="font-size:0.85rem; font-weight:700; color:var(--primary);"></span>
           </div>
         </form>
@@ -1138,8 +1136,8 @@ function renderPage(pageKey) {
           <h3 class="settings-card-title">${ar ? 'قواعد النقاط والتلميح' : 'Points & Hints Rules'}</h3>
           <div class="settings-stack">
             <div class="form-group">
-              <label>${ar ? 'نقاط المستويات من 1 إلى 4' : 'Levels 1 to 4 Points'}</label>
-              <input type="text" value="100 / 200 / 300 / 400" />
+              <label>${ar ? 'نقاط كل مسألة' : 'Points per problem'}</label>
+              <input type="text" value="${ar ? '100 في كل المستويات' : '100 at every level'}" />
             </div>
             <div class="form-group">
               <label>${ar ? 'احتساب النقاط' : 'Points Calculation'}</label>
@@ -1410,7 +1408,7 @@ function bindPageEvents(pageKey) {
         const subjectVal = subjectSelect ? subjectSelect.value : 'programming-1';
         const subjectText = subjectSelect.options[subjectSelect.selectedIndex].text;
         const score = Number(document.getElementById('problemScore').value) || 100;
-        const levelFromSubject = subjectVal === 'algorithms' ? 3 : (subjectVal === 'data-structures' || subjectVal === 'oop-java' ? 2 : 1);
+        const levelFromSubject = Number(subjectVal) || 1;
         const fileName = fileInput && fileInput.files.length ? fileInput.files[0].name : (ar ? 'بدون ملف حل' : 'No solution file');
 
         const currentProbs = getProblemsStore();
@@ -1588,14 +1586,7 @@ function bindPageEvents(pageKey) {
       adminForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const email = document.getElementById('adminEmail').value.trim();
-        const pass = document.getElementById('adminPassword').value;
-        const confirmPass = document.getElementById('adminPasswordConfirm').value;
         const msg = document.getElementById('adminCreateMsg');
-        if (pass !== confirmPass) {
-          msg.style.color = '#d92d20';
-          msg.textContent = ar ? 'الباسورد وتأكيد الباسورد غير متطابقين.' : 'Password and confirmation do not match.';
-          return;
-        }
         const rankSelect = document.getElementById('adminAcademicRank');
         const rankLabel = rankSelect ? rankSelect.options[rankSelect.selectedIndex].text : '';
         const scopeVal = document.getElementById('adminScope') ? document.getElementById('adminScope').value : 'all';
@@ -1617,7 +1608,7 @@ function bindPageEvents(pageKey) {
 
         msg.style.color = 'var(--primary)';
         msg.textContent = ar
-          ? `تم إضافة الأدمن (${email}) في اللسته بعدد (${checked.length}) صلاحيات.`
+          ? `تم تجهيز دعوة (${email}) بعدد (${checked.length}) صلاحيات. الشخص هيحط الباسورد بنفسه من رابط الدعوة.`
           : `Added admin (${email}) to the list with (${checked.length}) permissions.`;
 
         adminForm.reset();
