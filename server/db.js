@@ -22,6 +22,30 @@ function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(derived, storedBuf);
 }
 
+const DEFAULT_CSES_TOPICS = [
+  { id: 'top-1-1', level: 1, order: 1, nameAr: 'Introductory Problems', nameEn: 'Introductory Problems', dependsOnAr: '—', dependsOnEn: '—', resources: [] },
+  { id: 'top-1-2', level: 1, order: 2, nameAr: 'Sorting and Searching', nameEn: 'Sorting and Searching', dependsOnAr: 'Introductory Problems', dependsOnEn: 'Introductory Problems', resources: [] },
+  { id: 'top-1-3', level: 1, order: 3, nameAr: 'Sliding Window Problems', nameEn: 'Sliding Window Problems', dependsOnAr: 'Sorting and Searching', dependsOnEn: 'Sorting and Searching', resources: [] },
+  { id: 'top-1-4', level: 1, order: 4, nameAr: 'Bitwise Operations', nameEn: 'Bitwise Operations', dependsOnAr: 'Introductory Problems', dependsOnEn: 'Introductory Problems', resources: [] },
+
+  { id: 'top-2-1', level: 2, order: 1, nameAr: 'Mathematics', nameEn: 'Mathematics', dependsOnAr: 'Introductory Problems', dependsOnEn: 'Introductory Problems', resources: [] },
+  { id: 'top-2-2', level: 2, order: 2, nameAr: 'Dynamic Programming', nameEn: 'Dynamic Programming', dependsOnAr: 'Sorting and Searching', dependsOnEn: 'Sorting and Searching', resources: [] },
+  { id: 'top-2-3', level: 2, order: 3, nameAr: 'Graph Algorithms', nameEn: 'Graph Algorithms', dependsOnAr: 'Dynamic Programming', dependsOnEn: 'Dynamic Programming', resources: [] },
+  { id: 'top-2-4', level: 2, order: 4, nameAr: 'Construction Problems', nameEn: 'Construction Problems', dependsOnAr: 'Sorting and Searching', dependsOnEn: 'Sorting and Searching', resources: [] },
+
+  { id: 'top-3-1', level: 3, order: 1, nameAr: 'Range Queries', nameEn: 'Range Queries', dependsOnAr: 'Dynamic Programming', dependsOnEn: 'Dynamic Programming', resources: [] },
+  { id: 'top-3-2', level: 3, order: 2, nameAr: 'Tree Algorithms', nameEn: 'Tree Algorithms', dependsOnAr: 'Graph Algorithms', dependsOnEn: 'Graph Algorithms', resources: [] },
+  { id: 'top-3-3', level: 3, order: 3, nameAr: 'String Algorithms', nameEn: 'String Algorithms', dependsOnAr: 'Dynamic Programming', dependsOnEn: 'Dynamic Programming', resources: [] },
+  { id: 'top-3-4', level: 3, order: 4, nameAr: 'Counting Problems', nameEn: 'Counting Problems', dependsOnAr: 'Mathematics', dependsOnEn: 'Mathematics', resources: [] },
+  { id: 'top-3-5', level: 3, order: 5, nameAr: 'Additional Problems I', nameEn: 'Additional Problems I', dependsOnAr: 'Tree Algorithms', dependsOnEn: 'Tree Algorithms', resources: [] },
+
+  { id: 'top-4-1', level: 4, order: 1, nameAr: 'Geometry', nameEn: 'Geometry', dependsOnAr: 'Mathematics', dependsOnEn: 'Mathematics', resources: [] },
+  { id: 'top-4-2', level: 4, order: 2, nameAr: 'Advanced Graph Problems', nameEn: 'Advanced Graph Problems', dependsOnAr: 'Graph Algorithms', dependsOnEn: 'Graph Algorithms', resources: [] },
+  { id: 'top-4-3', level: 4, order: 3, nameAr: 'Interactive Problems', nameEn: 'Interactive Problems', dependsOnAr: 'Construction Problems', dependsOnEn: 'Construction Problems', resources: [] },
+  { id: 'top-4-4', level: 4, order: 4, nameAr: 'Advanced Techniques', nameEn: 'Advanced Techniques', dependsOnAr: 'Range Queries', dependsOnEn: 'Range Queries', resources: [] },
+  { id: 'top-4-5', level: 4, order: 5, nameAr: 'Additional Problems II', nameEn: 'Additional Problems II', dependsOnAr: 'Advanced Techniques', dependsOnEn: 'Advanced Techniques', resources: [] }
+];
+
 function createInitialSeed() {
   const adminPass = hashPassword('Bhsnyb27621@@@');
 
@@ -53,7 +77,7 @@ function createInitialSeed() {
       }
     ],
     sessions: [],
-    topics: [],
+    topics: JSON.parse(JSON.stringify(DEFAULT_CSES_TOPICS)),
     problems: [],
     questionBank: [],
     quizSettings: {
@@ -95,7 +119,12 @@ function ensureLocalDb() {
     return seed;
   }
   try {
-    return JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+    const db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+    if (!Array.isArray(db.topics) || !db.topics.length) {
+      db.topics = JSON.parse(JSON.stringify(DEFAULT_CSES_TOPICS));
+      fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf8');
+    }
+    return db;
   } catch (_) {
     const seed = createInitialSeed();
     fs.writeFileSync(DB_FILE, JSON.stringify(seed, null, 2), 'utf8');

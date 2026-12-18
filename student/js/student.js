@@ -256,24 +256,28 @@ async function renderStudentPage(pageKey) {
                   </div>
                 ` : ''}
               </div>
-              <p class="field-hint" style="margin-bottom:10px;">${ar ? 'لكل توبيك داخل المستوى' : 'Per topic inside level'}</p>
-              ${data.topicsProgress.map(t => `
-                <div class="bar-row">
-                  <div class="bar-top" style="flex-wrap:wrap; gap:6px;">
-                    <span>${escapeHtml(ar ? t.nameAr : t.nameEn)}</span>
-                    <span style="font-size:0.78rem; font-weight:700;">
-                      <span style="color:var(--primary);">AC ${t.verdicts.ac}%</span> •
-                      <span style="color:#d97706;">WA ${t.verdicts.wa}%</span> •
-                      <span style="color:var(--text-muted);">TLE ${t.verdicts.tle}%</span>
-                    </span>
+              ${data.overallVerdicts.ac + data.overallVerdicts.wa + data.overallVerdicts.tle === 0
+                ? `<p class="field-hint">${ar ? 'لم تقم بأي محاولات في هذا المستوى بعد.' : 'No submissions in this level yet.'}</p>`
+                : `
+                <p class="field-hint" style="margin-bottom:10px;">${ar ? 'لكل توبيك داخل المستوى' : 'Per topic inside level'}</p>
+                ${data.topicsProgress.map(t => `
+                  <div class="bar-row">
+                    <div class="bar-top" style="flex-wrap:wrap; gap:6px;">
+                      <span>${escapeHtml(ar ? t.nameAr : t.nameEn)}</span>
+                      <span style="font-size:0.78rem; font-weight:700;">
+                        <span style="color:var(--primary);">AC ${t.verdicts.ac}%</span> •
+                        <span style="color:#d97706;">WA ${t.verdicts.wa}%</span> •
+                        <span style="color:var(--text-muted);">TLE ${t.verdicts.tle}%</span>
+                      </span>
+                    </div>
+                    <div class="rep-verdict-bar" style="margin:0;">
+                      ${t.verdicts.ac > 0 ? `<div class="rep-seg seg-ac" style="height:10px; flex:${t.verdicts.ac};"></div>` : ''}
+                      ${t.verdicts.wa > 0 ? `<div class="rep-seg seg-wa" style="height:10px; flex:${t.verdicts.wa};"></div>` : ''}
+                      ${t.verdicts.tle > 0 ? `<div class="rep-seg seg-tle" style="height:10px; flex:${t.verdicts.tle};"></div>` : ''}
+                    </div>
                   </div>
-                  <div class="rep-verdict-bar" style="margin:0;">
-                    ${t.verdicts.ac > 0 ? `<div class="rep-seg seg-ac" style="height:10px; flex:${t.verdicts.ac};"></div>` : ''}
-                    ${t.verdicts.wa > 0 ? `<div class="rep-seg seg-wa" style="height:10px; flex:${t.verdicts.wa};"></div>` : ''}
-                    ${t.verdicts.tle > 0 ? `<div class="rep-seg seg-tle" style="height:10px; flex:${t.verdicts.tle};"></div>` : ''}
-                  </div>
-                </div>
-              `).join('')}
+                `).join('')}`
+              }
             </div>
 
             <div class="panel">
@@ -281,7 +285,7 @@ async function renderStudentPage(pageKey) {
                 <h3 class="settings-card-title" style="margin:0;">${ar ? 'الإشعارات' : 'Notifications'}</h3>
                 <button type="button" class="prob-action-link" id="dashAllNotifsBtn">${ar ? 'كل الإشعارات' : 'All Notifications'}</button>
               </div>
-              ${data.notifications.map(n => `
+              ${data.notifications.length ? data.notifications.map(n => `
                 <div class="notif-banner-card src-${escapeHtml(n.source || 'college')}">
                   <div>
                     <div class="field-hint">${n.source === 'system' ? (ar ? 'من النظام' : 'System') : n.source === 'contests' ? (ar ? 'المسابقات' : 'Contests') : (ar ? 'من إدارة الكلية' : 'College Admin')}</div>
@@ -289,7 +293,7 @@ async function renderStudentPage(pageKey) {
                   </div>
                   <span class="field-hint">${escapeHtml(ar ? n.timeAr : (n.timeEn || n.timeAr))}</span>
                 </div>
-              `).join('')}
+              `).join('') : `<p class="field-hint">${ar ? 'لا توجد إشعارات جديدة حالياً.' : 'No new notifications yet.'}</p>`}
             </div>
           </div>
 
@@ -377,19 +381,21 @@ async function renderStudentPage(pageKey) {
 
         <div class="panel">
           <h3 class="settings-card-title">${ar ? 'خريطة التوبيكس في المستوى' : 'Level Topics Roadmap'}</h3>
-          <div class="roadmap-steps">
-            ${data.topics.map((t, idx) => `
-              <div class="roadmap-step">
-                <div class="roadmap-circle ${t.pct === 100 ? '' : t.solved > 0 ? 'pending' : 'idle'}">${idx + 1}</div>
-                <strong>${escapeHtml(ar ? t.nameAr : t.nameEn)}</strong>
-                <span class="field-hint">${t.solved} / ${t.total}</span>
-              </div>
-            `).join('')}
-          </div>
+          ${data.topics.length ? `
+            <div class="roadmap-steps">
+              ${data.topics.map((t, idx) => `
+                <div class="roadmap-step">
+                  <div class="roadmap-circle ${t.pct === 100 ? '' : t.solved > 0 ? 'pending' : 'idle'}">${idx + 1}</div>
+                  <strong>${escapeHtml(ar ? t.nameAr : t.nameEn)}</strong>
+                  <span class="field-hint">${t.solved} / ${t.total}</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<p class="field-hint">${ar ? 'لم تتم إضافة خريطة توبيكس لهذا المستوى من الإدارة بعد.' : 'No roadmap topics have been added for this level yet.'}</p>`}
         </div>
 
         <div class="form-grid" style="margin-bottom:16px;">
-          ${data.topics.map(t => `
+          ${data.topics.length ? data.topics.map(t => `
             <div class="panel" style="margin-bottom:0;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                 <h3 class="settings-card-title" style="margin:0;">${escapeHtml(ar ? t.nameAr : t.nameEn)}</h3>
@@ -399,7 +405,7 @@ async function renderStudentPage(pageKey) {
               <p class="field-hint" style="margin-bottom:12px;">${ar ? `مسائل: ${t.solved} / ${t.total} • مصادر: ${t.resourcesCount}` : `Problems: ${t.solved} / ${t.total} • Resources: ${t.resourcesCount}`}</p>
               <button type="button" class="btn-outline enter-topic-btn" data-tid="${t.id}" style="width:100%;">${ar ? 'ادخل التوبيك' : 'Enter Topic'}</button>
             </div>
-          `).join('')}
+          `).join('') : ''}
         </div>
 
         <div class="panel" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
@@ -765,9 +771,20 @@ async function renderStudentPage(pageKey) {
       if (!state.quizQuestions.length) {
         const qType = state.quizType || 'placement';
         const qData = await apiFetch(`/api/v1/quiz/start?level=${state.quizLevel}&type=${qType}`);
-        state.quizQuestions = qData.questions;
+        state.quizQuestions = qData.questions || [];
         state.quizIndex = 0;
         state.quizAnswers = {};
+      }
+      if (!state.quizQuestions.length) {
+        container.innerHTML = `
+          <div class="panel">
+            <h2 style="margin-bottom:8px;">${ar ? 'الاختبار غير متاح حالياً' : 'Quiz Not Available Yet'}</h2>
+            <p class="page-subtitle" style="margin-bottom:14px;">${ar ? 'لم يتم رفع أسئلة في بنك الأسئلة من قِبل الإدارة بعد. تواصل مع الأدمن لإضافة أسئلة الكويز.' : 'No quiz questions have been uploaded to the Question Bank by the admin yet.'}</p>
+            <button type="button" class="btn-outline" id="backFromEmptyQuizBtn">${ar ? '← رجوع' : '← Back'}</button>
+          </div>
+        `;
+        document.getElementById('backFromEmptyQuizBtn')?.addEventListener('click', () => navigate('level-map'));
+        return;
       }
       const q = state.quizQuestions[state.quizIndex];
       const pct = Math.round(((state.quizIndex + 1) / state.quizQuestions.length) * 100);

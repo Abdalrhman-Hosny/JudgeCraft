@@ -380,8 +380,8 @@ function buildStudentDashboard(db, user) {
   const levelCards = [1, 2, 3, 4].map(lv => {
     const lvProbs = publishedProblems.filter(p => Number(p.level) === lv);
     const solvedInLv = lvProbs.filter(p => solvedSet.has(p.id)).length;
-    const totalInLv = lvProbs.length || (lv === 1 ? 30 : lv === 2 ? 40 : 25);
-    const pct = lvProbs.length ? Math.round((solvedInLv / lvProbs.length) * 100) : 0;
+    const totalInLv = lvProbs.length;
+    const pct = totalInLv ? Math.round((solvedInLv / totalInLv) * 100) : 0;
     const unlocked = lv <= user.level;
     return {
       level: lv,
@@ -562,17 +562,18 @@ const server = http.createServer(async (req, res) => {
       if (!name || !email || password.length < 6) {
         return sendJson(res, 400, { error: 'يرجى إدخال الاسم والبريد وكلمة مرور لا تقل عن 6 أحرف.' });
       }
+      if (!/^[A-Za-z\s.'-]+$/.test(name)) {
+        return sendJson(res, 400, { field: 'name', error: 'يرجى كتابة الاسم بالإنجليزية فقط.' });
+      }
       if ((db.users || []).some(u => u.email.toLowerCase() === email)) {
         return sendJson(res, 409, { field: 'email', error: 'هذا البريد مسجل بالفعل.' });
       }
 
-      const verifyRequired = db.collegeSettings?.verifyEmailOnSignup !== false;
       const newUser = {
         id: 'usr-stu-' + Date.now(),
         name,
         nameEn: name,
         email,
-        emailVerified: !verifyRequired,
         passwordHash: hashPassword(password),
         role: 'student',
         level,
@@ -587,11 +588,13 @@ const server = http.createServer(async (req, res) => {
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
       const csrfToken = crypto.randomBytes(24).toString('hex');
+      const sessionMs = (db.collegeSettings?.sessionMinutes || 60) * 60 * 1000;
+      db.sessions = (db.sessions || []).filter(s => new Date(s.expiresAt).getTime() > Date.now());
       db.sessions.push({
         userId: newUser.id,
         tokenHash,
         csrfToken,
-        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString()
+        expiresAt: new Date(Date.now() + sessionMs).toISOString()
       });
       writeLocalDb(db);
 
@@ -601,8 +604,6 @@ const server = http.createServer(async (req, res) => {
         {
           user: sanitizeUser(newUser),
           csrfToken,
-          verificationSent: verifyRequired,
-          message: verifyRequired ? 'تم إنشاء الحساب وإرسال رسالة تأكيد إلى بريدك الإلكتروني.' : 'تم إنشاء الحساب بنجاح.',
           redirectTo: '/student/index.html'
         },
         { 'Set-Cookie': `jc_session=${encodeURIComponent(rawToken)}; ${cookieFlags(req)}` }
@@ -907,6 +908,9 @@ const server = http.createServer(async (req, res) => {
       const quizType = urlObj.searchParams.get('type') === 'level_up' ? 'level_up' : 'placement';
       const cfg = db.quizSettings || { count: 12 };
       const allQs = db.questionBank || [];
+      if (!allQs.length) {
+        return sendJson(res, 200, { targetLevel, quizType, total: 0, questions: [], empty: true });
+      }
 
       let pool = allQs.filter(q => {
         const qLv = Number(q.level) || 1;

@@ -261,7 +261,7 @@ function computeLiveStats() {
   const activeContestsCount = contests.filter(c => (c.status || 'open') !== 'ended').length;
   const totalStudentsCount = students.length;
 
-  let acceptanceRate = 68;
+  let acceptanceRate = 0;
   const totalSolved = students.reduce((acc, s) => acc + (Number(s.solvedCount) || 0), 0) +
                       problems.reduce((acc, p) => acc + (Number(p.solved) || 0), 0);
   const totalAttempts = students.reduce((acc, s) => acc + (Number(s.attemptsCount) || 0), 0);
@@ -273,16 +273,16 @@ function computeLiveStats() {
     acceptanceRate = Math.max(0, Math.min(100, Math.round((Math.min(totalSolved, totalAttempts) / totalAttempts) * 100)));
   }
 
-  const levelRates = { 1: 92, 2: 64, 3: 38, 4: 15 };
+  const levelRates = { 1: 0, 2: 0, 3: 0, 4: 0 };
   [1, 2, 3, 4].forEach(lv => {
     const base = Number(savedLevelRates?.[lv]);
     const lvProblems = problems.filter(p => Number(p.level) === lv && (p.status || 'published') === 'published');
     const lvSolvedSum = lvProblems.reduce((sum, p) => sum + (Number(p.solved) || 0), 0);
-    if (!Number.isNaN(base)) {
-      const delta = lvSolvedSum > 0 && totalStudentsCount > 0
-        ? Math.min(8, Math.round((lvSolvedSum / (totalStudentsCount * Math.max(1, lvProblems.length))) * 5))
+    if (!Number.isNaN(base) && totalStudentsCount > 0) {
+      const delta = lvSolvedSum > 0
+        ? Math.min(100, Math.round((lvSolvedSum / (totalStudentsCount * Math.max(1, lvProblems.length))) * 100))
         : 0;
-      levelRates[lv] = Math.max(0, Math.min(100, base + (lv === 1 ? 0 : Math.min(delta, 100 - base))));
+      levelRates[lv] = Math.max(0, Math.min(100, base || delta));
     }
   });
 
@@ -322,6 +322,24 @@ function updateStatsDOM() {
   }
   if (valContests) valContests.textContent = stats.activeContests.toLocaleString();
   if (valAcceptance) valAcceptance.textContent = `${stats.acceptanceRate}%`;
+
+  const topLvEl = document.getElementById('statTopLevelVal');
+  if (topLvEl) {
+    const stuList = getStudentsStore();
+    if (!stuList.length) {
+      topLvEl.textContent = ar ? 'لا يوجد طلبة بعد' : 'No students yet';
+    } else {
+      const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+      stuList.forEach(s => { const l = Number(s.level) || 1; if (counts[l] !== undefined) counts[l]++; });
+      const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+      topLvEl.textContent = ar ? `المستوى ${best}` : `Level ${best}`;
+    }
+  }
+  const topCntEl = document.getElementById('statTopicsCountVal');
+  if (topCntEl) {
+    const topicsList = readJsonStorage(STORAGE_KEYS.topics, DEFAULT_TOPICS);
+    topCntEl.textContent = String(Array.isArray(topicsList) ? topicsList.length : 0);
+  }
 
   const levelMeta = [
     { lv: 1, arLabel: '01 - الأساسيات', enLabel: '01 - Basics' },
@@ -431,11 +449,11 @@ function renderPage(pageKey) {
           <div class="rep-list-rows">
             <div class="rep-kv-row">
               <span>${ar ? 'أكثر مستوى فيه طلبة حالياً' : 'Most Populated Level'}</span>
-              <strong style="color:var(--primary);">${ar ? 'المستوى 2' : 'Level 2'}</strong>
+              <strong id="statTopLevelVal" style="color:var(--primary);">—</strong>
             </div>
             <div class="rep-kv-row">
-              <span>${ar ? 'أكثر توبيك يحتاج دعم' : 'Topic Needing Attention'}</span>
-              <strong style="color:#d97706;">${ar ? 'DP أساسي' : 'Basic DP'}</strong>
+              <span>${ar ? 'عدد التوبيكس المسجلة' : 'Configured Topics'}</span>
+              <strong id="statTopicsCountVal">0</strong>
             </div>
             <div class="rep-kv-row">
               <span>${ar ? 'حالة الـ Judge' : 'Judge Status'}</span>
@@ -1043,15 +1061,14 @@ function renderPage(pageKey) {
           <h3 class="settings-card-title">${ar ? 'معاينة آخر رفع' : 'Last Upload Preview'}</h3>
           <div class="preview-stat-row">
             <span>${ar ? 'الصفوف السليمة' : 'Valid Rows'}</span>
-            <span class="pill-ok" id="qbValidRowsCount">42</span>
+            <span class="pill-ok" id="qbValidRowsCount">0</span>
           </div>
           <div class="preview-stat-row">
             <span>${ar ? 'صفوف فيها أخطاء' : 'Rows with Errors'}</span>
-            <span class="pill-danger" id="qbErrorRowsCount">3</span>
+            <span class="pill-danger" id="qbErrorRowsCount">0</span>
           </div>
           <div id="qbPreviewErrorsList" style="margin:10px 0 14px; font-size:0.82rem; color:var(--text-muted); line-height:1.7;">
-            <div>${ar ? 'سطر 14: التوبيك غير موجود' : 'Row 14: Topic not found'}</div>
-            <div>${ar ? 'سطر 22: الإجابة الصحيحة فاضية' : 'Row 22: Correct answer is empty'}</div>
+            <div>${ar ? 'لم يتم فحص أي ملف بعد.' : 'No file scanned yet.'}</div>
           </div>
           <button type="button" class="btn-primary" id="qbConfirmSaveUploadBtn">${ar ? 'تأكيد الحفظ' : 'Confirm Save'}</button>
           <span id="qbUploadFeedback" class="field-hint" style="display:block; margin-top:8px; color:var(--primary); font-weight:700;"></span>
@@ -1552,10 +1569,7 @@ function renderPage(pageKey) {
       <div class="panel">
         <table class="data-table">
           <thead><tr><th>${ar ? 'العملية' : 'Action'}</th><th>${ar ? 'المنفّذ' : 'Actor'}</th><th>${ar ? 'الوقت' : 'Timestamp'}</th></tr></thead>
-          <tbody>
-            <tr><td>${ar ? 'تحديث صلاحيات مشرف' : 'Updated moderator permissions'}</td><td>admin@college.example</td><td>2026-12-17 14:20</td></tr>
-            <tr><td>${ar ? 'نشر مسألة جديدة' : 'Published new problem'}</td><td>admin@college.example</td><td>2026-12-16 19:05</td></tr>
-          </tbody>
+          <tbody id="auditLogsTableBody"></tbody>
         </table>
       </div>
     `,
@@ -1580,14 +1594,9 @@ function renderPage(pageKey) {
             <h3 class="settings-card-title">${ar ? 'الأمان' : 'Security'}</h3>
             <div class="form-grid">
               <div class="form-group">
-                <label for="secSessionMins">${ar ? 'مدة الجلسة (دقيقة)' : 'Session Duration (mins)'}</label>
+                <label for="secSessionMins">${ar ? 'مدة الجلسة لكل الحسابات (دقيقة)' : 'Session Duration for All Accounts (mins)'}</label>
                 <input id="secSessionMins" type="number" min="5" value="60" />
-              </div>
-              <div class="form-group full">
-                <label class="inline-check-label">
-                  <input type="checkbox" id="secVerifyEmail" checked />
-                  <span>${ar ? 'إرسال رابط تأكيد على الإيميل عند تسجيل الطالب' : 'Send email verification upon student registration'}</span>
-                </label>
+                <small class="field-hint">${ar ? 'تُطبق على جلسات الطلبة والأدمن معاً.' : 'Applied to both student and admin sessions.'}</small>
               </div>
             </div>
           </div>
@@ -3719,6 +3728,13 @@ function bindPageEvents(pageKey) {
 
   if (pageKey === 'audit-log') {
     document.getElementById('backToPermissionsBtn')?.addEventListener('click', () => setActiveNav('permissions'));
+    const tbody = document.getElementById('auditLogsTableBody');
+    const logs = window.__serverAuditLogs || [];
+    if (tbody) {
+      tbody.innerHTML = logs.length
+        ? logs.map(l => `<tr><td>${escapeHtml(l.action)}</td><td>${escapeHtml(l.actor)}</td><td>${escapeHtml(l.timestamp)}</td></tr>`).join('')
+        : `<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد عمليات مسجلة بعد.' : 'No audit logs recorded yet.'}</td></tr>`;
+    }
   }
 
   if (pageKey === 'college-settings') {
@@ -3736,14 +3752,12 @@ function bindPageEvents(pageKey) {
     }
 
     const secSess = document.getElementById('secSessionMins');
-    const secVer = document.getElementById('secVerifyEmail');
     const aiEn = document.getElementById('aiHintsEnabled');
     const aiAfter = document.getElementById('aiHintAfter');
     const aiMax = document.getElementById('aiMaxHints');
     const aiDis = document.getElementById('aiDisableInContests');
 
     if (secSess) secSess.value = String(settings.sessionMinutes ?? 60);
-    if (secVer) secVer.checked = settings.verifyEmailOnSignup !== false;
     if (aiEn) aiEn.checked = !!settings.aiHintsEnabled;
     if (aiAfter) aiAfter.value = String(settings.hintAfterAttempts ?? 3);
     if (aiMax) aiMax.value = String(settings.maxHintsPerProblem ?? 3);
@@ -3757,7 +3771,6 @@ function bindPageEvents(pageKey) {
         settings = {
           languages: Array.from(document.querySelectorAll('input[name="allowedLang"]:checked')).map(cb => cb.value),
           sessionMinutes: Number(secSess ? secSess.value : 60) || 60,
-          verifyEmailOnSignup: secVer ? secVer.checked : true,
           aiHintsEnabled: aiEn ? aiEn.checked : true,
           hintAfterAttempts: Number(aiAfter ? aiAfter.value : 3) || 3,
           maxHintsPerProblem: Number(aiMax ? aiMax.value : 3) || 3,
@@ -3906,6 +3919,7 @@ async function syncAdminOverviewFromServer() {
     }
     if (data.notifSettings && Object.keys(data.notifSettings).length) writeJsonStorage(STORAGE_KEYS.notifSettings, data.notifSettings);
     if (Array.isArray(data.admins)) writeJsonStorage(STORAGE_KEYS.admins, data.admins);
+    if (Array.isArray(data.auditLogs)) window.__serverAuditLogs = data.auditLogs;
     if (data.collegeSettings && Object.keys(data.collegeSettings).length) writeJsonStorage(STORAGE_KEYS.collegeSettings, data.collegeSettings);
     renderPage(currentPage);
   } finally {

@@ -260,6 +260,9 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
   if (!name) {
     setFieldError('errRegUsername', ar ? 'برجاء ملء الاسم بالكامل.' : 'Please enter your full name.', nameEl);
     hasErr = true;
+  } else if (!/^[A-Za-z\s.'-]+$/.test(name)) {
+    setFieldError('errRegUsername', ar ? 'يرجى كتابة الاسم بالإنجليزية فقط.' : 'Please enter your name in English letters only.', nameEl);
+    hasErr = true;
   }
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     setFieldError('errRegEmail', ar ? 'برجاء إدخال بريد إلكتروني صحيح.' : 'Please enter a valid email address.', emailEl);
