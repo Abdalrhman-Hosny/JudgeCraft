@@ -3638,7 +3638,9 @@ function bindPageEvents(pageKey) {
 
       tbody.querySelectorAll('.del-adm-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-          adminsState = adminsState.filter(a => a.id !== btn.dataset.id);
+          const delId = btn.dataset.id;
+          adminsState = adminsState.filter(a => a.id !== delId);
+          apiJson(`/api/v1/admin/admins/${encodeURIComponent(delId)}`, { method: 'DELETE' });
           saveAdmins();
           renderAdminsTable();
         });
@@ -3681,7 +3683,10 @@ function bindPageEvents(pageKey) {
         const perms = role === 'College Admin' && !checked.length ? ['all'] : checked;
 
         if (editingAdminId) {
-          adminsState = adminsState.map(a => a.id === editingAdminId ? { ...a, email, role, scope, forceChange, permissions: perms } : a);
+          const updatedAdm = { ...adminsState.find(a => a.id === editingAdminId), email, role, scope, forceChange, permissions: perms };
+          if (pass) updatedAdm.password = pass;
+          adminsState = adminsState.map(a => a.id === editingAdminId ? updatedAdm : a);
+          apiJson('/api/v1/admin/admins', { method: 'POST', body: JSON.stringify(updatedAdm) });
           editingAdminId = null;
           if (headingEl) headingEl.textContent = ar ? 'إضافة ادمن جديد' : 'Add New Admin';
           if (submitBtn) submitBtn.textContent = ar ? 'إنشاء الحساب' : 'Create Account';
@@ -3689,17 +3694,20 @@ function bindPageEvents(pageKey) {
           msg.style.color = 'var(--primary)';
           msg.textContent = ar ? `تم تحديث بيانات (${email}) بنجاح.` : `Updated (${email}).`;
         } else {
-          adminsState.push({
+          const newAdm = {
             id: 'adm-' + Date.now(),
             name: email.split('@')[0],
             email,
+            password: pass,
             role,
             scope,
-            lastLoginAr: 'الآن',
-            lastLoginEn: 'Just now',
+            lastLoginAr: 'لم يسجل بعد',
+            lastLoginEn: 'Never',
             forceChange,
             permissions: perms
-          });
+          };
+          adminsState.push(newAdm);
+          apiJson('/api/v1/admin/admins', { method: 'POST', body: JSON.stringify(newAdm) });
           msg.style.color = 'var(--primary)';
           msg.textContent = ar ? `تم إنشاء حساب (${email}) بنجاح.` : `Created account (${email}).`;
         }

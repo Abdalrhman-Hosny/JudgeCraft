@@ -1384,6 +1384,62 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { collegeSettings: db.collegeSettings });
     }
 
+    if (pathname === '/api/v1/admin/admins' && req.method === 'POST') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!email) return sendJson(res, 400, { error: 'يرجى إدخال الإيميل.' });
+      const role = body.role === 'College Admin' ? 'college_admin' : 'sub_admin';
+      const roleLabel = role === 'college_admin' ? 'College Admin' : 'Sub Admin';
+      const existing = (db.users || []).find(u => u.id === body.id || u.email.toLowerCase() === email);
+      if (existing) {
+        existing.email = email;
+        existing.name = body.name || existing.name;
+        existing.role = role;
+        existing.roleLabel = roleLabel;
+        existing.scope = body.scope || 'all';
+        existing.permissions = Array.isArray(body.permissions) ? body.permissions : [];
+        existing.forceChange = !!body.forceChange;
+        if (body.password) existing.passwordHash = hashPassword(body.password);
+        addAudit(db, activeAdmin?.email, `تحديث صلاحيات الأدمن: ${email}`);
+        writeLocalDb(db);
+        return sendJson(res, 200, { admin: sanitizeUser(existing) });
+      }
+      if (!body.password) return sendJson(res, 400, { error: 'يرجى إدخال كلمة المرور.' });
+      const newAdm = {
+        id: body.id || 'adm-' + Date.now(),
+        name: body.name || email.split('@')[0],
+        nameEn: body.name || email.split('@')[0],
+        email,
+        passwordHash: hashPassword(body.password),
+        role,
+        roleLabel,
+        scope: body.scope || 'all',
+        permissions: Array.isArray(body.permissions) ? body.permissions : [],
+        level: 4,
+        points: 0,
+        status: 'active',
+        forceChange: !!body.forceChange,
+        lastLoginAr: 'لم يسجل بعد',
+        lastLoginEn: 'Never'
+      };
+      db.users.push(newAdm);
+      addAudit(db, activeAdmin?.email, `إنشاء حساب أدمن جديد: ${email}`);
+      writeLocalDb(db);
+      return sendJson(res, 201, { admin: sanitizeUser(newAdm) });
+    }
+
+    const adminDelMatch = pathname.match(/^\/api\/v1\/admin\/admins\/([^/]+)$/);
+    if (adminDelMatch && req.method === 'DELETE') {
+      const aid = adminDelMatch[1];
+      if (activeAdmin && activeAdmin.id === aid) {
+        return sendJson(res, 400, { error: 'لا يمكنك حذف حسابك الحالي.' });
+      }
+      db.users = (db.users || []).filter(u => u.id !== aid);
+      addAudit(db, activeAdmin?.email, `حذف حساب أدمن ${aid}`);
+      writeLocalDb(db);
+      return sendJson(res, 200, { ok: true });
+    }
+
     return sendJson(res, 404, { error: 'API route not found' });
   }
 
