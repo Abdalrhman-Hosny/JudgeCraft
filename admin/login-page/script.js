@@ -1,0 +1,308 @@
+const translations = {
+  en: {
+    langBtn: 'العربية',
+    pageTitle: 'Login & Create Account',
+    loginTitle: 'Login',
+    roleStudent: 'Student',
+    roleMembers: 'University Members',
+    roleMembersSub: 'Admin / Academic',
+    loginUserPh: 'Username or Email',
+    loginPassPh: 'Password',
+    forgotPass: 'Forgot password?',
+    loginBtn: 'Login',
+    orLoginWith: 'Or login with',
+    registerTitle: 'Sign Up',
+    studentAccountsOnly: 'Student accounts only',
+    regUserPh: 'Full Name / Username',
+    regEmailPh: 'Email Address',
+    universityLabel: 'University',
+    universityPh: 'Select your university',
+    uniBatu: 'Borg Al Arab Technological University',
+    uniCairo: 'Cairo University',
+    uniAlex: 'Alexandria University',
+    uniAinShams: 'Ain Shams University',
+    uniMansoura: 'Mansoura University',
+    uniOther: 'Other University',
+    levelLabel: 'Initial Programming Level',
+    lvl0: 'Level 0 - Complete Beginner',
+    lvl1: 'Level 1 - Programming Basics',
+    lvl2: 'Level 2 - Intermediate',
+    lvl3: 'Level 3 - Advanced',
+    regPassPh: 'Password',
+    registerBtn: 'Create Account',
+    orSignUpWith: 'Or sign up with',
+    leftHeading: 'Welcome!',
+    leftText: 'New student? Create your account now.',
+    leftBtn: 'Sign Up',
+    rightHeading: 'Welcome Back!',
+    rightText: 'Already have an account? Sign in now.',
+    rightBtn: 'Login',
+    loginSuccessStudent: 'Logged in successfully as Student!',
+    loginSuccessMembers: 'Logged in successfully as University Member (Admin / Academic)!',
+    registerSuccessPrefix: 'Student account created! University: ',
+    registerSuccessLevel: ' | Initial Programming Level: '
+  },
+  ar: {
+    langBtn: 'English',
+    pageTitle: 'تسجيل الدخول وإنشاء حساب',
+    loginTitle: 'تسجيل الدخول',
+    roleStudent: 'طالب',
+    roleMembers: 'أعضاء الجامعة',
+    roleMembersSub: 'إداري / أكاديمي',
+    loginUserPh: 'اسم المستخدم أو البريد الإلكتروني',
+    loginPassPh: 'كلمة المرور',
+    forgotPass: 'نسيت كلمة المرور؟',
+    loginBtn: 'تسجيل الدخول',
+    orLoginWith: 'أو تسجيل الدخول عبر',
+    registerTitle: 'إنشاء حساب',
+    studentAccountsOnly: 'حسابات الطلاب فقط',
+    regUserPh: 'الاسم بالكامل / اسم المستخدم',
+    regEmailPh: 'البريد الإلكتروني',
+    universityLabel: 'الجامعة',
+    universityPh: 'اختر جامعتك',
+    uniBatu: 'جامعة برج العرب التكنولوجية',
+    uniCairo: 'جامعة القاهرة',
+    uniAlex: 'جامعة الإسكندرية',
+    uniAinShams: 'جامعة عين شمس',
+    uniMansoura: 'جامعة المنصورة',
+    uniOther: 'جامعة أخرى',
+    levelLabel: 'مستواك المبدئي في البرمجة',
+    lvl0: 'Level 0 - مبتدئ تماماً',
+    lvl1: 'Level 1 - أساسيات البرمجة',
+    lvl2: 'Level 2 - متوسط',
+    lvl3: 'Level 3 - متقدم',
+    regPassPh: 'كلمة المرور',
+    registerBtn: 'إنشاء حساب',
+    orSignUpWith: 'أو إنشاء حساب عبر',
+    leftHeading: 'أهلاً بك!',
+    leftText: 'طالب جديد؟ أنشئ حسابك الآن.',
+    leftBtn: 'إنشاء حساب',
+    rightHeading: 'مرحباً بعودتك!',
+    rightText: 'لديك حساب بالفعل؟ سجّل دخولك الآن.',
+    rightBtn: 'تسجيل الدخول',
+    loginSuccessStudent: 'تم تسجيل الدخول بنجاح كطالب!',
+    loginSuccessMembers: 'تم تسجيل الدخول بنجاح كعضو بالجامعة (إداري / أكاديمي)!',
+    registerSuccessPrefix: 'تم إنشاء حساب الطالب بنجاح! الجامعة: ',
+    registerSuccessLevel: ' | مستواك المبدئي في البرمجة: '
+  }
+};
+
+let currentLang = 'en';
+let selectedRole = 'members';
+
+const authContainer = document.getElementById('authContainer');
+const registerToggleBtn = document.getElementById('registerToggleBtn');
+const loginToggleBtn = document.getElementById('loginToggleBtn');
+const langSwitchBtn = document.getElementById('langSwitchBtn');
+const langBtnText = document.getElementById('langBtnText');
+const roleTabs = document.querySelectorAll('.role-tab');
+
+function applyLanguage(lang) {
+  currentLang = lang;
+  const dict = translations[lang];
+  const htmlEl = document.documentElement;
+
+  htmlEl.lang = lang;
+  htmlEl.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  document.title = dict.pageTitle;
+  langBtnText.textContent = dict.langBtn;
+
+  document.body.classList.toggle('lang-ar', lang === 'ar');
+
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (dict[key]) {
+      el.textContent = dict[key];
+    }
+  });
+
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (dict[key]) {
+      el.placeholder = dict[key];
+    }
+  });
+}
+
+roleTabs.forEach((tab) => {
+  tab.addEventListener('click', () => {
+    roleTabs.forEach((t) => {
+      t.classList.remove('active');
+      t.setAttribute('aria-selected', 'false');
+    });
+    tab.classList.add('active');
+    tab.setAttribute('aria-selected', 'true');
+    selectedRole = tab.getAttribute('data-role');
+  });
+});
+
+langSwitchBtn.addEventListener('click', () => {
+  applyLanguage(currentLang === 'en' ? 'ar' : 'en');
+});
+
+registerToggleBtn.addEventListener('click', () => {
+  authContainer.classList.add('active');
+});
+
+loginToggleBtn.addEventListener('click', () => {
+  authContainer.classList.remove('active');
+});
+
+let loginChallengeToken = '';
+let regChallengeToken = '';
+
+function setFieldError(errId, msg, inputEl) {
+  const errEl = document.getElementById(errId);
+  if (errEl) {
+    errEl.textContent = msg || '';
+    errEl.classList.toggle('visible', Boolean(msg));
+  }
+  const box = inputEl ? inputEl.closest('.input-box') : null;
+  if (box) box.classList.toggle('has-error', Boolean(msg));
+}
+
+function clearFormErrors(prefix) {
+  document.querySelectorAll(`[id^="err${prefix}"]`).forEach(el => {
+    el.textContent = '';
+    el.classList.remove('visible');
+  });
+  document.querySelectorAll('.input-box.has-error').forEach(el => el.classList.remove('has-error'));
+}
+
+async function loadBotChallenge(target) {
+  try {
+    const res = await fetch('/api/v1/auth/challenge');
+    const data = await res.json();
+    if (target === 'login') {
+      loginChallengeToken = data.token;
+      const qEl = document.getElementById('loginChallengeQ');
+      if (qEl) qEl.textContent = (currentLang === 'ar' ? 'تحقق بشري: ' : 'Human check: ') + data.question;
+    } else {
+      regChallengeToken = data.token;
+      const qEl = document.getElementById('regChallengeQ');
+      if (qEl) qEl.textContent = (currentLang === 'ar' ? 'تحقق بشري: ' : 'Human check: ') + data.question;
+    }
+  } catch (_) {}
+}
+
+document.getElementById('refreshLoginChallenge')?.addEventListener('click', () => loadBotChallenge('login'));
+document.getElementById('refreshRegChallenge')?.addEventListener('click', () => loadBotChallenge('register'));
+
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearFormErrors('Login');
+  const ar = currentLang === 'ar';
+  const emailEl = document.getElementById('loginUsername');
+  const passEl = document.getElementById('loginPassword');
+  const ansEl = document.getElementById('loginChallengeAns');
+  const email = emailEl.value.trim();
+  const password = passEl.value;
+  const challengeAnswer = ansEl ? ansEl.value.trim() : '';
+
+  let hasErr = false;
+  if (!email) {
+    setFieldError('errLoginUsername', ar ? 'برجاء ملء هذا الحقل.' : 'Please fill in this field.', emailEl);
+    hasErr = true;
+  }
+  if (!password) {
+    setFieldError('errLoginPassword', ar ? 'برجاء إدخال كلمة المرور.' : 'Please enter your password.', passEl);
+    hasErr = true;
+  }
+  if (!challengeAnswer) {
+    setFieldError('errLoginChallenge', ar ? 'برجاء حل مسألة التحقق أولاً.' : 'Please solve the human check.', null);
+    hasErr = true;
+  }
+  if (hasErr) return;
+
+  try {
+    const res = await fetch('/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, role: selectedRole, challengeToken: loginChallengeToken, challengeAnswer })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (data.field === 'challenge') {
+        setFieldError('errLoginChallenge', data.error, null);
+        loadBotChallenge('login');
+      } else {
+        setFieldError('errLoginGeneral', data.error || (ar ? 'فشل تسجيل الدخول' : 'Login failed'), null);
+        loadBotChallenge('login');
+      }
+      return;
+    }
+    window.location.href = data.redirectTo || (selectedRole === 'student' ? '/student/index.html' : '/admin/index.html');
+  } catch (err) {
+    setFieldError('errLoginGeneral', ar ? 'تعذر الاتصال بالسيرفر.' : 'Server connection error.', null);
+  }
+});
+
+document.getElementById('registerForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearFormErrors('Reg');
+  const ar = currentLang === 'ar';
+  const nameEl = document.getElementById('regUsername');
+  const emailEl = document.getElementById('regEmail');
+  const uniEl = document.getElementById('universitySelect');
+  const levelEl = document.getElementById('initialLevel');
+  const passEl = document.getElementById('regPassword');
+  const ansEl = document.getElementById('regChallengeAns');
+
+  const name = nameEl.value.trim();
+  const email = emailEl.value.trim();
+  const university = uniEl ? uniEl.value : '';
+  const level = levelEl ? Number(levelEl.value) : 1;
+  const password = passEl.value;
+  const challengeAnswer = ansEl ? ansEl.value.trim() : '';
+
+  let hasErr = false;
+  if (!name) {
+    setFieldError('errRegUsername', ar ? 'برجاء ملء الاسم بالكامل.' : 'Please enter your full name.', nameEl);
+    hasErr = true;
+  }
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    setFieldError('errRegEmail', ar ? 'برجاء إدخال بريد إلكتروني صحيح.' : 'Please enter a valid email address.', emailEl);
+    hasErr = true;
+  }
+  if (!university) {
+    setFieldError('errRegUniversity', ar ? 'برجاء اختيار الجامعة.' : 'Please select your university.', uniEl);
+    hasErr = true;
+  }
+  if (!password || password.length < 6) {
+    setFieldError('errRegPassword', ar ? 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.' : 'Password must be at least 6 characters.', passEl);
+    hasErr = true;
+  }
+  if (!challengeAnswer) {
+    setFieldError('errRegChallenge', ar ? 'برجاء حل مسألة التحقق أولاً.' : 'Please solve the human check.', null);
+    hasErr = true;
+  }
+  if (hasErr) return;
+
+  try {
+    const res = await fetch('/api/v1/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, password, university, level, challengeToken: regChallengeToken, challengeAnswer })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (data.field === 'challenge') {
+        setFieldError('errRegChallenge', data.error, null);
+        loadBotChallenge('register');
+      } else if (data.field === 'email') {
+        setFieldError('errRegEmail', data.error, emailEl);
+      } else {
+        setFieldError('errRegGeneral', data.error || (ar ? 'فشل إنشاء الحساب' : 'Registration failed'), null);
+      }
+      return;
+    }
+    window.location.href = data.redirectTo || '/student/index.html';
+  } catch (err) {
+    setFieldError('errRegGeneral', ar ? 'تعذر الاتصال بالسيرفر.' : 'Server connection error.', null);
+  }
+});
+
+loadBotChallenge('login');
+loadBotChallenge('register');
+
+applyLanguage('en');

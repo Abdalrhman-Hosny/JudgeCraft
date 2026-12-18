@@ -1,0 +1,91 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: judgecraft
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-judgecraft_dev}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d judgecraft"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build: .
+    profiles: ["app"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-judgecraft_dev}@db:5432/judgecraft
+    command: ["node", "server/migrate.js"]
+    restart: "no"
+
+  sandbox:
+    build: ./sandbox
+    image: judgecraft-sandbox:latest
+    profiles: ["app"]
+    command: ["echo", "judgecraft-sandbox ready"]
+    restart: "no"
+
+  api:
+    build: .
+    profiles: ["app"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-judgecraft_dev}@db:5432/judgecraft
+      JUDGE_MODE: ${JUDGE_MODE:-docker}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-https://abliterator.ai/v1}
+      AI_MODEL: ${AI_MODEL:-deepseek-v4.1-flash-abliterated}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+
+  worker:
+    build: .
+    profiles: ["app"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-judgecraft_dev}@db:5432/judgecraft
+      JUDGE_MODE: ${JUDGE_MODE:-docker}
+    group_add:
+      - "${DOCKER_GID:-999}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: ["node", "server/worker.js"]
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["app"]
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-:80}
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./:/srv:ro
+    restart: unless-stopped
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    network_mode: host
+    command: ["tunnel", "--no-autoupdate", "--url", "http://localhost:80"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:

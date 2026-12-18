@@ -1,0 +1,13 @@
+{$DOMAIN::80} {
+  handle /api/* {
+    reverse_proxy api:3000 {
+      flush_interval -1
+    }
+  }
+
+  handle {
+    root * /srv
+    try_files {path} {path}/ /admin/login-page/index.html
+    file_server
+  }
+}

@@ -1,0 +1,1459 @@
+const studentI18n = {
+  ar: {
+    langText: 'EN',
+    student_badge: 'بوابة الطالب',
+    grp_learning: 'التعلّم',
+    grp_quick: 'روابط سريعة',
+    nav_home: 'الرئيسية',
+    nav_problems: 'المسائل',
+    nav_hackathon: 'الهاكاثون',
+    nav_leaderboard: 'الترتيب',
+    nav_notifications: 'الإشعارات',
+    nav_account: 'إعدادات الحساب',
+    nav_admin: 'لوحة الأدمن',
+    logout_label: 'تسجيل خروج',
+    welcome_sub: 'أهلاً بك في JudgeCraft'
+  },
+  en: {
+    langText: 'AR',
+    student_badge: 'Student Portal',
+    grp_learning: 'Learning',
+    grp_quick: 'Quick Links',
+    nav_home: 'Home',
+    nav_problems: 'Problems',
+    nav_hackathon: 'Hackathon',
+    nav_leaderboard: 'Leaderboard',
+    nav_notifications: 'Notifications',
+    nav_account: 'Account Settings',
+    nav_admin: 'Admin Panel',
+    logout_label: 'Log Out',
+    welcome_sub: 'Welcome to JudgeCraft'
+  }
+};
+
+const moonSVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+const sunSVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+
+let currentLang = localStorage.getItem('judge_lang') || 'ar';
+let currentDark = localStorage.getItem('judge_theme') === 'dark';
+let currentPage = localStorage.getItem('judge_student_page') || 'dashboard';
+
+let state = {
+  level: 2,
+  topicId: 'top-3',
+  problemId: 'prob-1',
+  contestId: 'cnt-1',
+  contestMode: false,
+  quizLevel: 2,
+  quizQuestions: [],
+  quizIndex: 0,
+  quizAnswers: {},
+  quizResult: null,
+  notifSource: 'all',
+  lbScope: 'level',
+  hintStep: 0,
+  lastHint: ''
+};
+
+const container = document.getElementById('studentPageContainer');
+const themeToggle = document.getElementById('themeToggle');
+const langBtn = document.getElementById('langBtn');
+const langText = document.getElementById('langText');
+const navItems = document.querySelectorAll('.nav-item[data-page]');
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getVerdictExplanation(verdict, ar) {
+  const map = {
+    CE: ar
+      ? 'معنى الخطأ (CE - Compile Error): الكود فيه خطأ في كتابة اللغة (Syntax) أو أقواس/فاصلة منقوطة ناقصة، ومترجم اللغة مقدرش يترجمه.'
+      : 'Compile Error (CE): Your code has a syntax error or missing include/semicolon and failed to compile.',
+    WA: ar
+      ? 'معنى الخطأ (WA - Wrong Answer): الكود اشتغل، لكن الناتج اللي طبعه مختلف عن الناتج الصحيح المطلوب في الاختبار.'
+      : 'Wrong Answer (WA): Your program ran, but its output did not match the expected output.',
+    TLE: ar
+      ? 'معنى الخطأ (TLE - Time Limit Exceeded): الكود خد وقت أطول من الحد المسموح (ممكن حلقة لا نهائية أو خوارزمية أبطأ من المطلوب).'
+      : 'Time Limit Exceeded (TLE): Your code took longer than allowed (check for infinite loops or slow complexity).',
+    MLE: ar
+      ? 'معنى الخطأ (MLE - Memory Limit Exceeded): الكود استهلك ذاكرة أكبر من الحد الأقصى المسموح للمسألة.'
+      : 'Memory Limit Exceeded (MLE): Your program exceeded the allowed memory limit.',
+    RE: ar
+      ? 'معنى الخطأ (RE - Runtime Error): البرنامج انهار أثناء التشغيل (مثل القسمة على صفر أو الخروج عن حدود المصفوفة).'
+      : 'Runtime Error (RE): Your program crashed during execution (e.g., division by zero or out-of-bounds access).'
+  };
+  return map[verdict] || '';
+}
+
+function validateStudentCodeInput(code, filename, selectedLang, ar) {
+  if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(String(code || ''))) {
+    return ar ? 'غير مسموح بكتابة أي حروف عربية داخل كود الحل أو الملف المرفوع.' : 'Arabic characters are not allowed inside solution code or uploaded files.';
+  }
+  if (filename) {
+    const ext = filename.split('.').pop().toLowerCase();
+    const extMap = { c: 'C', cpp: 'C++', cc: 'C++', cxx: 'C++', py: 'Python', java: 'Java' };
+    if (extMap[ext] && extMap[ext] !== selectedLang) {
+      return ar
+        ? `خطأ: امتداد الملف (.${ext}) خاص بلغة ${extMap[ext]} ولا يتطابق مع الكومبايلر المختار (${selectedLang}).`
+        : `Error: File extension (.${ext}) is for ${extMap[ext]} and does not match selected compiler (${selectedLang}).`;
+    }
+  }
+  return '';
+}
+
+async function apiFetch(url, options = {}) {
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+function applyTheme() {
+  document.body.classList.toggle('dark-mode', currentDark);
+  if (themeToggle) themeToggle.innerHTML = currentDark ? sunSVG : moonSVG;
+  localStorage.setItem('judge_theme', currentDark ? 'dark' : 'light');
+}
+
+function applyLanguage() {
+  const dict = studentI18n[currentLang];
+  document.documentElement.lang = currentLang;
+  document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+  if (langText) langText.textContent = dict.langText;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    if (dict[key]) el.textContent = dict[key];
+  });
+  localStorage.setItem('judge_lang', currentLang);
+  renderStudentPage(currentPage);
+}
+
+function navigate(pageKey) {
+  currentPage = pageKey;
+  localStorage.setItem('judge_student_page', pageKey);
+  const navHighlight = {
+    'level-map': 'level-map',
+    'topic-detail': 'level-map',
+    'problem-solve': 'level-map',
+    'quiz': 'dashboard',
+    'quiz-result': 'dashboard',
+    'contest-live': 'contests',
+    'contest-past': 'contests'
+  }[pageKey] || pageKey;
+
+  navItems.forEach(item => {
+    item.classList.toggle('active', item.dataset.page === navHighlight);
+  });
+  renderStudentPage(pageKey);
+}
+
+function updateUserHeader(user, notifCount) {
+  if (!user) return;
+  const ar = currentLang === 'ar';
+  const name = ar ? user.name : (user.nameEn || user.name);
+  const ptsText = ar ? `${Number(user.points || 0).toLocaleString()} نقطة` : `${Number(user.points || 0).toLocaleString()} pts`;
+  const sideName = document.getElementById('stuSidebarName');
+  const sidePts = document.getElementById('stuSidebarPoints');
+  const topName = document.getElementById('stuTopbarName');
+  const ptsPill = document.getElementById('stuPointsPill');
+  const avatar = document.getElementById('stuAvatarInitial');
+  const badge = document.getElementById('stuNotifBadge');
+
+  if (sideName) sideName.textContent = name;
+  if (sidePts) sidePts.textContent = `${ptsText} • ${ar ? `المستوى ${user.level}` : `Level ${user.level}`}`;
+  if (topName) topName.textContent = name;
+  if (ptsPill) ptsPill.textContent = ptsText;
+  if (avatar) avatar.textContent = name.slice(0, 1);
+  if (badge && notifCount !== undefined) {
+    badge.textContent = String(notifCount);
+    badge.style.display = Number(notifCount) > 0 ? 'inline-block' : 'none';
+  }
+}
+
+async function syncStudentHeader() {
+  try {
+    const dash = await apiFetch('/api/v1/student/dashboard');
+    updateUserHeader(dash.user, dash.unreadCount);
+  } catch (_) {}
+}
+
+async function renderStudentPage(pageKey) {
+  const ar = currentLang === 'ar';
+  if (!container) return;
+
+  try {
+    if (pageKey === 'dashboard') {
+      const data = await apiFetch('/api/v1/student/dashboard');
+      updateUserHeader(data.user, data.unreadCount);
+      state.level = data.user.level || 2;
+
+      const totalTopicSolved = data.topicsProgress.reduce((s, t) => s + t.solved, 0);
+      const totalTopicProbs = data.topicsProgress.reduce((s, t) => s + t.total, 0);
+      const overallTopicPct = totalTopicProbs ? Math.round((totalTopicSolved / totalTopicProbs) * 100) : 0;
+
+      container.innerHTML = `
+        <div class="page-header">
+          <div>
+            <span class="section-chip">${ar ? `أهلاً ${escapeHtml(data.user.name)}` : `Welcome ${escapeHtml(data.user.nameEn || data.user.name)}`}</span>
+            <h1 class="page-title">${ar ? `كمّل رحلتك في المستوى ${data.user.level}` : `Continue Level ${data.user.level}`}</h1>
+            <p class="page-subtitle">${data.lastProblem ? (ar ? `آخر مسألة وقفت عندها: ${escapeHtml(data.lastProblem.titleAr)} (آخر محاولة: ${data.lastProblem.lastVerdict})` : `Last problem: ${escapeHtml(data.lastProblem.titleEn)} (${data.lastProblem.lastVerdict})`) : ''}</p>
+          </div>
+          ${data.lastProblem ? `<button type="button" class="btn-primary" id="continueLastProbBtn">${ar ? 'كمّل من آخر مسألة' : 'Resume Last Problem'}</button>` : ''}
+        </div>
+
+        <div class="two-col-asymmetric">
+          <div>
+            <div class="panel">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h3 class="settings-card-title" style="margin:0;">${ar ? 'المستويات' : 'Levels'}</h3>
+                <span class="pill-neutral">${ar ? `المستوى الحالي: ${data.user.level}` : `Current Level: ${data.user.level}`}</span>
+              </div>
+              <div class="form-grid">
+                ${data.levelCards.map(lv => `
+                  <div class="stu-level-card ${lv.unlocked ? '' : 'locked'}" data-lv="${lv.level}">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                      <strong>${ar ? `المستوى ${lv.level}: ${lv.titleAr}` : `Level ${lv.level}: ${lv.titleEn}`}</strong>
+                      <span class="${lv.unlocked ? 'pill-ok' : 'pill-neutral'}">${lv.unlocked ? `${lv.pct}%` : (ar ? 'مقفول' : 'Locked')}</span>
+                    </div>
+                    <div class="progress-track"><div class="progress-fill" style="width:${lv.unlocked ? lv.pct : 0}%;"></div></div>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                      <span class="field-hint">${lv.solved} / ${lv.total} ${ar ? 'مسألة' : 'problems'}</span>
+                      ${!lv.unlocked ? `<button type="button" class="prob-action-link start-quiz-btn" data-lv="${lv.level}">${ar ? 'اجتز كويز المستوى' : 'Take Level Quiz'}</button>` : `<span class="prob-action-link">${ar ? 'دخول' : 'Open'}</span>`}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="panel">
+              <h3 class="settings-card-title">${ar ? `نتائج محاولاتك في المستوى ${data.user.level}` : `Level ${data.user.level} Verdict Breakdown`}</h3>
+              <div class="rep-verdict-bar" style="align-items:flex-start; margin-bottom:16px;">
+                ${data.overallVerdicts.ac > 0 ? `
+                  <div style="flex:${data.overallVerdicts.ac}; min-width:54px; display:flex; flex-direction:column; gap:6px;">
+                    <div class="rep-seg seg-ac"></div>
+                    <span style="font-size:0.78rem; font-weight:700; color:var(--primary); text-align:center;">AC ${data.overallVerdicts.ac}%</span>
+                  </div>
+                ` : ''}
+                ${data.overallVerdicts.wa > 0 ? `
+                  <div style="flex:${data.overallVerdicts.wa}; min-width:54px; display:flex; flex-direction:column; gap:6px;">
+                    <div class="rep-seg seg-wa"></div>
+                    <span style="font-size:0.78rem; font-weight:700; color:#d97706; text-align:center;">WA ${data.overallVerdicts.wa}%</span>
+                  </div>
+                ` : ''}
+                ${data.overallVerdicts.tle > 0 ? `
+                  <div style="flex:${data.overallVerdicts.tle}; min-width:54px; display:flex; flex-direction:column; gap:6px;">
+                    <div class="rep-seg seg-tle"></div>
+                    <span style="font-size:0.78rem; font-weight:700; color:var(--text-muted); text-align:center;">TLE ${data.overallVerdicts.tle}%</span>
+                  </div>
+                ` : ''}
+              </div>
+              <p class="field-hint" style="margin-bottom:10px;">${ar ? 'لكل توبيك داخل المستوى' : 'Per topic inside level'}</p>
+              ${data.topicsProgress.map(t => `
+                <div class="bar-row">
+                  <div class="bar-top" style="flex-wrap:wrap; gap:6px;">
+                    <span>${escapeHtml(ar ? t.nameAr : t.nameEn)}</span>
+                    <span style="font-size:0.78rem; font-weight:700;">
+                      <span style="color:var(--primary);">AC ${t.verdicts.ac}%</span> •
+                      <span style="color:#d97706;">WA ${t.verdicts.wa}%</span> •
+                      <span style="color:var(--text-muted);">TLE ${t.verdicts.tle}%</span>
+                    </span>
+                  </div>
+                  <div class="rep-verdict-bar" style="margin:0;">
+                    ${t.verdicts.ac > 0 ? `<div class="rep-seg seg-ac" style="height:10px; flex:${t.verdicts.ac};"></div>` : ''}
+                    ${t.verdicts.wa > 0 ? `<div class="rep-seg seg-wa" style="height:10px; flex:${t.verdicts.wa};"></div>` : ''}
+                    ${t.verdicts.tle > 0 ? `<div class="rep-seg seg-tle" style="height:10px; flex:${t.verdicts.tle};"></div>` : ''}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="panel">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h3 class="settings-card-title" style="margin:0;">${ar ? 'الإشعارات' : 'Notifications'}</h3>
+                <button type="button" class="prob-action-link" id="dashAllNotifsBtn">${ar ? 'كل الإشعارات' : 'All Notifications'}</button>
+              </div>
+              ${data.notifications.map(n => `
+                <div class="notif-banner-card src-${escapeHtml(n.source || 'college')}">
+                  <div>
+                    <div class="field-hint">${n.source === 'system' ? (ar ? 'من النظام' : 'System') : n.source === 'contests' ? (ar ? 'المسابقات' : 'Contests') : (ar ? 'من إدارة الكلية' : 'College Admin')}</div>
+                    <strong>${escapeHtml(n.message)}</strong>
+                  </div>
+                  <span class="field-hint">${escapeHtml(ar ? n.timeAr : (n.timeEn || n.timeAr))}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div>
+            <div class="panel">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h3 class="settings-card-title" style="margin:0;">${ar ? `تقدمك في توبيكس المستوى ${data.user.level}` : `Level ${data.user.level} Topics Progress`}</h3>
+                <span class="pill-ok">${totalTopicSolved} / ${totalTopicProbs} • ${overallTopicPct}%</span>
+              </div>
+              ${data.topicsProgress.map(t => `
+                <div class="bar-row clickable-row dash-topic-row" data-tid="${t.id}" style="padding:6px; border-radius:8px;">
+                  <div class="bar-top">
+                    <span><strong>${escapeHtml(ar ? t.nameAr : t.nameEn)}</strong></span>
+                    <span class="${t.pct >= 50 ? 'pill-ok' : t.pct > 0 ? 'pill-warn' : 'pill-neutral'}">${t.pct}%</span>
+                  </div>
+                  <div class="progress-track"><div class="progress-fill" style="width:${t.pct}%;"></div></div>
+                  <span class="field-hint">${ar ? `حليت ${t.solved} من ${t.total} سؤال` : `Solved ${t.solved} of ${t.total}`}</span>
+                </div>
+              `).join('')}
+            </div>
+
+            ${data.problemOfTheDay ? `
+              <div class="potd-card">
+                <div>
+                  <span class="potd-label">${ar ? 'مسألة اليوم' : 'Problem of the Day'}</span>
+                  <h3>${escapeHtml(ar ? data.problemOfTheDay.titleAr : data.problemOfTheDay.titleEn)}</h3>
+                  <p style="font-size:0.84rem; opacity:0.9; margin-top:4px;">
+                    ${ar ? `المستوى ${data.problemOfTheDay.level} • ${data.problemOfTheDay.points} نقطة • ${data.problemOfTheDay.streakDays} أيام متتالية` : `Level ${data.problemOfTheDay.level} • ${data.problemOfTheDay.points} pts • ${data.problemOfTheDay.streakDays} day streak`}
+                  </p>
+                </div>
+                <button type="button" class="potd-btn" id="solvePotdBtn" data-pid="${data.problemOfTheDay.id}">${ar ? 'حلّها دلوقتي' : 'Solve Now'}</button>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('continueLastProbBtn')?.addEventListener('click', () => {
+        state.problemId = data.lastProblem.id;
+        state.contestMode = false;
+        navigate('problem-solve');
+      });
+      document.getElementById('solvePotdBtn')?.addEventListener('click', (e) => {
+        state.problemId = e.currentTarget.dataset.pid;
+        state.contestMode = false;
+        navigate('problem-solve');
+      });
+      document.getElementById('dashAllNotifsBtn')?.addEventListener('click', () => navigate('notifications'));
+      container.querySelectorAll('.dash-topic-row').forEach(row => {
+        row.addEventListener('click', () => {
+          state.topicId = row.dataset.tid;
+          navigate('topic-detail');
+        });
+      });
+      container.querySelectorAll('.stu-level-card:not(.locked)').forEach(card => {
+        card.addEventListener('click', () => {
+          state.level = Number(card.dataset.lv);
+          navigate('level-map');
+        });
+      });
+      container.querySelectorAll('.start-quiz-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.quizLevel = Number(btn.dataset.lv);
+          navigate('quiz');
+        });
+      });
+      return;
+    }
+
+    if (pageKey === 'level-map') {
+      const data = await apiFetch(`/api/v1/student/levels/${state.level}`);
+      container.innerHTML = `
+        <div class="page-header">
+          <div>
+            <button type="button" class="back-link-btn" id="backToHomeBtn">${ar ? '← الرئيسية' : '← Home'}</button>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <h1 class="page-title">${escapeHtml(ar ? data.titleAr : data.titleEn)}</h1>
+              <span class="pill-ok">${ar ? `المستوى ${data.level}` : `Level ${data.level}`}</span>
+            </div>
+            <p class="page-subtitle">${data.totalSolved} ${ar ? 'من' : 'of'} ${data.totalProblems} ${ar ? 'مسألة' : 'problems'}</p>
+          </div>
+          <button type="button" class="btn-outline" id="takeLevelQuizBtn">${data.level < 4 ? (ar ? `اختبار الانتقال للمستوى ${data.level + 1}` : `Level ${data.level + 1} Promotion Quiz`) : (ar ? `كويز المستوى ${data.level}` : `Level ${data.level} Quiz`)}</button>
+        </div>
+
+        <div class="panel">
+          <h3 class="settings-card-title">${ar ? 'خريطة التوبيكس في المستوى' : 'Level Topics Roadmap'}</h3>
+          <div class="roadmap-steps">
+            ${data.topics.map((t, idx) => `
+              <div class="roadmap-step">
+                <div class="roadmap-circle ${t.pct === 100 ? '' : t.solved > 0 ? 'pending' : 'idle'}">${idx + 1}</div>
+                <strong>${escapeHtml(ar ? t.nameAr : t.nameEn)}</strong>
+                <span class="field-hint">${t.solved} / ${t.total}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="form-grid" style="margin-bottom:16px;">
+          ${data.topics.map(t => `
+            <div class="panel" style="margin-bottom:0;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h3 class="settings-card-title" style="margin:0;">${escapeHtml(ar ? t.nameAr : t.nameEn)}</h3>
+                <span class="${t.pct >= 50 ? 'pill-ok' : t.pct > 0 ? 'pill-warn' : 'pill-neutral'}">${t.pct}%</span>
+              </div>
+              <div class="progress-track" style="margin-bottom:10px;"><div class="progress-fill" style="width:${t.pct}%;"></div></div>
+              <p class="field-hint" style="margin-bottom:12px;">${ar ? `مسائل: ${t.solved} / ${t.total} • مصادر: ${t.resourcesCount}` : `Problems: ${t.solved} / ${t.total} • Resources: ${t.resourcesCount}`}</p>
+              <button type="button" class="btn-outline enter-topic-btn" data-tid="${t.id}" style="width:100%;">${ar ? 'ادخل التوبيك' : 'Enter Topic'}</button>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="panel" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <h3 class="settings-card-title" style="margin-bottom:2px;">${ar ? 'تحدي نهاية المستوى' : 'End of Level Challenge'}</h3>
+            <p class="page-subtitle">${ar ? 'مسائل سنين فاتت من Codeforces و CSES على توبيكس المستوى.' : 'Past contest problems from Codeforces and CSES on this level topics.'}</p>
+          </div>
+          <span class="${data.endChallengeUnlocked ? 'pill-ok' : 'pill-neutral'}">${data.endChallengeUnlocked ? (ar ? 'متاح الآن' : 'Unlocked') : (ar ? 'يتفتح بعد إنهاء التوبيكس' : 'Unlocks after finishing topics')}</span>
+        </div>
+      `;
+
+      document.getElementById('backToHomeBtn')?.addEventListener('click', () => navigate('dashboard'));
+      document.getElementById('takeLevelQuizBtn')?.addEventListener('click', () => {
+        state.quizLevel = data.level < 4 ? data.level + 1 : data.level;
+        state.quizType = 'level_up';
+        navigate('quiz');
+      });
+      container.querySelectorAll('.enter-topic-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.topicId = b.dataset.tid;
+          navigate('topic-detail');
+        });
+      });
+      return;
+    }
+
+    if (pageKey === 'topic-detail') {
+      const data = await apiFetch(`/api/v1/student/topics/${state.topicId}`);
+      const t = data.topic;
+      container.innerHTML = `
+        <div class="page-header">
+          <div>
+            <button type="button" class="back-link-btn" id="backToLevelMapBtn">${ar ? '← المستوى' : '← Level'}</button>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <h1 class="page-title">${escapeHtml(ar ? t.nameAr : t.nameEn)}</h1>
+              <span class="pill-ok">${ar ? `المستوى ${t.level}` : `Level ${t.level}`}</span>
+            </div>
+            <p class="page-subtitle">${data.solvedCount} ${ar ? 'من' : 'of'} ${data.totalCount} ${ar ? 'مسائل' : 'problems'}</p>
+          </div>
+          ${data.problems.length ? `<button type="button" class="btn-primary" id="topicResumeBtn">${ar ? 'كمّل من آخر مسألة' : 'Resume Last Problem'}</button>` : ''}
+        </div>
+
+        <div class="two-col-asymmetric">
+          <div class="panel" style="overflow-x:auto;">
+            <h3 class="settings-card-title">${ar ? 'المسائل' : 'Problems'}</h3>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>${ar ? 'المسألة' : 'Problem'}</th>
+                  <th>${ar ? 'النقاط' : 'Points'}</th>
+                  <th>${ar ? 'الحالة' : 'Status'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${data.problems.map(p => `
+                  <tr class="clickable-row topic-prob-row" data-pid="${p.id}">
+                    <td><strong>${escapeHtml(ar ? p.titleAr : p.titleEn)}</strong></td>
+                    <td>${p.points}</td>
+                    <td>
+                      <span class="${p.status === 'solved' ? 'pill-ok' : p.status === 'attempted' ? 'pill-warn' : 'pill-neutral'}">
+                        ${p.status === 'solved' ? (ar ? 'محلولة' : 'Solved') : p.status === 'attempted' ? (ar ? 'محاولة' : 'Attempted') : (ar ? 'جديدة' : 'New')}
+                      </span>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <div>
+            <div class="panel">
+              <h3 class="settings-card-title">${ar ? 'المصادر' : 'Resources'}</h3>
+              ${(t.resources || []).map(r => `
+                <div class="resource-row">
+                  <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener" style="color:var(--text-main); font-weight:700; text-decoration:none;">
+                    ${r.type === 'video' ? (ar ? 'فيديو:' : 'Video:') : r.type === 'article' ? (ar ? 'مقال:' : 'Article:') : (ar ? 'رابط:' : 'Link:')} ${escapeHtml(r.title)}
+                  </a>
+                  <span class="${r.paid ? 'pill-ok' : 'pill-neutral'}">${r.paid ? (ar ? 'من الكلية' : 'College') : (ar ? 'مجاني' : 'Free')}</span>
+                </div>
+              `).join('') || `<p class="field-hint">${ar ? 'لا توجد مصادر حالياً.' : 'No resources yet.'}</p>`}
+            </div>
+
+            <div class="panel">
+              <h3 class="settings-card-title">${ar ? 'قبل ما تبدأ' : 'Prerequisites'}</h3>
+              ${data.prerequisites.map(pr => `
+                <div class="resource-row">
+                  <span>${escapeHtml(ar ? pr.nameAr : pr.nameEn)}</span>
+                  <span class="${pr.done ? 'pill-ok' : 'pill-warn'}">${pr.done ? (ar ? 'خلّصته' : 'Done') : (ar ? 'لسه' : 'Pending')}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('backToLevelMapBtn')?.addEventListener('click', () => {
+        state.level = t.level;
+        navigate('level-map');
+      });
+      document.getElementById('topicResumeBtn')?.addEventListener('click', () => {
+        const nextProb = data.problems.find(p => p.status !== 'solved') || data.problems[0];
+        if (nextProb) {
+          state.problemId = nextProb.id;
+          state.contestMode = false;
+          navigate('problem-solve');
+        }
+      });
+      container.querySelectorAll('.topic-prob-row').forEach(r => {
+        r.addEventListener('click', () => {
+          state.problemId = r.dataset.pid;
+          state.contestMode = false;
+          navigate('problem-solve');
+        });
+      });
+      return;
+    }
+
+    if (pageKey === 'problem-solve') {
+      const data = await apiFetch(`/api/v1/student/problems/${state.problemId}`);
+      const p = data.problem;
+      const latestWa = data.submissions.find(s => s.verdict === 'WA' && s.expectedOutput);
+
+      container.innerHTML = `
+        <div class="page-header">
+          <div>
+            <button type="button" class="back-link-btn" id="backFromProblemBtn">${state.contestMode ? (ar ? '← المسابقة' : '← Contest') : (ar ? '← التوبيك' : '← Topic')}</button>
+            <h1 class="page-title">${escapeHtml(ar ? p.titleAr : p.titleEn)}</h1>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
+              <span class="prob-level-pill">${ar ? `المستوى ${p.level}` : `Level ${p.level}`}</span>
+              <span class="prob-source-pill">${escapeHtml(ar ? p.topicAr : p.topicEn)}</span>
+              <span class="pill-ok">${p.points} ${ar ? 'نقطة' : 'pts'}</span>
+              <span class="pill-neutral">${Math.round((p.timeLimit || 1000) / 1000)} ${ar ? 'ثانية' : 's'} • ${p.memoryLimit || 256} ${ar ? 'ميجا' : 'MB'}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="two-col-asymmetric">
+          <div class="panel">
+            <p style="font-size:0.96rem; line-height:1.8; margin-bottom:16px;">${escapeHtml(p.description)}</p>
+            <h4 style="margin-bottom:4px;">${ar ? 'المدخلات' : 'Input'}</h4>
+            <p class="page-subtitle" style="margin-bottom:12px;">${escapeHtml(p.inputSpec)}</p>
+            <h4 style="margin-bottom:4px;">${ar ? 'المخرجات' : 'Output'}</h4>
+            <p class="page-subtitle" style="margin-bottom:12px;">${escapeHtml(p.outputSpec)}</p>
+            <h4 style="margin-bottom:4px;">${ar ? 'القيود' : 'Constraints'}</h4>
+            <p class="page-subtitle" style="margin-bottom:14px; direction:ltr; text-align:start;">${escapeHtml(p.constraints)}</p>
+
+            <h4 style="margin-bottom:8px;">${ar ? 'مثال' : 'Example'}</h4>
+            ${(p.examples || []).map(ex => `
+              <div style="margin-bottom:12px;">
+                <div class="field-hint" style="margin-bottom:4px;">${ar ? 'المدخلات:' : 'Input:'}</div>
+                <pre class="code-block-dark" style="margin-bottom:8px;">${escapeHtml(ex.input)}</pre>
+                <div class="field-hint" style="margin-bottom:4px;">${ar ? 'المخرجات:' : 'Output:'}</div>
+                <pre class="code-block-dark">${escapeHtml(ex.output)}</pre>
+              </div>
+            `).join('')}
+
+            ${!state.contestMode ? `
+            <div class="translate-bar">
+              <strong style="font-size:0.84rem;">${ar ? 'ترجمة كلمة إنجليزية:' : 'Translate 1 English Word:'}</strong>
+              <input type="text" id="wordTranslateInput" placeholder="${ar ? 'اكتب كلمة إنجليزية واحدة مثل constraints' : '1 word e.g. constraints'}" style="flex:1; min-width:150px;" />
+              <button type="button" class="btn-outline" id="wordTranslateBtn">${ar ? 'ترجمة' : 'Translate'}</button>
+              <span id="wordTranslateOutput" class="pill-ok" style="display:none;"></span>
+            </div>` : ''}
+          </div>
+
+          <div>
+            <div class="panel">
+              <h3 class="settings-card-title">${ar ? 'ارفع ملف الحل' : 'Submit Solution'}</h3>
+              <form id="submitSolutionForm" class="settings-stack">
+                <div class="form-group">
+                  <input type="file" id="solFileInput" accept=".cpp,.c,.py,.java" />
+                  <small class="field-hint">${ar ? 'أو الصق الكود مباشرة بالأسفل:' : 'Or paste code directly below:'}</small>
+                </div>
+                <div class="form-group">
+                  <textarea id="solCodeInput" rows="5" class="code-block-dark" placeholder="// C++ / Python / Java code..."></textarea>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span class="pill-neutral" id="detectedLangPill">${ar ? 'اللغة: C++ (من الامتداد)' : 'Language: C++'}</span>
+                  <select id="solLangSelect" style="padding:6px 10px;">
+                    ${data.allowedLanguages.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('')}
+                  </select>
+                  <button type="submit" class="btn-primary">${ar ? 'إرسال' : 'Submit'}</button>
+                </div>
+                <span id="submitFeedbackMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
+                <div id="submitVerdictExplainBox" class="hint-box" style="display:none; margin-top:6px;"></div>
+              </form>
+            </div>
+
+            <div class="panel" style="overflow-x:auto;">
+              <h3 class="settings-card-title">${ar ? 'المحاولات' : 'Submissions'}</h3>
+              ${data.submissions[0] && data.submissions[0].verdict !== 'AC' ? `
+                <div class="hint-box" style="margin-bottom:12px; border-inline-start:4px solid var(--danger-text); background:var(--surface-soft);">
+                  <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+                    <span class="pill-danger">${escapeHtml(data.submissions[0].verdict)}</span>
+                    <strong>${ar ? 'توضيح معنى النتيجة:' : 'Verdict Meaning:'}</strong>
+                  </div>
+                  <p style="margin:0; font-size:0.86rem; line-height:1.7;">${escapeHtml(getVerdictExplanation(data.submissions[0].verdict, ar))}</p>
+                </div>
+              ` : ''}
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>${ar ? 'النتيجة' : 'Verdict'}</th>
+                    <th>${ar ? 'الوقت' : 'Time'}</th>
+                    <th>${ar ? 'الذاكرة' : 'Memory'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${data.submissions.map((s, idx) => `
+                    <tr>
+                      <td>${data.submissions.length - idx}</td>
+                      <td>
+                        <span class="${s.verdict === 'AC' ? 'pill-ok' : s.verdict === 'TLE' ? 'pill-warn' : 'pill-danger'}">${s.verdict}</span>
+                        ${s.failedTest ? `<span class="field-hint" style="margin-inline-start:6px;">${ar ? `فشل في الاختبار رقم ${s.failedTest}${s.failedLabel ? ` (${s.failedLabel})` : ''}` : `Failed test #${s.failedTest}`}</span>` : ''}
+                      </td>
+                      <td>${s.runtimeMs} ms</td>
+                      <td>${s.memoryMb} MB</td>
+                    </tr>
+                  `).join('') || `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد محاولات بعد.' : 'No submissions yet.'}</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+
+            ${latestWa ? `
+              <div class="panel">
+                <h3 class="settings-card-title">${ar ? `مقارنة الاختبار الظاهر رقم ${latestWa.failedTest || 2}` : `Visible Test #${latestWa.failedTest || 2} Comparison`}</h3>
+                <div class="settings-stack">
+                  <div>
+                    <div class="field-hint">${ar ? 'المدخلات' : 'Input'}</div>
+                    <pre class="code-block-dark">${escapeHtml(latestWa.failedInput || '1234')}</pre>
+                  </div>
+                  <div>
+                    <div class="field-hint">${ar ? 'ناتجك' : 'Your Output'}</div>
+                    <pre class="code-block-dark">${escapeHtml(latestWa.actualOutput || '')}</pre>
+                  </div>
+                  <div>
+                    <div class="field-hint">${ar ? 'الناتج الصحيح' : 'Expected Output'}</div>
+                    <pre class="code-block-dark">${escapeHtml(latestWa.expectedOutput || '')}</pre>
+                  </div>
+                </div>
+                <p class="field-hint" style="margin-top:8px;">${ar ? 'الاختبارات المخفية بتظهر رقم الاختبار وتصنيفه بس، من غير بياناته.' : 'Hidden tests show only the test number and label, without data.'}</p>
+              </div>
+            ` : ''}
+
+            ${data.hintEligible && !state.contestMode ? `
+              <div class="hint-box">
+                <strong>${ar ? `جربت ${data.failedCount} محاولات، محتاج تلميح؟` : `Tried ${data.failedCount} times, need a hint?`}</strong>
+                <p id="hintDisplayText" style="margin:0;">${escapeHtml(state.lastHint || (ar ? 'تلميح تفكيري: فكّر في أكبر قيمة ممكنة للمدخلات، وهل نوع المتغير يكفيها؟' : 'Think about maximum constraints and integer overflow.'))}</p>
+                <button type="button" class="btn-outline" id="requestNextHintBtn" style="align-self:flex-start;">${ar ? 'اطلب تلميح تاني' : 'Request Another Hint'}</button>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('backFromProblemBtn')?.addEventListener('click', () => {
+        navigate(state.contestMode ? 'contest-live' : 'topic-detail');
+      });
+
+      document.getElementById('wordTranslateBtn')?.addEventListener('click', async () => {
+        const inp = document.getElementById('wordTranslateInput');
+        const out = document.getElementById('wordTranslateOutput');
+        if (!inp || !out) return;
+        try {
+          const res = await apiFetch('/api/v1/translate-word', {
+            method: 'POST',
+            body: JSON.stringify({ problemId: p.id, word: inp.value, statement: p.description })
+          });
+          out.style.display = 'inline-block';
+          out.textContent = res.translation;
+        } catch (err) {
+          out.style.display = 'inline-block';
+          out.textContent = err.message;
+        }
+      });
+
+      const fileInp = document.getElementById('solFileInput');
+      const codeInp = document.getElementById('solCodeInput');
+      const langSel = document.getElementById('solLangSelect');
+      const langPill = document.getElementById('detectedLangPill');
+
+      if (fileInp) {
+        fileInp.addEventListener('change', () => {
+          if (!fileInp.files.length) return;
+          const f = fileInp.files[0];
+          const ext = f.name.split('.').pop().toLowerCase();
+          const detected = ext === 'py' ? 'Python' : ext === 'java' ? 'Java' : ext === 'c' ? 'C' : 'C++';
+          if (langSel) langSel.value = detected;
+          if (langPill) langPill.textContent = ar ? `اللغة: ${detected} (من الامتداد)` : `Language: ${detected}`;
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (codeInp && typeof reader.result === 'string') codeInp.value = reader.result;
+          };
+          reader.readAsText(f);
+        });
+      }
+
+      document.getElementById('submitSolutionForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fb = document.getElementById('submitFeedbackMsg');
+        const explainBox = document.getElementById('submitVerdictExplainBox');
+        const code = codeInp ? codeInp.value : '';
+        const filename = fileInp && fileInp.files.length ? fileInp.files[0].name : '';
+        const chosenLang = langSel ? langSel.value : 'C++';
+        const valErr = validateStudentCodeInput(code, filename, chosenLang, ar);
+        if (valErr) {
+          if (fb) { fb.style.color = 'var(--danger-text)'; fb.textContent = valErr; }
+          if (explainBox) explainBox.style.display = 'none';
+          return;
+        }
+        try {
+          const resp = await apiFetch('/api/v1/submissions', {
+            method: 'POST',
+            body: JSON.stringify({
+              problemId: p.id,
+              contestId: state.contestMode ? state.contestId : null,
+              language: chosenLang,
+              filename,
+              sourceCode: code
+            })
+          });
+          if (fb) {
+            fb.style.color = 'var(--primary)';
+            fb.textContent = `${resp.submission.verdict} (${resp.submission.runtimeMs} ms)`;
+          }
+          const exp = getVerdictExplanation(resp.submission.verdict, ar);
+          if (explainBox && exp) {
+            explainBox.style.display = 'block';
+            explainBox.innerHTML = `<strong>${ar ? 'توضيح الخطأ:' : 'Error Meaning:'}</strong><p style="margin:4px 0 0;">${escapeHtml(exp)}</p>`;
+          }
+          renderStudentPage('problem-solve');
+        } catch (err) {
+          if (fb) { fb.style.color = 'var(--danger-text)'; fb.textContent = err.message; }
+        }
+      });
+
+      document.getElementById('requestNextHintBtn')?.addEventListener('click', async () => {
+        const hintBtn = document.getElementById('requestNextHintBtn');
+        const txt = document.getElementById('hintDisplayText');
+        state.hintStep = (state.hintStep || 0) + 1;
+        if (hintBtn) hintBtn.disabled = true;
+        if (txt) {
+          txt.innerHTML = `<span class="jc-spinner"></span> <span style="margin-inline-start:6px;">${ar ? 'جاري تجهيز التلميح بالذكاء الاصطناعي... Wait' : 'Generating AI hint... Wait'}</span>`;
+        }
+        try {
+          const res = await apiFetch('/api/v1/student/hints', {
+            method: 'POST',
+            body: JSON.stringify({ problemId: p.id, step: state.hintStep })
+          });
+          state.lastHint = res.hint;
+          if (txt) txt.textContent = res.hint;
+        } catch (err) {
+          if (txt) txt.textContent = err.message;
+        } finally {
+          if (hintBtn) hintBtn.disabled = false;
+        }
+      });
+      return;
+    }
+
+    if (pageKey === 'quiz') {
+      if (!state.quizQuestions.length) {
+        const qType = state.quizType || 'placement';
+        const qData = await apiFetch(`/api/v1/quiz/start?level=${state.quizLevel}&type=${qType}`);
+        state.quizQuestions = qData.questions;
+        state.quizIndex = 0;
+        state.quizAnswers = {};
+      }
+      const q = state.quizQuestions[state.quizIndex];
+      const pct = Math.round(((state.quizIndex + 1) / state.quizQuestions.length) * 100);
+      const selectedAns = state.quizAnswers[q.id];
+      const quizHeading = (state.quizType === 'level_up')
+        ? (ar ? `اختبار الانتقال للمستوى ${state.quizLevel}` : `Level ${state.quizLevel} Promotion Quiz`)
+        : (ar ? `كويز تحديد المستوى ${state.quizLevel}` : `Level ${state.quizLevel} Placement Quiz`);
+
+      container.innerHTML = `
+        <div class="panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h2 style="margin:0;">${quizHeading}</h2>
+            <span class="field-hint">${ar ? `سؤال ${state.quizIndex + 1} من ${state.quizQuestions.length}` : `Question ${state.quizIndex + 1} of ${state.quizQuestions.length}`}</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
+        </div>
+
+        <div class="panel">
+          <h3 class="settings-card-title">${escapeHtml(ar ? q.titleAr : q.titleEn)}</h3>
+          ${q.codeSnippet ? `<pre class="code-block-dark" style="margin-bottom:16px;">${escapeHtml(q.codeSnippet)}</pre>` : ''}
+          <div class="settings-stack" style="margin-bottom:18px;">
+            ${(q.options || []).map(opt => `
+              <div class="quiz-option-card ${selectedAns === opt ? 'selected' : ''}" data-opt="${escapeHtml(opt)}">
+                <span>${escapeHtml(opt)}</span>
+                <input type="radio" name="quizOpt" ${selectedAns === opt ? 'checked' : ''} />
+              </div>
+            `).join('')}
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <button type="button" class="btn-outline" id="cancelQuizBtn">${ar ? 'إلغاء' : 'Cancel'}</button>
+            <button type="button" class="btn-primary" id="nextQuizBtn">${state.quizIndex + 1 >= state.quizQuestions.length ? (ar ? 'إنهاء الكويز' : 'Finish Quiz') : (ar ? 'التالي' : 'Next')}</button>
+          </div>
+        </div>
+      `;
+
+      container.querySelectorAll('.quiz-option-card').forEach(card => {
+        card.addEventListener('click', () => {
+          state.quizAnswers[q.id] = card.dataset.opt;
+          renderStudentPage('quiz');
+        });
+      });
+
+      document.getElementById('cancelQuizBtn')?.addEventListener('click', () => {
+        state.quizQuestions = [];
+        navigate('dashboard');
+      });
+
+      document.getElementById('nextQuizBtn')?.addEventListener('click', async () => {
+        if (state.quizIndex + 1 < state.quizQuestions.length) {
+          state.quizIndex++;
+          renderStudentPage('quiz');
+        } else {
+          const btn = document.getElementById('nextQuizBtn');
+          if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = `<span class="jc-spinner" style="border-color:rgba(255,255,255,0.35); border-top-color:#fff;"></span> <span style="margin-inline-start:6px;">${ar ? 'جاري التحليل... Wait' : 'Analyzing... Wait'}</span>`;
+          }
+          const result = await apiFetch('/api/v1/quiz/submit', {
+            method: 'POST',
+            body: JSON.stringify({ targetLevel: state.quizLevel, quizType: state.quizType || 'placement', answers: state.quizAnswers })
+          });
+          state.quizResult = result;
+          state.quizQuestions = [];
+          navigate('quiz-result');
+        }
+      });
+      return;
+    }
+
+    if (pageKey === 'quiz-result') {
+      const r = state.quizResult || {
+        targetLevel: state.quizLevel,
+        scorePct: 70,
+        passed: true,
+        weakTopics: [
+          { topic: 'DP أساسي', errorPct: 60 },
+          { topic: 'رسوم أساسية', errorPct: 40 },
+          { topic: 'Backtracking وبناء', errorPct: 20 }
+        ],
+        aiReport: 'أداؤك كويس في الرياضيات والترتيب، لكن غلطاتك بتركّز في البرمجة الديناميكية. ابدأ توبيك DP أساسي من أول مسألة فيه، وبعدها قفّل الرسوم.',
+        rulesNote: 'قواعد النقل (50% و 100%) بيحددها الادمن لكل كلية.'
+      };
+
+      container.innerHTML = `
+        <div class="two-col-equal" style="margin-bottom:16px;">
+          <div class="panel" style="margin-bottom:0; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+            <div>
+              <span class="field-hint">${ar ? `نتيجتك في كويز المستوى ${r.targetLevel}` : `Level ${r.targetLevel} Quiz Result`}</span>
+              <div class="${r.passed ? 'pill-ok' : 'pill-warn'}" style="margin:10px 0;">
+                ${r.passed ? (ar ? `تقدر تدخل المستوى ${r.targetLevel}، وركّز على التوبيكس الضعيفة` : `You can enter Level ${r.targetLevel}`) : (ar ? 'ننصح بمراجعة الأساسيات أولاً' : 'Review basics first')}
+              </div>
+              <button type="button" class="btn-primary" id="enterLevelAfterQuizBtn">${ar ? `ادخل المستوى ${r.targetLevel}` : `Enter Level ${r.targetLevel}`}</button>
+            </div>
+            <div class="quiz-ring" style="--pct:${r.scorePct};" data-label="${r.scorePct}%"></div>
+          </div>
+
+          <div class="panel" style="margin-bottom:0;">
+            <h3 class="settings-card-title">${ar ? 'التوبيكس اللي محتاجة مذاكرة' : 'Topics Needing Practice'}</h3>
+            ${r.weakTopics.map(w => `
+              <div class="bar-row">
+                <div class="bar-top"><span>${escapeHtml(w.topic)}</span><strong>${ar ? `${w.errorPct}% غلط` : `${w.errorPct}% error`}</strong></div>
+                <div class="progress-track"><div class="progress-fill" style="width:${w.errorPct}%; background:${w.errorPct >= 50 ? 'var(--danger-text)' : '#f48c24'};"></div></div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3 class="settings-card-title">${ar ? 'تقرير الذكاء الاصطناعي' : 'AI Diagnostic Report'}</h3>
+          ${Array.isArray(r.levelBreakdown) && r.levelBreakdown.length ? `
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+              ${r.levelBreakdown.map(b => `<span class="${b.pct >= 50 ? 'pill-ok' : 'pill-warn'}">${ar ? `المستوى ${b.level}: ${b.pct}%` : `Level ${b.level}: ${b.pct}%`}</span>`).join('')}
+            </div>
+          ` : ''}
+          <p style="line-height:1.8; margin-bottom:10px;">${escapeHtml(r.aiReport)}</p>
+          <p class="field-hint">${escapeHtml(r.rulesNote || '')}</p>
+        </div>
+      `;
+
+      document.getElementById('enterLevelAfterQuizBtn')?.addEventListener('click', () => {
+        state.level = r.unlockedLevel || r.targetLevel;
+        navigate('level-map');
+      });
+      return;
+    }
+
+    if (pageKey === 'contests') {
+      const data = await apiFetch('/api/v1/contests');
+      const now = Date.now();
+      const parseStart = (c) => {
+        const d = c.startDate || c.date;
+        const t = c.startTime || c.time || '00:00';
+        const ms = d ? Date.parse(`${d}T${t}:00`) : NaN;
+        return Number.isNaN(ms) ? null : ms;
+      };
+      const liveList = data.contests.filter(c => {
+        if (c.status !== 'open') return false;
+        const sMs = parseStart(c);
+        return c.isRegistered && (sMs === null || sMs <= now);
+      });
+      const upcomingList = data.contests.filter(c => {
+        if (c.status === 'ended') return false;
+        if (c.status === 'draft') return true;
+        const sMs = parseStart(c);
+        return !c.isRegistered || (sMs !== null && sMs > now);
+      });
+      const pastList = data.contests.filter(c => c.status === 'ended');
+
+      container.innerHTML = `
+        <div class="page-header">
+          <div>
+            <span class="section-chip">${ar ? 'المنافسات' : 'Competitions'}</span>
+            <h1 class="page-title">${ar ? 'الهاكاثون' : 'Hackathons & Contests'}</h1>
+          </div>
+        </div>
+
+        <div class="two-col-equal" style="margin-bottom:16px;">
+          ${liveList.map(c => `
+            <div class="panel" style="margin-bottom:0;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span class="pill-ok">${ar ? 'جاري الآن' : 'Live Now'}</span>
+                <span class="pill-warn">${ar ? 'باقي 01:24:10' : '01:24:10 left'}</span>
+              </div>
+              <h3 class="settings-card-title" style="margin-bottom:4px;">${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</h3>
+              <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(c.level)} • ${(c.problems || []).length} ${ar ? 'مسائل' : 'problems'}</p>
+              <button type="button" class="btn-primary enter-live-cnt-btn" data-id="${c.id}">${ar ? 'ادخل المسابقة' : 'Enter Contest'}</button>
+            </div>
+          `).join('')}
+
+          ${upcomingList.map(c => `
+            <div class="panel" style="margin-bottom:0;">
+              <div style="margin-bottom:10px;"><span class="prob-level-pill">${ar ? 'قادمة' : 'Upcoming'}</span></div>
+              <h3 class="settings-card-title" style="margin-bottom:4px;">${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</h3>
+              <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(c.date)} • ${c.registered} / ${c.capacity} ${ar ? 'مقعد' : 'seats'}</p>
+              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                <button type="button" class="${c.isRegistered ? 'btn-outline' : 'btn-primary'} book-cnt-btn" data-id="${c.id}" ${c.isRegistered ? 'disabled' : ''}>
+                  ${c.isRegistered ? (ar ? 'تم حجز مقعدك ✓' : 'Seat Reserved ✓') : (ar ? 'احجز مقعدي' : 'Reserve Seat')}
+                </button>
+                ${c.isRegistered ? (c.canCancel
+                  ? `<button type="button" class="btn-outline cancel-cnt-btn" data-id="${c.id}" style="color:var(--danger-text); border-color:var(--danger-text);">${ar ? 'إلغاء الحجز' : 'Cancel Reservation'}</button>`
+                  : `<span style="font-size:0.78rem; color:var(--text-muted);">${ar ? 'لا يمكن الإلغاء قبل الهاكاثون بأقل من 24 ساعة' : 'Cancellation locked within 24h'}</span>`
+                ) : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="panel" style="overflow-x:auto;">
+          <h3 class="settings-card-title">${ar ? 'المسابقات السابقة' : 'Past Contests'}</h3>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>${ar ? 'المسابقة' : 'Contest'}</th>
+                <th>${ar ? 'التاريخ' : 'Date'}</th>
+                <th>${ar ? 'ترتيبك' : 'Your Rank'}</th>
+                <th>${ar ? 'حليت' : 'Solved'}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${pastList.map(c => `
+                <tr>
+                  <td><strong>${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</strong></td>
+                  <td>${escapeHtml(c.date)}</td>
+                  <td>5 ${ar ? 'من' : 'of'} ${c.registered || 18}</td>
+                  <td>2 ${ar ? 'من' : 'of'} ${(c.problems || []).length}</td>
+                  <td><button type="button" class="prob-action-link view-past-cnt-btn" data-id="${c.id}">${ar ? 'تفاصيل' : 'Details'}</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      container.querySelectorAll('.enter-live-cnt-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.contestId = b.dataset.id;
+          navigate('contest-live');
+        });
+      });
+      container.querySelectorAll('.book-cnt-btn').forEach(b => {
+        b.addEventListener('click', async () => {
+          await apiFetch(`/api/v1/contests/${b.dataset.id}/register`, { method: 'POST' });
+          renderStudentPage('contests');
+        });
+      });
+      container.querySelectorAll('.cancel-cnt-btn').forEach(b => {
+        b.addEventListener('click', async () => {
+          try {
+            await apiFetch(`/api/v1/contests/${b.dataset.id}/register`, { method: 'DELETE' });
+            renderStudentPage('contests');
+          } catch (err) {
+            alert(err.message || (ar ? 'تعذر إلغاء الحجز.' : 'Could not cancel reservation.'));
+          }
+        });
+      });
+      container.querySelectorAll('.view-past-cnt-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.contestId = b.dataset.id;
+          navigate('contest-past');
+        });
+      });
+      return;
+    }
+
+    if (pageKey === 'contest-live') {
+      const data = await apiFetch('/api/v1/contests');
+      const contest = data.contests.find(c => c.id === state.contestId) || data.contests[0];
+      const probs = contest.problems || [];
+      const activeProb = state.contestProblemCode
+        ? probs.find(p => p.code === state.contestProblemCode) || null
+        : null;
+
+      container.innerHTML = `
+        <div class="page-header">
+          <div>
+            <button type="button" class="back-link-btn" id="backToContestsBtn">${ar ? '← المسابقات' : '← Contests'}</button>
+            <h1 class="page-title">${escapeHtml(ar ? contest.title : (contest.titleEn || contest.title))}</h1>
+            <p class="page-subtitle">${escapeHtml(contest.level)} • ${ar ? `الـ Penalty ${contest.penalty || 20} دقيقة` : `Penalty ${contest.penalty || 20} mins`}</p>
+          </div>
+          <span class="pill-warn">${ar ? 'باقي 01:24:10' : '01:24:10 left'}</span>
+        </div>
+
+        ${activeProb ? `
+          <div class="panel" style="margin-bottom:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+              <div>
+                <button type="button" class="back-link-btn" id="closeContestProbBtn">${ar ? '← العودة لقائمة مسائل المسابقة' : '← Back to Contest Problems'}</button>
+                <h2 style="margin:4px 0 0;">${escapeHtml(activeProb.code)}: ${escapeHtml(activeProb.title)}</h2>
+              </div>
+              <span class="pill-neutral">${ar ? 'وضع المسابقة (بدون تلميحات أو ترجمة)' : 'Contest Mode (No Hints / No Translation)'}</span>
+            </div>
+            <p style="line-height:1.8; margin-bottom:12px;">${escapeHtml(activeProb.desc || activeProb.description || '')}</p>
+            ${activeProb.inputSpec ? `<p class="field-hint"><strong>${ar ? 'المدخلات:' : 'Input:'}</strong> ${escapeHtml(activeProb.inputSpec)}</p>` : ''}
+            ${activeProb.outputSpec ? `<p class="field-hint" style="margin-bottom:14px;"><strong>${ar ? 'المخرجات:' : 'Output:'}</strong> ${escapeHtml(activeProb.outputSpec)}</p>` : ''}
+            <form id="contestInlineSubmitForm" class="settings-stack">
+              <div class="form-group">
+                <label for="cntInlineFile">${ar ? 'ارفع ملف الحل أو الصق الكود بالأسفل:' : 'Upload solution file or paste code below:'}</label>
+                <input type="file" id="cntInlineFile" accept=".cpp,.c,.py,.java" />
+              </div>
+              <div class="form-group">
+                <textarea id="cntInlineCode" rows="5" class="code-block-dark" placeholder="// C++ / Python / Java code..."></textarea>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <select id="cntInlineLang" style="padding:6px 10px;">
+                  <option value="C++">C++</option>
+                  <option value="C">C</option>
+                  <option value="Python">Python</option>
+                  <option value="Java">Java</option>
+                </select>
+                <button type="submit" class="btn-primary">${ar ? 'إرسال الحل في المسابقة' : 'Submit Contest Solution'}</button>
+                <span id="cntInlineMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
+              </div>
+              <div id="cntInlineExplainBox" class="hint-box" style="display:none; margin-top:8px;"></div>
+            </form>
+          </div>
+        ` : ''}
+
+        <div class="two-col-equal" style="margin-bottom:16px;">
+          <div class="panel" style="margin-bottom:0;">
+            <h3 class="settings-card-title">${ar ? 'المسائل' : 'Problems'}</h3>
+            ${probs.map((pr, idx) => `
+              <div class="resource-row clickable-row live-cnt-prob" data-code="${escapeHtml(pr.code)}" data-pid="${pr.problemId || 'prob-1'}">
+                <strong>${escapeHtml(pr.code)}: ${escapeHtml(pr.title)}</strong>
+                <span class="${idx === 0 ? 'pill-ok' : idx === 1 ? 'pill-warn' : 'pill-neutral'}">
+                  ${idx === 0 ? (ar ? 'محلولة' : 'Solved') : idx === 1 ? (ar ? 'محاولة' : 'Attempted') : (ar ? 'جديدة' : 'New')}
+                </span>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="panel" style="margin-bottom:0; overflow-x:auto;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <h3 class="settings-card-title" style="margin:0;">${ar ? 'لوحة النتائج' : 'Scoreboard'}</h3>
+              <span class="pill-neutral">${ar ? 'متجمدة في آخر ساعة' : 'Frozen in last hour'}</span>
+            </div>
+            <table class="data-table">
+              <thead><tr><th>#</th><th>${ar ? 'الطالب' : 'Student'}</th><th>${ar ? 'حل' : 'Solved'}</th><th>${ar ? 'الوقت' : 'Time'}</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>${ar ? 'طالب (1)' : 'Student (1)'}</td><td>3</td><td>142</td></tr>
+                <tr><td>2</td><td>${ar ? 'طالب (2)' : 'Student (2)'}</td><td>3</td><td>171</td></tr>
+                <tr><td>3</td><td>${ar ? 'طالب (3)' : 'Student (3)'}</td><td>2</td><td>75</td></tr>
+                <tr class="selected-row"><td>5</td><td><strong>${ar ? '[أنت]' : '[You]'}</strong></td><td>2</td><td>142</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3 class="settings-card-title">${ar ? 'اسأل الحكم' : 'Ask the Judge'}</h3>
+          <form id="askJudgeForm" class="settings-stack" style="margin-bottom:16px;">
+            <div class="form-group">
+              <label for="askProbCode">${ar ? 'المسألة' : 'Problem'}</label>
+              <select id="askProbCode">
+                ${probs.map(pr => `<option value="${escapeHtml(pr.code)}">${escapeHtml(pr.code)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="askQuestionText">${ar ? 'سؤالك' : 'Your Question'}</label>
+              <textarea id="askQuestionText" rows="3" required placeholder="${ar ? 'اكتب سؤالك عن المسألة' : 'Write your question about the problem'}"></textarea>
+            </div>
+            <button type="submit" class="btn-primary" style="align-self:flex-start;">${ar ? 'إرسال السؤال' : 'Send Question'}</button>
+          </form>
+
+          <h4 style="margin-bottom:8px;">${ar ? 'ردود الحكم' : 'Judge Replies'}</h4>
+          ${(contest.questions || []).map(q => `
+            <div class="resource-row">
+              <span><strong>${escapeHtml(q.problem)}:</strong> ${escapeHtml(q.question)}</span>
+              <span class="${q.answered ? 'pill-ok' : 'pill-warn'}">${q.answered ? `${ar ? 'الرد:' : 'Reply:'} ${escapeHtml(q.reply)}` : (ar ? 'بانتظار الرد' : 'Pending')}</span>
+            </div>
+          `).join('') || `<p class="field-hint">${ar ? 'لا توجد أسئلة بعد.' : 'No questions yet.'}</p>`}
+        </div>
+      `;
+
+      document.getElementById('backToContestsBtn')?.addEventListener('click', () => {
+        state.contestProblemCode = null;
+        navigate('contests');
+      });
+      document.getElementById('closeContestProbBtn')?.addEventListener('click', () => {
+        state.contestProblemCode = null;
+        renderStudentPage('contest-live');
+      });
+      document.getElementById('cntInlineFile')?.addEventListener('change', (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = () => { document.getElementById('cntInlineCode').value = String(r.result || ''); };
+        r.readAsText(f);
+      });
+      document.getElementById('contestInlineSubmitForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const codeText = document.getElementById('cntInlineCode').value;
+        const lang = document.getElementById('cntInlineLang').value;
+        const file = document.getElementById('cntInlineFile')?.files?.[0];
+        const msgEl = document.getElementById('cntInlineMsg');
+        const expBox = document.getElementById('cntInlineExplainBox');
+        const valErr = validateStudentCodeInput(codeText, file ? file.name : '', lang, ar);
+        if (valErr) {
+          if (msgEl) { msgEl.style.color = 'var(--danger-text)'; msgEl.textContent = valErr; }
+          if (expBox) expBox.style.display = 'none';
+          return;
+        }
+        try {
+          const res = await apiFetch('/api/v1/submissions', {
+            method: 'POST',
+            body: JSON.stringify({
+              problemId: activeProb?.problemId || 'prob-1',
+              contestId: contest.id,
+              language: lang,
+              filename: file ? file.name : '',
+              sourceCode: codeText
+            })
+          });
+          if (msgEl && res.submission) {
+            msgEl.style.color = 'var(--primary)';
+            msgEl.textContent = ar ? `النتيجة: ${res.submission.verdict} (${res.submission.runtimeMs} ms)` : `Verdict: ${res.submission.verdict}`;
+            const exp = getVerdictExplanation(res.submission.verdict, ar);
+            if (expBox && exp) {
+              expBox.style.display = 'block';
+              expBox.innerHTML = `<strong>${ar ? 'توضيح الخطأ:' : 'Error Meaning:'}</strong><p style="margin:4px 0 0;">${escapeHtml(exp)}</p>`;
+            } else if (expBox) {
+              expBox.style.display = 'none';
+            }
+          }
+        } catch (err) {
+          if (msgEl) { msgEl.style.color = 'var(--danger-text)'; msgEl.textContent = err.message; }
+        }
+      });
+      container.querySelectorAll('.live-cnt-prob').forEach(r => {
+        r.addEventListener('click', () => {
+          state.contestProblemCode = r.dataset.code;
+          renderStudentPage('contest-live');
+        });
+      });
+      document.getElementById('askJudgeForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await apiFetch(`/api/v1/contests/${contest.id}/questions`, {
+          method: 'POST',
+          body: JSON.stringify({
+            problem: document.getElementById('askProbCode').value,
+            question: document.getElementById('askQuestionText').value
+          })
+        });
+        renderStudentPage('contest-live');
+      });
+      return;
+    }
+
+    if (pageKey === 'contest-past') {
+      const data = await apiFetch('/api/v1/contests');
+      const contest = data.contests.find(c => c.id === state.contestId) || data.contests[data.contests.length - 1];
+      const probs = contest.problems || [];
+
+      container.innerHTML = `
+        <div class="page-header">
+          <div>
+            <button type="button" class="back-link-btn" id="backToContestsPastBtn">${ar ? 'الرجوع للمسابقات' : 'Back to Contests'}</button>
+            <h1 class="page-title">${escapeHtml(ar ? contest.title : (contest.titleEn || contest.title))}</h1>
+          </div>
+        </div>
+
+        <div class="student-kpis-grid">
+          <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'ترتيبك' : 'Your Rank'}</span><strong class="student-kpi-val">5 ${ar ? 'من' : 'of'} 18</strong></div>
+          <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'حليت' : 'Solved'}</span><strong class="student-kpi-val">2 ${ar ? 'من' : 'of'} ${probs.length}</strong></div>
+          <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'الوقت الكلي' : 'Total Time'}</span><strong class="student-kpi-val">142 ${ar ? 'دقيقة' : 'mins'}</strong></div>
+        </div>
+
+        <div class="two-col-equal">
+          <div class="panel" style="overflow-x:auto;">
+            <h3 class="settings-card-title">${ar ? 'مسائلك' : 'Your Problems'}</h3>
+            <table class="data-table">
+              <thead><tr><th>${ar ? 'المسألة' : 'Problem'}</th><th>${ar ? 'حالتك' : 'Status'}</th><th>${ar ? 'المحاولات' : 'Attempts'}</th><th>${ar ? 'الوقت' : 'Time'}</th></tr></thead>
+              <tbody>
+                ${probs.map((pr, idx) => `
+                  <tr>
+                    <td><strong>${escapeHtml(pr.code)}: ${escapeHtml(pr.title)}</strong></td>
+                    <td>
+                      <span class="${idx < 2 ? 'pill-ok' : idx === 2 ? 'pill-danger' : 'pill-neutral'}">
+                        ${idx === 0 ? (ar ? 'حُلّت من أول محاولة' : 'AC 1st try') : idx === 1 ? (ar ? 'حُلّت بعد محاولتين' : 'AC after 2 tries') : idx === 2 ? (ar ? 'محاولات ولم تُحل' : 'Attempted') : (ar ? 'لم تحاول' : 'Not tried')}
+                      </span>
+                    </td>
+                    <td>${idx === 0 ? 1 : idx === 1 ? 3 : idx === 2 ? 4 : 0}</td>
+                    <td>${idx === 0 ? 12 : idx === 1 ? 48 : '—'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="panel" style="overflow-x:auto;">
+            <h3 class="settings-card-title">${ar ? 'الترتيب' : 'Standings'}</h3>
+            <table class="data-table">
+              <thead><tr><th>#</th><th>${ar ? 'الطالب' : 'Student'}</th><th>${ar ? 'حل' : 'Solved'}</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>${ar ? 'طالب (1)' : 'Student (1)'}</td><td>4</td></tr>
+                <tr><td>2</td><td>${ar ? 'طالب (2)' : 'Student (2)'}</td><td>3</td></tr>
+                <tr><td>3</td><td>${ar ? 'طالب (3)' : 'Student (3)'}</td><td>3</td></tr>
+                <tr><td>4</td><td>${ar ? 'طالب (4)' : 'Student (4)'}</td><td>2</td></tr>
+                <tr class="selected-row"><td>5</td><td><strong>${ar ? '[أنت]' : '[You]'}</strong></td><td>2</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('backToContestsPastBtn')?.addEventListener('click', () => navigate('contests'));
+      return;
+    }
+
+    if (pageKey === 'leaderboard') {
+      const data = await apiFetch(`/api/v1/leaderboard?scope=${state.lbScope}`);
+      const p1 = data.podium[0];
+      const p2 = data.podium[1];
+      const p3 = data.podium[2];
+
+      container.innerHTML = `
+        <div class="page-header">
+          <div>
+            <span class="section-chip">${ar ? 'الترتيب' : 'Leaderboard'}</span>
+            <h1 class="page-title">${ar ? 'ترتيب الكلية' : 'College Leaderboard'}</h1>
+          </div>
+          <div class="filter-pills-row" style="margin:0;">
+            <button type="button" class="filter-pill-btn ${state.lbScope === 'level' ? 'active' : ''}" data-scope="level">${ar ? `مستواي: المستوى ${data.myLevel}` : `My Level: ${data.myLevel}`}</button>
+            <button type="button" class="filter-pill-btn ${state.lbScope === 'all' ? 'active' : ''}" data-scope="all">${ar ? 'كل المستويات' : 'All Levels'}</button>
+          </div>
+        </div>
+
+        <div class="panel" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <span class="field-hint">${ar ? 'ترتيبك الحالي' : 'Your Current Rank'}</span>
+            <h2 style="font-size:1.5rem; font-weight:800;">${data.myRank} ${ar ? 'من' : 'of'} ${data.totalStudents}</h2>
+          </div>
+          <span class="pill-ok">${data.pointsNeeded > 0 ? (ar ? `ناقصك ${data.pointsNeeded} نقطة علشان تطلع المركز الأعلى` : `${data.pointsNeeded} pts to next rank`) : (ar ? 'أنت في الصدارة!' : 'You are #1!')}</span>
+        </div>
+
+        <div class="podium-grid">
+          ${p3 ? `<div class="podium-card"><div class="student-big-avatar">3</div><strong>${escapeHtml(ar ? p3.name : p3.nameEn)}</strong><span class="field-hint">${p3.points.toLocaleString()} ${ar ? 'نقطة' : 'pts'}</span><span class="pill-neutral">${ar ? 'المركز الثالث' : '3rd Place'}</span></div>` : ''}
+          ${p1 ? `<div class="podium-card first"><div class="student-big-avatar">1</div><strong>${escapeHtml(ar ? p1.name : p1.nameEn)}</strong><span class="field-hint">${p1.points.toLocaleString()} ${ar ? 'نقطة' : 'pts'}</span><span class="pill-ok">${ar ? 'المركز الأول' : '1st Place'}</span></div>` : ''}
+          ${p2 ? `<div class="podium-card"><div class="student-big-avatar">2</div><strong>${escapeHtml(ar ? p2.name : p2.nameEn)}</strong><span class="field-hint">${p2.points.toLocaleString()} ${ar ? 'نقطة' : 'pts'}</span><span class="pill-neutral">${ar ? 'المركز الثاني' : '2nd Place'}</span></div>` : ''}
+        </div>
+
+        <div class="panel" style="overflow-x:auto;">
+          <table class="data-table">
+            <thead><tr><th>${ar ? 'الترتيب' : 'Rank'}</th><th>${ar ? 'الطالب' : 'Student'}</th><th>${ar ? 'النقاط' : 'Points'}</th><th>${ar ? 'المستوى' : 'Level'}</th></tr></thead>
+            <tbody>
+              ${data.rows.map(r => `
+                <tr class="${r.isMe ? 'selected-row' : ''}">
+                  <td>${r.rank}</td>
+                  <td><strong>${escapeHtml(ar ? r.name : r.nameEn)}</strong> ${r.isMe ? `<span class="pill-ok" style="margin-inline-start:6px;">${ar ? 'أنت' : 'You'}</span>` : ''}</td>
+                  <td>${r.points.toLocaleString()}</td>
+                  <td>${ar ? `المستوى ${r.level}` : `Level ${r.level}`}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      container.querySelectorAll('[data-scope]').forEach(b => {
+        b.addEventListener('click', () => {
+          state.lbScope = b.dataset.scope;
+          renderStudentPage('leaderboard');
+        });
+      });
+      return;
+    }
+
+    if (pageKey === 'notifications') {
+      const data = await apiFetch(`/api/v1/notifications?source=${state.notifSource}`);
+      const badge = document.getElementById('stuNotifBadge');
+      if (badge) {
+        badge.textContent = String(data.unreadCount);
+        badge.style.display = Number(data.unreadCount) > 0 ? 'inline-block' : 'none';
+      }
+
+      container.innerHTML = `
+        <div class="page-header">
+          <div>
+            <span class="section-chip">${ar ? 'التنبيهات' : 'Alerts'}</span>
+            <h1 class="page-title">${ar ? 'الإشعارات' : 'Notifications'}</h1>
+            <p class="page-subtitle">${ar ? 'اللون بيوضح مصدر الإشعار: بنفسجي من إدارة الكلية، أخضر من النظام، أصفر للمسابقات.' : 'Color indicates source: purple from College Admin, green from System, amber for Contests.'}</p>
+          </div>
+        </div>
+
+        <div class="filter-pills-row">
+          <button type="button" class="filter-pill-btn ${state.notifSource === 'all' ? 'active' : ''}" data-ns="all">${ar ? 'غير مقروءة' : 'Unread'}</button>
+          <button type="button" class="filter-pill-btn ${state.notifSource === 'college' ? 'active' : ''}" data-ns="college">${ar ? 'من إدارة الكلية' : 'College Admin'}</button>
+          <button type="button" class="filter-pill-btn ${state.notifSource === 'system' ? 'active' : ''}" data-ns="system">${ar ? 'من النظام' : 'System'}</button>
+          <button type="button" class="filter-pill-btn ${state.notifSource === 'contests' ? 'active' : ''}" data-ns="contests">${ar ? 'المسابقات' : 'Contests'}</button>
+          <button type="button" class="filter-pill-btn ${state.notifSource === 'read' ? 'active' : ''}" data-ns="read">${ar ? 'تمت قراءته' : 'Read'}</button>
+        </div>
+
+        <div class="panel">
+          ${data.notifications.map(n => `
+            <div class="notif-banner-card src-${escapeHtml(n.source || 'college')} ${n.isRead ? '' : 'clickable-row notif-unread-item'}" data-nid="${escapeHtml(n.id)}" style="${n.isRead ? 'opacity:0.75;' : 'cursor:pointer;'}">
+              <div>
+                <div class="field-hint">${n.source === 'system' ? (ar ? 'من النظام' : 'System') : n.source === 'contests' ? (ar ? 'المسابقات' : 'Contests') : (ar ? 'من إدارة الكلية' : 'College Admin')}</div>
+                <strong>${escapeHtml(n.message)}</strong>
+              </div>
+              <span class="field-hint">${escapeHtml(ar ? n.timeAr : (n.timeEn || n.timeAr))}</span>
+            </div>
+          `).join('') || `<p class="field-hint">${ar ? 'لا توجد إشعارات في هذا التصنيف.' : 'No notifications here.'}</p>`}
+        </div>
+      `;
+
+      container.querySelectorAll('.notif-unread-item').forEach(card => {
+        card.addEventListener('click', async () => {
+          await apiFetch(`/api/v1/notifications/${card.dataset.nid}/read`, { method: 'POST' });
+          renderStudentPage('notifications');
+        });
+      });
+
+      container.querySelectorAll('[data-ns]').forEach(b => {
+        b.addEventListener('click', () => {
+          state.notifSource = b.dataset.ns;
+          renderStudentPage('notifications');
+        });
+      });
+      return;
+    }
+
+    if (pageKey === 'account-settings') {
+      const dash = await apiFetch('/api/v1/student/dashboard');
+      const u = dash.user || {};
+      container.innerHTML = `
+        <div class="page-header">
+          <div>
+            <span class="section-chip">${ar ? 'الحساب' : 'Account'}</span>
+            <h1 class="page-title">${ar ? 'إعدادات حساب الطالب' : 'Student Account Settings'}</h1>
+          </div>
+        </div>
+        <div class="panel">
+          <form id="studentAccountForm" class="form-grid">
+            <div class="form-group">
+              <label for="stuAccName">${ar ? 'الاسم الظاهر' : 'Display Name'}</label>
+              <input id="stuAccName" type="text" value="${escapeHtml(u.name || '')}" required />
+            </div>
+            <div class="form-group">
+              <label for="stuAccNewPass">${ar ? 'كلمة المرور الجديدة (اختياري)' : 'New Password (Optional)'}</label>
+              <input id="stuAccNewPass" type="password" placeholder="••••••" />
+            </div>
+            <div class="form-group full" style="flex-direction:row; align-items:center; gap:12px;">
+              <button type="submit" class="btn-primary">${ar ? 'حفظ التغييرات' : 'Save Changes'}</button>
+              <span id="stuAccMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
+            </div>
+          </form>
+        </div>
+      `;
+      document.getElementById('studentAccountForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('stuAccName').value.trim();
+        const newPassword = document.getElementById('stuAccNewPass').value;
+        const res = await apiFetch('/api/v1/account/profile', {
+          method: 'PATCH',
+          body: JSON.stringify({ scope: 'student', name, newPassword: newPassword || undefined })
+        });
+        if (res.user) {
+          const sbName = document.getElementById('stuSidebarName');
+          const tbName = document.getElementById('stuTopbarName');
+          if (sbName) sbName.textContent = res.user.name;
+          if (tbName) tbName.textContent = res.user.name;
+          document.getElementById('stuAccNewPass').value = '';
+          document.getElementById('stuAccMsg').textContent = ar ? 'تم تحديث بيانات الحساب بنجاح.' : 'Account updated successfully.';
+        }
+      });
+    }
+  } catch (err) {
+    container.innerHTML = `<div class="panel"><p class="rep-err">${escapeHtml(err.message)}</p></div>`;
+  }
+}
+
+if (themeToggle) {
+  themeToggle.addEventListener('click', () => {
+    currentDark = !currentDark;
+    applyTheme();
+  });
+}
+
+if (langBtn) {
+  langBtn.addEventListener('click', () => {
+    currentLang = currentLang === 'ar' ? 'en' : 'ar';
+    applyLanguage();
+  });
+}
+
+navItems.forEach(item => {
+  item.addEventListener('click', (e) => {
+    e.preventDefault();
+    navigate(item.dataset.page);
+  });
+});
+
+document.getElementById('studentLogoutBtn')?.addEventListener('click', async () => {
+  try { await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' }); } catch (_) {}
+  window.location.href = '../admin/login-page/index.html';
+});
+
+try {
+  const evt = new EventSource('/api/v1/events');
+  evt.addEventListener('notification', () => {
+    if (currentPage === 'notifications' || currentPage === 'dashboard') {
+      renderStudentPage(currentPage);
+    }
+  });
+} catch (_) {}
+
+applyTheme();
+applyLanguage();
+syncStudentHeader();
+navigate(currentPage);

@@ -1,0 +1,4344 @@
+const i18n = {
+  ar: {
+    langText: 'EN',
+    role_admin: 'إداري',
+    ta_platform: 'إداري',
+    good_evening: 'مساء الخير',
+    short_name: 'امنية عابدين',
+    today_date: 'الخميس، ١٧ ديسمبر',
+    logout_label: 'تسجيل خروج',
+    grp_analytics: 'التحليلات',
+    grp_management: 'الإدارة',
+    grp_system: 'النظام',
+    nav_stats: 'الإحصائيات',
+    nav_reports: 'التقارير',
+    nav_students: 'الطلبة',
+    nav_problems: 'المسائل',
+    nav_topics: 'التوبيكس والمصادر',
+    nav_bank: 'بنك الأسئلة',
+    nav_contests: 'المسابقات',
+    nav_notifications: 'الإشعارات',
+    nav_permissions: 'الصلاحيات',
+    nav_audit: 'سجل التدقيق',
+    nav_settings: 'إعدادات الكلية',
+    workspace_label: 'Admin Workspace'
+  },
+  en: {
+    langText: 'AR',
+    role_admin: 'Admin',
+    ta_platform: 'Admin',
+    good_evening: 'Good Evening',
+    short_name: 'Omnia Abdeen',
+    today_date: 'Thursday, Dec 17',
+    logout_label: 'Log Out',
+    grp_analytics: 'Analytics',
+    grp_management: 'Management',
+    grp_system: 'System',
+    nav_stats: 'Statistics',
+    nav_reports: 'Reports',
+    nav_students: 'Students',
+    nav_problems: 'Problems',
+    nav_topics: 'Topics & Resources',
+    nav_bank: 'Question Bank',
+    nav_contests: 'Contests',
+    nav_notifications: 'Notifications',
+    nav_permissions: 'Permissions',
+    nav_audit: 'Audit Log',
+    nav_settings: 'College Settings',
+    workspace_label: 'Admin Workspace'
+  }
+};
+
+const moonSVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+const sunSVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+
+let currentLang = localStorage.getItem('judge_lang') || 'ar';
+let currentDark = localStorage.getItem('judge_theme') === 'dark';
+const standalonePage = typeof window.__STANDALONE_PAGE__ === 'string' && window.__STANDALONE_PAGE__ ? window.__STANDALONE_PAGE__ : null;
+let currentPage = standalonePage || localStorage.getItem('judge_page') || 'stats';
+if (currentPage === 'overview') currentPage = 'stats';
+
+const pageContainer = document.getElementById('pageContainer');
+const themeToggle = document.getElementById('themeToggle');
+const langBtn = document.getElementById('langBtn');
+const langText = document.getElementById('langText');
+const navItems = document.querySelectorAll('.nav-item');
+
+let selectedStudentRank = 3;
+let selectedContestId = 'cnt-3';
+let editingContestId = null;
+let editingProblemId = null;
+let selectedTopicId = 'top-3';
+let selectedTopicsLevel = 2;
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function downloadExcelCsv(filename, csvText) {
+  const blob = new Blob(['\uFEFF' + csvText], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function parseCsvRows(text) {
+  const rows = [];
+  let row = [];
+  let cur = '';
+  let inQuotes = false;
+  const clean = String(text || '').replace(/^\uFEFF/, '');
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (inQuotes) {
+      if (ch === '"' && clean[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cur.trim());
+      cur = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && clean[i + 1] === '\n') i++;
+      row.push(cur.trim());
+      if (row.some(c => c !== '')) rows.push(row);
+      row = [];
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  row.push(cur.trim());
+  if (row.some(c => c !== '')) rows.push(row);
+  return rows;
+}
+
+function applyTheme() {
+  document.body.classList.toggle('dark-mode', currentDark);
+  if (themeToggle) themeToggle.innerHTML = currentDark ? sunSVG : moonSVG;
+  localStorage.setItem('judge_theme', currentDark ? 'dark' : 'light');
+}
+
+const STORAGE_KEYS = {
+  problems: 'judge_problems_v26',
+  contests: 'judge_contests_v26',
+  students: 'judge_students_v26',
+  levelRates: 'judge_level_rates_v26',
+  acceptanceRate: 'judge_acceptance_rate_v26',
+  topics: 'judge_topics_v27',
+  questionBank: 'judge_question_bank_v27',
+  quizSettings: 'judge_quiz_settings_v27',
+  notifications: 'judge_notifications_v27',
+  notifSettings: 'judge_notif_settings_v27',
+  admins: 'judge_admins_v27',
+  collegeSettings: 'judge_college_settings_v27'
+};
+
+const DEFAULT_PROBLEMS = [
+  {
+    id: 'prob-1',
+    titleAr: 'مجموع الأرقام',
+    titleEn: 'Sum of Numbers',
+    level: 1,
+    topicAr: 'رياضيات ومحاكاة',
+    topicEn: 'Math & Simulation',
+    sourceType: 'topic',
+    sourceAr: 'توبيك',
+    sourceEn: 'Topic',
+    solved: 48,
+    points: 100,
+    status: 'published',
+    description: 'احسب مجموع الأرقام الصحيحة من 1 إلى n.',
+    inputSpec: 'السطر الوحيد في المدخلات فيه عدد صحيح n.',
+    outputSpec: 'اطبع سطراً واحداً فيه ناتج المجموع.',
+    constraints: '1 ≤ n ≤ 10^6',
+    examples: [{ input: '3', output: '6', note: '' }],
+    timeLimit: 1000,
+    memoryLimit: 256,
+    compareMode: 'trim',
+    checkerCode: '',
+    solutionNotes: 'استخدم الصيغة الحسابية n * (n + 1) / 2.'
+  },
+  {
+    id: 'prob-2',
+    titleAr: 'أكبر عنصر',
+    titleEn: 'Max Element',
+    level: 1,
+    topicAr: 'ترتيب وطمع',
+    topicEn: 'Sorting & Greedy',
+    sourceType: 'topic',
+    sourceAr: 'توبيك',
+    sourceEn: 'Topic',
+    solved: 41,
+    points: 100,
+    status: 'published',
+    description: 'أوجد أكبر عنصر داخل المصفوفة.',
+    inputSpec: 'عدد العناصر n يليه n أعداد صحيحة.',
+    outputSpec: 'اطبع أكبر عدد.',
+    constraints: '1 ≤ n ≤ 10^5',
+    examples: [{ input: '4\n2 9 1 5', output: '9', note: '' }],
+    timeLimit: 1000,
+    memoryLimit: 256,
+    compareMode: 'trim',
+    checkerCode: '',
+    solutionNotes: ''
+  },
+  {
+    id: 'prob-3',
+    titleAr: 'عدد الطرق',
+    titleEn: 'Number of Ways',
+    level: 2,
+    topicAr: 'DP أساسي',
+    topicEn: 'Basic DP',
+    sourceType: 'topic',
+    sourceAr: 'توبيك',
+    sourceEn: 'Topic',
+    solved: 19,
+    points: 100,
+    status: 'published',
+    description: 'احسب عدد الطرق الممكنة للوصول إلى القيمة المطلوبة.',
+    inputSpec: 'عدد صحيح n.',
+    outputSpec: 'عدد الطرق باقي القسمة على 10^9 + 7.',
+    constraints: '1 ≤ n ≤ 10^5',
+    examples: [{ input: '3', output: '4', note: '' }],
+    timeLimit: 1000,
+    memoryLimit: 256,
+    compareMode: 'trim',
+    checkerCode: '',
+    solutionNotes: ''
+  },
+  {
+    id: 'prob-4',
+    titleAr: 'مسألة A',
+    titleEn: 'Problem A',
+    level: 2,
+    topicAr: '—',
+    topicEn: '—',
+    sourceType: 'contest',
+    sourceAr: 'مسابقة: [الاسم]',
+    sourceEn: 'Contest: [Name]',
+    solved: 11,
+    points: 100,
+    status: 'published',
+    description: 'مسألة من المسابقة الرسمية.',
+    inputSpec: 'حسب نص المسابقة.',
+    outputSpec: 'حسب نص المسابقة.',
+    constraints: '1 ≤ n ≤ 10^5',
+    examples: [{ input: '3', output: '1 2 4', note: '' }],
+    timeLimit: 1000,
+    memoryLimit: 256,
+    compareMode: 'trim',
+    checkerCode: '',
+    solutionNotes: ''
+  },
+  {
+    id: 'prob-5',
+    titleAr: 'أقصر طريق',
+    titleEn: 'Shortest Path',
+    level: 3,
+    topicAr: 'أقصر المسارات',
+    topicEn: 'Shortest Paths',
+    sourceType: 'topic',
+    sourceAr: 'توبيك',
+    sourceEn: 'Topic',
+    solved: 0,
+    points: 100,
+    status: 'draft',
+    description: 'احسب أقصر مسار من العقدة 1 إلى كل العقد.',
+    inputSpec: 'n, m متبوعة بالوصلات.',
+    outputSpec: 'أقصر مسافة لكل عقدة.',
+    constraints: '1 ≤ n, m ≤ 10^5',
+    examples: [{ input: '3 2\n1 2 4\n2 3 5', output: '0 4 9', note: '' }],
+    timeLimit: 1000,
+    memoryLimit: 256,
+    compareMode: 'trim',
+    checkerCode: '',
+    solutionNotes: 'Dijkstra باستخدام priority_queue.'
+  }
+];
+
+const DEFAULT_CONTESTS = [
+  {
+    id: 'cnt-1',
+    title: 'هاكاثون [الكلية]',
+    titleEn: 'College Hackathon',
+    level: 'المستوى 2',
+    date: '[تاريخ]',
+    time: '[وقت]',
+    startDate: '2026-12-28',
+    startTime: '18:00',
+    endDate: '2026-12-28',
+    endTime: '21:00',
+    freezeTime: '20:30',
+    registered: 18,
+    capacity: 40,
+    participants: 18,
+    penalty: 20,
+    similarityCheck: true,
+    status: 'open',
+    problems: [
+      { code: 'A', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 12, unsolved: 6, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true },
+      { code: 'B', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 8, unsolved: 10, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true },
+      { code: 'C', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 3, unsolved: 15, compareMode: 'checker', checkerCode: '', hasImage: false, hasTests: false },
+      { code: 'D', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: false }
+    ]
+  },
+  {
+    id: 'cnt-2',
+    title: 'تحدي نهاية الترم',
+    titleEn: 'End of Term Challenge',
+    level: 'كل المستويات',
+    date: '[تاريخ]',
+    time: '[وقت]',
+    startDate: '2027-01-10',
+    startTime: '16:00',
+    endDate: '2027-01-10',
+    endTime: '19:00',
+    freezeTime: '18:30',
+    registered: 0,
+    capacity: 60,
+    participants: 0,
+    penalty: 20,
+    similarityCheck: true,
+    status: 'draft',
+    problems: [
+      { code: 'A', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true },
+      { code: 'B', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true },
+      { code: 'C', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'checker', checkerCode: '', hasImage: false, hasTests: false },
+      { code: 'D', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: false }
+    ]
+  },
+  {
+    id: 'cnt-3',
+    title: 'مسابقة أولى',
+    titleEn: 'First Contest',
+    level: 'المستوى 1',
+    date: '[تاريخ]',
+    time: '[وقت]',
+    startDate: '2026-12-10',
+    startTime: '18:00',
+    endDate: '2026-12-10',
+    endTime: '21:00',
+    freezeTime: '20:30',
+    registered: 30,
+    capacity: 30,
+    participants: 27,
+    penalty: 20,
+    similarityCheck: true,
+    status: 'ended',
+    problems: [
+      { code: 'A', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true },
+      { code: 'B', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true },
+      { code: 'C', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true }
+    ]
+  }
+];
+
+const DEFAULT_STUDENTS = [
+  { rank: 1, nameAr: 'طالب (1)', nameEn: 'Student (1)', email: 'student1@batu.edu.eg', level: 3, points: 2150, status: 'active', lastAr: 'اليوم', lastEn: 'Today', solvedCount: 18, attemptsCount: 24 },
+  { rank: 2, nameAr: 'طالب (2)', nameEn: 'Student (2)', email: 'student2@batu.edu.eg', level: 2, points: 1640, status: 'active', lastAr: 'اليوم', lastEn: 'Today', solvedCount: 14, attemptsCount: 21 },
+  { rank: 3, nameAr: 'طالب (3)', nameEn: 'Student (3)', email: 'student3@batu.edu.eg', level: 2, points: 1240, status: 'active', lastAr: 'أمس', lastEn: 'Yesterday', solvedCount: 11, attemptsCount: 18 },
+  { rank: 4, nameAr: 'طالب (4)', nameEn: 'Student (4)', email: 'student4@batu.edu.eg', level: 1, points: 720, status: 'active', lastAr: 'من 3 أيام', lastEn: '3 days ago', solvedCount: 7, attemptsCount: 12 },
+  { rank: 5, nameAr: 'طالب (5)', nameEn: 'Student (5)', email: 'student5@batu.edu.eg', level: 1, points: 560, status: 'active', lastAr: 'من 5 أيام', lastEn: '5 days ago', solvedCount: 5, attemptsCount: 9 }
+];
+
+const DEFAULT_TOPICS = [
+  {
+    id: 'top-l1-1',
+    level: 1,
+    order: 1,
+    nameAr: 'رياضيات ومحاكاة',
+    nameEn: 'Math & Simulation',
+    problemsCount: 10,
+    dependsOnAr: '—',
+    dependsOnEn: '—',
+    resources: [
+      { id: 'res-1', type: 'video', title: '[عنوان]', url: 'https://example.com', paid: false },
+      { id: 'res-2', type: 'article', title: '[عنوان]', url: 'https://example.com', paid: false }
+    ],
+    problems: [
+      { id: 'tp-1', titleAr: 'مجموع الأرقام', titleEn: 'Sum of Numbers', solved: 48, failedOnly: 5 }
+    ]
+  },
+  {
+    id: 'top-l1-2',
+    level: 1,
+    order: 2,
+    nameAr: 'ترتيب وطمع',
+    nameEn: 'Sorting & Greedy',
+    problemsCount: 8,
+    dependsOnAr: 'رياضيات ومحاكاة',
+    dependsOnEn: 'Math & Simulation',
+    resources: [
+      { id: 'res-3', type: 'link', title: '[عنوان]', url: 'https://example.com', paid: false }
+    ],
+    problems: [
+      { id: 'tp-2', titleAr: 'أكبر عنصر', titleEn: 'Max Element', solved: 41, failedOnly: 6 }
+    ]
+  },
+  {
+    id: 'top-1',
+    level: 2,
+    order: 1,
+    nameAr: 'Backtracking وبناء',
+    nameEn: 'Backtracking & Construction',
+    problemsCount: 8,
+    dependsOnAr: '—',
+    dependsOnEn: '—',
+    resources: [
+      { id: 'res-4', type: 'video', title: '[عنوان]', url: 'https://example.com', paid: true },
+      { id: 'res-5', type: 'article', title: '[عنوان]', url: 'https://example.com', paid: false },
+      { id: 'res-6', type: 'link', title: '[عنوان]', url: 'https://example.com', paid: false }
+    ],
+    problems: [
+      { id: 'tp-3', titleAr: 'توليد المجموعات', titleEn: 'Generate Subsets', solved: 22, failedOnly: 5 },
+      { id: 'tp-4', titleAr: 'مسألة الملكات N-Queens', titleEn: 'N-Queens', solved: 14, failedOnly: 9 }
+    ]
+  },
+  {
+    id: 'top-2',
+    level: 2,
+    order: 2,
+    nameAr: 'هياكل بيانات',
+    nameEn: 'Data Structures',
+    problemsCount: 9,
+    dependsOnAr: 'ترتيب وطمع',
+    dependsOnEn: 'Sorting & Greedy',
+    resources: [
+      { id: 'res-7', type: 'video', title: '[عنوان]', url: 'https://example.com', paid: false },
+      { id: 'res-8', type: 'article', title: '[عنوان]', url: 'https://example.com', paid: false }
+    ],
+    problems: [
+      { id: 'tp-5', titleAr: 'الأقواس المتوازنة', titleEn: 'Valid Parentheses', solved: 34, failedOnly: 6 }
+    ]
+  },
+  {
+    id: 'top-3',
+    level: 2,
+    order: 3,
+    nameAr: 'DP أساسي',
+    nameEn: 'Basic DP',
+    problemsCount: 9,
+    dependsOnAr: 'رياضيات ومحاكاة',
+    dependsOnEn: 'Math & Simulation',
+    resources: [
+      { id: 'res-9', type: 'video', title: '[عنوان]', url: 'https://example.com', paid: true },
+      { id: 'res-10', type: 'article', title: '[عنوان]', url: 'https://example.com', paid: false },
+      { id: 'res-11', type: 'link', title: '[عنوان]', url: 'https://example.com', paid: false }
+    ],
+    problems: [
+      { id: 'tp-6', titleAr: 'عدد الطرق', titleEn: 'Number of Ways', solved: 19, failedOnly: 7 },
+      { id: 'tp-7', titleAr: 'أقل عدد عملات', titleEn: 'Minimum Coins', solved: 27, failedOnly: 4 },
+      { id: 'tp-8', titleAr: 'مجموع القيم', titleEn: 'Sum of Values', solved: 8, failedOnly: 15 }
+    ]
+  },
+  {
+    id: 'top-4',
+    level: 2,
+    order: 4,
+    nameAr: 'رسوم أساسية',
+    nameEn: 'Basic Graphs',
+    problemsCount: 7,
+    dependsOnAr: 'هياكل بيانات',
+    dependsOnEn: 'Data Structures',
+    resources: [
+      { id: 'res-12', type: 'video', title: '[عنوان]', url: 'https://example.com', paid: false },
+      { id: 'res-13', type: 'link', title: '[عنوان]', url: 'https://example.com', paid: false }
+    ],
+    problems: [
+      { id: 'tp-9', titleAr: 'اجتياز الشبكة BFS', titleEn: 'Grid BFS', solved: 15, failedOnly: 8 }
+    ]
+  },
+  {
+    id: 'top-l3-1',
+    level: 3,
+    order: 1,
+    nameAr: 'أقصر المسارات',
+    nameEn: 'Shortest Paths',
+    problemsCount: 6,
+    dependsOnAr: 'رسوم أساسية',
+    dependsOnEn: 'Basic Graphs',
+    resources: [
+      { id: 'res-14', type: 'video', title: '[عنوان]', url: 'https://example.com', paid: true }
+    ],
+    problems: [
+      { id: 'tp-10', titleAr: 'أقصر طريق', titleEn: 'Shortest Path', solved: 11, failedOnly: 9 }
+    ]
+  },
+  {
+    id: 'top-l4-1',
+    level: 4,
+    order: 1,
+    nameAr: 'تدفق الشبكات',
+    nameEn: 'Network Flow',
+    problemsCount: 5,
+    dependsOnAr: 'أقصر المسارات',
+    dependsOnEn: 'Shortest Paths',
+    resources: [
+      { id: 'res-15', type: 'article', title: '[عنوان]', url: 'https://example.com', paid: false }
+    ],
+    problems: [
+      { id: 'tp-11', titleAr: 'التدفق الأعظم', titleEn: 'Max Flow', solved: 4, failedOnly: 6 }
+    ]
+  }
+];
+
+const DEFAULT_QUESTION_BANK = [
+  { id: 'qb-1', titleAr: 'ما ناتج الكود التالي؟', titleEn: 'What is the output of this code?', level: 2, topicAr: 'DP أساسي', topicEn: 'Basic DP', type: 'code', shownTo: 120, correctCount: 46, wrongCount: 74 },
+  { id: 'qb-2', titleAr: 'الصيغة تأخذ وقت O(n)؟', titleEn: 'Does this formula run in O(n)?', level: 1, topicAr: 'ترتيب وطمع', topicEn: 'Sorting & Greedy', type: 'tf', shownTo: 210, correctCount: 170, wrongCount: 40 },
+  { id: 'qb-3', titleAr: 'أكمل الفراغ في الحلقة', titleEn: 'Fill in the blank in the loop', level: 1, topicAr: 'رياضيات', topicEn: 'Math', type: 'fill', shownTo: 198, correctCount: 133, wrongCount: 65 },
+  { id: 'qb-4', titleAr: 'صحح الغلط في الدالة', titleEn: 'Fix the bug in the function', level: 2, topicAr: 'رسوم أساسية', topicEn: 'Basic Graphs', type: 'fix', shownTo: 96, correctCount: 28, wrongCount: 68 }
+];
+
+const DEFAULT_QUIZ_SETTINGS = {
+  count: 12,
+  promotePct: 100,
+  stayPct: 50,
+  lowerLevelPct: 30,
+  cooldownHours: 24
+};
+
+const DEFAULT_NOTIFICATIONS = [
+  { id: 'ntf-1', kind: 'auto', title: 'مسألة جديدة', message: 'تمت إضافة مسألة جديدة في المستوى 2', audience: 'المستوى 2', audienceEn: 'Level 2', timeAr: 'اليوم', timeEn: 'Today', status: 'sent' },
+  { id: 'ntf-2', kind: 'manual', title: 'تذكير', message: 'تذكير بالهاكاثون', audience: 'كل الطلبة', audienceEn: 'All Students', timeAr: 'أمس', timeEn: 'Yesterday', status: 'sent' },
+  { id: 'ntf-3', kind: 'auto', title: 'حجز المسابقة', message: 'فتح باب حجز المسابقة', audience: 'المستوى 2', audienceEn: 'Level 2', timeAr: 'من يومين', timeEn: '2 days ago', status: 'sent' }
+];
+
+const DEFAULT_NOTIF_SETTINGS = {
+  onNewProblem: true,
+  onContestOpen: true,
+  oneHourBeforeEnd: true
+};
+
+const DEFAULT_ADMINS = [
+  { id: 'adm-1', name: '[ادمن 1]', email: 'omniaabden447@gmail.com', role: 'College Admin', scope: 'all', lastLoginAr: 'اليوم', lastLoginEn: 'Today', forceChange: false, permissions: ['all'] },
+  { id: 'adm-2', name: '[ادمن 2]', email: 'ta.cs3@batu.edu.eg', role: 'Sub Admin', scope: 'level-3', lastLoginAr: 'أمس', lastLoginEn: 'Yesterday', forceChange: true, permissions: ['contests'] },
+  { id: 'adm-3', name: '[ادمن 3]', email: 'ta.cs1@batu.edu.eg', role: 'Sub Admin', scope: 'level-1', lastLoginAr: 'من 4 أيام', lastLoginEn: '4 days ago', forceChange: true, permissions: ['problems', 'bank'] }
+];
+
+const DEFAULT_COLLEGE_SETTINGS = {
+  logoName: '',
+  languages: ['C', 'C++', 'Java', 'Python'],
+  sessionMinutes: 60,
+  maxLoginAttempts: 5,
+  verifyEmailOnSignup: true,
+  forceAdminPassChange: true,
+  aiHintsEnabled: true,
+  hintAfterAttempts: 3,
+  maxHintsPerProblem: 3,
+  disableHintsInContests: true
+};
+
+const DEFAULT_LEVEL_RATES = { 1: 92, 2: 64, 3: 38, 4: 15 };
+
+function readJsonStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return JSON.parse(JSON.stringify(fallback));
+    const parsed = JSON.parse(raw);
+    return parsed !== null && parsed !== undefined ? parsed : JSON.parse(JSON.stringify(fallback));
+  } catch (_) {
+    return JSON.parse(JSON.stringify(fallback));
+  }
+}
+
+function writeJsonStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (_) {}
+}
+
+if (!localStorage.getItem(STORAGE_KEYS.problems)) writeJsonStorage(STORAGE_KEYS.problems, DEFAULT_PROBLEMS);
+if (!localStorage.getItem(STORAGE_KEYS.contests)) writeJsonStorage(STORAGE_KEYS.contests, DEFAULT_CONTESTS);
+if (!localStorage.getItem(STORAGE_KEYS.students)) writeJsonStorage(STORAGE_KEYS.students, DEFAULT_STUDENTS);
+if (!localStorage.getItem(STORAGE_KEYS.levelRates)) writeJsonStorage(STORAGE_KEYS.levelRates, DEFAULT_LEVEL_RATES);
+if (!localStorage.getItem(STORAGE_KEYS.topics)) writeJsonStorage(STORAGE_KEYS.topics, DEFAULT_TOPICS);
+if (!localStorage.getItem(STORAGE_KEYS.questionBank)) writeJsonStorage(STORAGE_KEYS.questionBank, DEFAULT_QUESTION_BANK);
+if (!localStorage.getItem(STORAGE_KEYS.quizSettings)) writeJsonStorage(STORAGE_KEYS.quizSettings, DEFAULT_QUIZ_SETTINGS);
+if (!localStorage.getItem(STORAGE_KEYS.notifications)) writeJsonStorage(STORAGE_KEYS.notifications, DEFAULT_NOTIFICATIONS);
+if (!localStorage.getItem(STORAGE_KEYS.notifSettings)) writeJsonStorage(STORAGE_KEYS.notifSettings, DEFAULT_NOTIF_SETTINGS);
+if (!localStorage.getItem(STORAGE_KEYS.admins)) writeJsonStorage(STORAGE_KEYS.admins, DEFAULT_ADMINS);
+if (!localStorage.getItem(STORAGE_KEYS.collegeSettings)) writeJsonStorage(STORAGE_KEYS.collegeSettings, DEFAULT_COLLEGE_SETTINGS);
+
+function getProblemsStore() {
+  const list = readJsonStorage(STORAGE_KEYS.problems, DEFAULT_PROBLEMS);
+  return Array.isArray(list) ? list : JSON.parse(JSON.stringify(DEFAULT_PROBLEMS));
+}
+function setProblemsStore(list) {
+  writeJsonStorage(STORAGE_KEYS.problems, list);
+  notifyDataChanged('problems');
+}
+
+function getContestsStore() {
+  const list = readJsonStorage(STORAGE_KEYS.contests, DEFAULT_CONTESTS);
+  return Array.isArray(list) ? list : JSON.parse(JSON.stringify(DEFAULT_CONTESTS));
+}
+function setContestsStore(list) {
+  writeJsonStorage(STORAGE_KEYS.contests, list);
+  notifyDataChanged('contests');
+}
+
+function getStudentsStore() {
+  const list = readJsonStorage(STORAGE_KEYS.students, DEFAULT_STUDENTS);
+  return Array.isArray(list) ? list : JSON.parse(JSON.stringify(DEFAULT_STUDENTS));
+}
+function setStudentsStore(list) {
+  writeJsonStorage(STORAGE_KEYS.students, list);
+  notifyDataChanged('students');
+}
+
+function computeLiveStats() {
+  const problems = getProblemsStore();
+  const contests = getContestsStore();
+  const students = getStudentsStore();
+  const savedLevelRates = readJsonStorage(STORAGE_KEYS.levelRates, DEFAULT_LEVEL_RATES);
+
+  const publishedProblemsList = problems.filter(p => (p.status || 'published') === 'published');
+  const publishedProblemsCount = publishedProblemsList.length;
+  const publishedByLevel = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  publishedProblemsList.forEach(p => {
+    const lv = Number(p.level) || 1;
+    if (publishedByLevel[lv] !== undefined) publishedByLevel[lv]++;
+  });
+  const activeContestsCount = contests.filter(c => (c.status || 'open') !== 'ended').length;
+  const totalStudentsCount = students.length;
+
+  let acceptanceRate = 68;
+  const totalSolved = students.reduce((acc, s) => acc + (Number(s.solvedCount) || 0), 0) +
+                      problems.reduce((acc, p) => acc + (Number(p.solved) || 0), 0);
+  const totalAttempts = students.reduce((acc, s) => acc + (Number(s.attemptsCount) || 0), 0);
+
+  const customAcc = localStorage.getItem(STORAGE_KEYS.acceptanceRate);
+  if (customAcc !== null && customAcc !== '' && !Number.isNaN(Number(customAcc))) {
+    acceptanceRate = Math.max(0, Math.min(100, Math.round(Number(customAcc))));
+  } else if (totalAttempts > 0) {
+    acceptanceRate = Math.max(0, Math.min(100, Math.round((Math.min(totalSolved, totalAttempts) / totalAttempts) * 100)));
+  }
+
+  const levelRates = { 1: 92, 2: 64, 3: 38, 4: 15 };
+  [1, 2, 3, 4].forEach(lv => {
+    const base = Number(savedLevelRates?.[lv]);
+    const lvProblems = problems.filter(p => Number(p.level) === lv && (p.status || 'published') === 'published');
+    const lvSolvedSum = lvProblems.reduce((sum, p) => sum + (Number(p.solved) || 0), 0);
+    if (!Number.isNaN(base)) {
+      const delta = lvSolvedSum > 0 && totalStudentsCount > 0
+        ? Math.min(8, Math.round((lvSolvedSum / (totalStudentsCount * Math.max(1, lvProblems.length))) * 5))
+        : 0;
+      levelRates[lv] = Math.max(0, Math.min(100, base + (lv === 1 ? 0 : Math.min(delta, 100 - base))));
+    }
+  });
+
+  return {
+    totalStudents: totalStudentsCount,
+    publishedProblems: publishedProblemsCount,
+    publishedByLevel,
+    activeContests: activeContestsCount,
+    acceptanceRate,
+    levelRates
+  };
+}
+
+function updateStatsDOM() {
+  const ar = currentLang === 'ar';
+  const stats = computeLiveStats();
+
+  const valStudents = document.getElementById('statTotalStudentsVal');
+  const valProblems = document.getElementById('statPublishedProblemsVal');
+  const valContests = document.getElementById('statActiveContestsVal');
+  const valAcceptance = document.getElementById('statAcceptanceRateVal');
+
+  if (valStudents) valStudents.textContent = stats.totalStudents.toLocaleString();
+  if (valProblems) valProblems.textContent = stats.publishedProblems.toLocaleString();
+  const valProbBreakdown = document.getElementById('statPublishedBreakdown');
+  if (valProbBreakdown && stats.publishedByLevel) {
+    const b = stats.publishedByLevel;
+    valProbBreakdown.textContent = ar
+      ? `م1: ${b[1]} • م2: ${b[2]} • م3: ${b[3]} • م4: ${b[4]}`
+      : `L1: ${b[1]} • L2: ${b[2]} • L3: ${b[3]} • L4: ${b[4]}`;
+  }
+  const lvNote = document.getElementById('statsLevelRateNote');
+  if (lvNote) {
+    lvNote.textContent = ar
+      ? `نسبة الإتمام المحسوبة على إجمالي الطلبة (${stats.totalStudents} طالب)`
+      : `Completion rate calculated across all ${stats.totalStudents} students`;
+  }
+  if (valContests) valContests.textContent = stats.activeContests.toLocaleString();
+  if (valAcceptance) valAcceptance.textContent = `${stats.acceptanceRate}%`;
+
+  const levelMeta = [
+    { lv: 1, arLabel: '01 - الأساسيات', enLabel: '01 - Basics' },
+    { lv: 2, arLabel: '02 - الخوارزميات الأساسية', enLabel: '02 - Core Algorithms' },
+    { lv: 3, arLabel: '03 - المتوسط', enLabel: '03 - Intermediate' },
+    { lv: 4, arLabel: '04 - المتقدم', enLabel: '04 - Advanced' }
+  ];
+
+  const listContainer = document.getElementById('statsLevelBarsList');
+  if (listContainer) {
+    listContainer.innerHTML = levelMeta.map(item => {
+      const pct = stats.levelRates[item.lv] ?? 0;
+      return `
+        <div class="bar-row">
+          <div class="bar-top">
+            <span>${ar ? item.arLabel : item.enLabel}</span>
+            <strong>${pct}%</strong>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:${pct}%"></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+}
+
+function notifyDataChanged(sourceKey) {
+  updateStatsDOM();
+  try {
+    window.dispatchEvent(new CustomEvent('judge:data-updated', { detail: { key: sourceKey } }));
+  } catch (_) {}
+}
+
+window.refreshAnalytics = updateStatsDOM;
+window.addEventListener('judge:data-updated', updateStatsDOM);
+window.addEventListener('storage', (event) => {
+  if (
+    !event.key ||
+    Object.values(STORAGE_KEYS).includes(event.key) ||
+    event.key === 'judge_lang' ||
+    event.key === 'judge_theme'
+  ) {
+    if (event.key === 'judge_lang') {
+      currentLang = localStorage.getItem('judge_lang') || 'ar';
+      applyLanguage();
+      return;
+    }
+    if (event.key === 'judge_theme') {
+      currentDark = localStorage.getItem('judge_theme') === 'dark';
+      applyTheme();
+      return;
+    }
+    updateStatsDOM();
+    if (['problems', 'contests', 'students', 'reports'].includes(currentPage)) {
+      renderPage(currentPage);
+    }
+  }
+});
+window.addEventListener('focus', updateStatsDOM);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) updateStatsDOM();
+});
+
+function renderPage(pageKey) {
+  const ar = currentLang === 'ar';
+
+  const views = {
+    stats: `
+      <div class="page-header">
+        <div>
+          <span class="section-chip">${ar ? 'التحليلات' : 'Analytics'}</span>
+          <h1 class="page-title">${ar ? 'ملخص الكلية المباشر' : 'Live College Summary'}</h1>
+          <p class="page-subtitle">${ar ? 'متابعة فورية لأداء الطلبة، توزيع المسائل، وآخر تسليمات الكلية.' : 'Real-time overview of student progress, problem distribution, and recent submissions.'}</p>
+        </div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <span>${ar ? 'الطلبة النشطون / الإجمالي' : 'Active / Total Students'}</span>
+          <strong id="statTotalStudentsVal">0</strong>
+          <small style="display:block; margin-top:4px; font-size:0.73rem; color:var(--text-muted);">${ar ? 'المسجلون في المستويات 1 إلى 4' : 'Enrolled across Levels 1–4'}</small>
+        </div>
+        <div class="stat-card">
+          <span>${ar ? 'المسائل الجاهزة للحل' : 'Published Problems'}</span>
+          <strong id="statPublishedProblemsVal">0</strong>
+          <small id="statPublishedBreakdown" style="display:block; margin-top:4px; font-size:0.75rem; color:var(--text-muted);"></small>
+        </div>
+        <div class="stat-card">
+          <span>${ar ? 'الهاكاثون والمسابقات المفتوحة' : 'Open Contests'}</span>
+          <strong id="statActiveContestsVal">0</strong>
+          <small style="display:block; margin-top:4px; font-size:0.73rem; color:var(--text-muted);">${ar ? 'متاحة للحجز أو المشاركة الآن' : 'Available for booking or participation'}</small>
+        </div>
+        <div class="stat-card">
+          <span>${ar ? 'متوسط حل المسائل (AC)' : 'Avg Problem Solve Rate'}</span>
+          <strong id="statAcceptanceRateVal">0%</strong>
+          <small style="display:block; margin-top:4px; font-size:0.73rem; color:var(--text-muted);">${ar ? 'نسبة المحاولات الصحيحة الكاملة' : 'Full accepted submissions ratio'}</small>
+        </div>
+      </div>
+      <div class="two-col-equal">
+        <div class="panel" style="margin-bottom:0;">
+          <h3 style="margin-bottom:4px;">${ar ? 'تقدم الطلبة في كل مستوى' : 'Student Progress by Level'}</h3>
+          <p id="statsLevelRateNote" class="page-subtitle" style="margin-bottom:14px;"></p>
+          <div id="statsLevelBarsList"></div>
+        </div>
+        <div class="panel" style="margin-bottom:0;">
+          <h3 style="margin-bottom:12px;">${ar ? 'ملخص سريع للإدارة' : 'Quick Management Summary'}</h3>
+          <div class="rep-list-rows">
+            <div class="rep-kv-row">
+              <span>${ar ? 'أكثر مستوى فيه طلبة حالياً' : 'Most Populated Level'}</span>
+              <strong style="color:var(--primary);">${ar ? 'المستوى 2' : 'Level 2'}</strong>
+            </div>
+            <div class="rep-kv-row">
+              <span>${ar ? 'أكثر توبيك يحتاج دعم' : 'Topic Needing Attention'}</span>
+              <strong style="color:#d97706;">${ar ? 'DP أساسي' : 'Basic DP'}</strong>
+            </div>
+            <div class="rep-kv-row">
+              <span>${ar ? 'حالة الـ Judge' : 'Judge Status'}</span>
+              <span class="pill-ok">${ar ? 'يعمل بكفاءة' : 'Operational'}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    `,
+
+    reports: `
+      <div class="page-header">
+        <div>
+          <span class="section-chip">${ar ? 'التحليلات' : 'Analytics'}</span>
+          <h1 class="page-title">${ar ? 'تقارير الأداء والمراقبة' : 'Performance & Monitoring Reports'}</h1>
+          <p class="page-subtitle">${ar ? 'تحديد فترة مخصصة لمتابعة التزام الطلبة، أصعب المسائل، والتوبيكس المتعثرة.' : 'Select a custom period to track student commitment, hardest problems, and weak topics.'}</p>
+        </div>
+        <button type="button" class="btn-outline" id="exportReportsCsvBtn">${ar ? 'تصدير التقرير CSV' : 'Export CSV'}</button>
+      </div>
+
+      <div class="panel">
+        <h3 class="settings-card-title">${ar ? 'فترة التقرير المخصصة' : 'Custom Report Period'}</h3>
+        <div class="form-grid" style="align-items:end;">
+          <div class="form-group">
+            <label for="repFromDate">${ar ? 'من تاريخ' : 'From Date'}</label>
+            <input type="date" id="repFromDate" value="2026-12-11" />
+          </div>
+          <div class="form-group">
+            <label for="repToDate">${ar ? 'إلى تاريخ' : 'To Date'}</label>
+            <input type="date" id="repToDate" value="2026-12-18" />
+          </div>
+          <div class="form-group full" style="flex-direction:row; align-items:center; gap:10px;">
+            <button type="button" class="btn-primary" id="applyReportPeriodBtn">${ar ? 'عرض التقرير' : 'Generate Report'}</button>
+            <span id="repPeriodFeedback" class="field-hint"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-grid-5">
+        <div class="student-kpi-card">
+          <span class="student-kpi-label">${ar ? 'إجمالي الطلبة' : 'Total Students'}</span>
+          <strong class="student-kpi-val" id="repTotalStudents">0</strong>
+        </div>
+        <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'المستوى 1' : 'Level 1'}</span><strong class="student-kpi-val" id="repLv1Students">0</strong></div>
+        <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'المستوى 2' : 'Level 2'}</span><strong class="student-kpi-val" id="repLv2Students">0</strong></div>
+        <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'المستوى 3' : 'Level 3'}</span><strong class="student-kpi-val" id="repLv3Students">0</strong></div>
+        <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'المستوى 4' : 'Level 4'}</span><strong class="student-kpi-val" id="repLv4Students">0</strong></div>
+      </div>
+
+      <div class="two-col-equal" style="margin-bottom:16px;">
+        <div class="panel rep-card" style="margin-bottom:0;">
+          <h3 class="rep-card-title">${ar ? 'ملخص النشاط في الفترة' : 'Period Activity Summary'}</h3>
+          <p class="field-hint" id="repPeriodSubtitle" style="margin-bottom:10px;">${ar ? 'من 2026-12-11 إلى 2026-12-18' : 'From 2026-12-11 to 2026-12-18'}</p>
+          <div class="rep-list-rows">
+            <div class="rep-kv-row"><span>${ar ? 'إجمالي تسليمات الأكواد' : 'Code Submissions'}</span><strong id="repPeriodAttempts">84</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'نسبة الحل الصحيح (AC)' : 'Success Rate (AC)'}</span><strong id="repPeriodSuccess">61%</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'طلبة تفاعلوا في الفترة' : 'Active Students'}</span><strong id="repPeriodActive">5</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'نسبة اجتياز الكويز' : 'Quiz Pass Rate'}</span><strong id="repPeriodQuiz">70%</strong></div>
+          </div>
+        </div>
+
+        <div class="panel rep-card" style="margin-bottom:0;">
+          <h3 class="rep-card-title">${ar ? 'اللغات المستخدمة في الحلول' : 'Languages Used'}</h3>
+          <div class="rep-lang-list">
+            <div class="rep-lang-row"><div class="rep-lang-meta"><span>C++</span><strong>68%</strong></div><div class="rep-lang-track"><div class="rep-lang-fill striped" style="width:68%;"></div></div></div>
+            <div class="rep-lang-row"><div class="rep-lang-meta"><span>Python</span><strong>52%</strong></div><div class="rep-lang-track"><div class="rep-lang-fill solid" style="width:52%;"></div></div></div>
+            <div class="rep-lang-row"><div class="rep-lang-meta"><span>Java</span><strong>24%</strong></div><div class="rep-lang-track"><div class="rep-lang-fill striped" style="width:24%;"></div></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rep-mid-grid">
+        <div class="panel rep-card">
+          <h3 class="rep-card-title">${ar ? 'طلبة منقطعون (+7 أيام)' : 'Inactive Students (>7 Days)'}</h3>
+          <div class="rep-list-rows">
+            <div class="rep-kv-row"><strong>${ar ? 'طالب (8)' : 'Student (8)'}</strong><span class="rep-muted">${ar ? 'منذ 9 أيام' : '9 days ago'}</span></div>
+            <div class="rep-kv-row"><strong>${ar ? 'طالب (9)' : 'Student (9)'}</strong><span class="rep-muted">${ar ? 'منذ 12 يوم' : '12 days ago'}</span></div>
+          </div>
+        </div>
+        <div class="panel rep-card">
+          <h3 class="rep-card-title">${ar ? 'أكثر التوبيكس أخطاءً' : 'Topics with Most Errors'}</h3>
+          <div class="rep-list-rows">
+            <div class="rep-kv-row"><strong>${ar ? 'DP أساسي' : 'Basic DP'}</strong><span class="rep-err">${ar ? '54% أخطاء' : '54% Error'}</span></div>
+            <div class="rep-kv-row"><strong>${ar ? 'رسوم أساسية' : 'Basic Graphs'}</strong><span class="rep-err">${ar ? '41% أخطاء' : '41% Error'}</span></div>
+          </div>
+        </div>
+        <div class="panel rep-card">
+          <h3 class="rep-card-title">${ar ? 'أصعب المسائل الحالية' : 'Hardest Problems'}</h3>
+          <div class="rep-list-rows">
+            <div class="rep-kv-row"><div><strong>Number of Ways</strong> <span class="field-hint">${ar ? '(م2 • DP)' : '(L2 • DP)'}</span></div><span class="rep-muted">12% AC</span></div>
+            <div class="rep-kv-row"><div><strong>Shortest Path</strong> <span class="field-hint">${ar ? '(م3 • Graphs)' : '(L3 • Graphs)'}</span></div><span class="rep-muted">18% AC</span></div>
+          </div>
+        </div>
+      </div>
+    `,
+
+    students: `
+      <div class="page-header students-header">
+        <div>
+          <span class="section-chip">${ar ? 'الإدارة' : 'Management'}</span>
+          <h1 class="page-title">${ar ? 'الطلبة' : 'Students'}</h1>
+          <p class="page-subtitle">${ar ? 'ترتيب الطلبة، مستواهم الحالي، وآخر نشاط في الكلية. اضغط على أي طالب لعرض ملفه التفصيلي.' : 'Student rankings, current level, and latest activity. Click any student row to open details.'}</p>
+        </div>
+        <span class="pill-ok" id="studentsTotalHeaderBadge">${ar ? 'إجمالي: 5 طالب' : 'Total: 5 students'}</span>
+      </div>
+
+      <div class="panel prob-filters-panel">
+        <select id="studentLevelFilterSelect" class="prob-filter-control">
+          <option value="all">${ar ? 'كل المستويات' : 'All Levels'}</option>
+          <option value="1">${ar ? 'المستوى 1' : 'Level 1'}</option>
+          <option value="2">${ar ? 'المستوى 2' : 'Level 2'}</option>
+          <option value="3">${ar ? 'المستوى 3' : 'Level 3'}</option>
+          <option value="4">${ar ? 'المستوى 4' : 'Level 4'}</option>
+        </select>
+
+        <select id="studentStatusFilterSelect" class="prob-filter-control">
+          <option value="all">${ar ? 'كل الحالات' : 'All Statuses'}</option>
+          <option value="active">${ar ? 'نشط' : 'Active'}</option>
+          <option value="disabled">${ar ? 'معطل' : 'Disabled'}</option>
+        </select>
+
+        <input type="text" id="studentSearchInput" class="prob-filter-control" placeholder="${ar ? 'ابحث عن طالب' : 'Search for a student'}" />
+      </div>
+
+      <div class="kpi-grid-5">
+        <div class="student-kpi-card">
+          <span class="student-kpi-label">${ar ? 'إجمالي الطلبة' : 'Total Students'}</span>
+          <strong class="student-kpi-val" id="studentsCountVal">0</strong>
+          <div class="student-kpi-bar"><div class="student-kpi-fill green" style="width: 100%;"></div></div>
+        </div>
+        <div class="student-kpi-card">
+          <span class="student-kpi-label">${ar ? 'المستوى 1' : 'Level 1'}</span>
+          <strong class="student-kpi-val" id="studentsLv1Val">0</strong>
+          <div class="student-kpi-bar"><div class="student-kpi-fill green" id="studentsLv1Bar" style="width: 40%;"></div></div>
+        </div>
+        <div class="student-kpi-card">
+          <span class="student-kpi-label">${ar ? 'المستوى 2' : 'Level 2'}</span>
+          <strong class="student-kpi-val" id="studentsLv2Val">0</strong>
+          <div class="student-kpi-bar"><div class="student-kpi-fill green" id="studentsLv2Bar" style="width: 40%;"></div></div>
+        </div>
+        <div class="student-kpi-card">
+          <span class="student-kpi-label">${ar ? 'المستوى 3' : 'Level 3'}</span>
+          <strong class="student-kpi-val" id="studentsLv3Val">0</strong>
+          <div class="student-kpi-bar"><div class="student-kpi-fill green" id="studentsLv3Bar" style="width: 20%;"></div></div>
+        </div>
+        <div class="student-kpi-card">
+          <span class="student-kpi-label">${ar ? 'المستوى 4' : 'Level 4'}</span>
+          <strong class="student-kpi-val" id="studentsLv4Val">0</strong>
+          <div class="student-kpi-bar"><div class="student-kpi-fill gold" id="studentsLv4Bar" style="width: 0%;"></div></div>
+        </div>
+      </div>
+
+      <div class="panel students-table-panel" style="overflow-x:auto;">
+        <table class="data-table students-table" id="studentsTable">
+          <thead>
+            <tr>
+              <th>${ar ? 'الرانك' : 'Rank'}</th>
+              <th>${ar ? 'الطالب' : 'Student'}</th>
+              <th>${ar ? 'المستوى' : 'Level'}</th>
+              <th>${ar ? 'النقاط' : 'Points'}</th>
+              <th>${ar ? 'آخر نشاط' : 'Last Activity'}</th>
+            </tr>
+          </thead>
+          <tbody id="studentsTableBody"></tbody>
+        </table>
+        <div class="demo-data-note">${ar ? 'بيانات تجريبية.' : 'Demo data.'}</div>
+      </div>
+    `,
+
+    'student-details': `
+      <div class="page-header">
+        <div>
+          <button type="button" class="back-link-btn" id="backToStudentsBtn">${ar ? '← الطلبة' : '← Students'}</button>
+          <h1 class="page-title">${ar ? 'ملف الطالب' : 'Student Profile'}</h1>
+        </div>
+      </div>
+      <div id="studentDetailsRoot"></div>
+    `,
+
+    problems: `
+      <div class="page-header">
+        <div>
+          <span class="section-chip">${ar ? 'الإدارة' : 'Management'}</span>
+          <h1 class="page-title">${ar ? 'المسائل' : 'Problems'}</h1>
+          <p class="page-subtitle">${ar ? 'إدارة المسائل البرمجية وتصفيتها حسب المستوى والمصدر والحالة.' : 'Manage programming problems and filter by level, source, and status.'}</p>
+        </div>
+        <button type="button" class="btn-primary" id="openAddProblemBtn">${ar ? 'مسألة جديدة' : 'New Problem'}</button>
+      </div>
+
+      <div class="panel prob-filters-panel">
+        <select id="probLevelFilter" class="prob-filter-control">
+          <option value="all">${ar ? 'كل المستويات' : 'All Levels'}</option>
+          <option value="1">${ar ? 'المستوى 1' : 'Level 1'}</option>
+          <option value="2">${ar ? 'المستوى 2' : 'Level 2'}</option>
+          <option value="3">${ar ? 'المستوى 3' : 'Level 3'}</option>
+          <option value="4">${ar ? 'المستوى 4' : 'Level 4'}</option>
+        </select>
+
+        <select id="probSourceFilter" class="prob-filter-control">
+          <option value="all">${ar ? 'كل المصادر' : 'All Sources'}</option>
+          <option value="topic">${ar ? 'توبيك' : 'Topic'}</option>
+          <option value="contest">${ar ? 'مسابقة' : 'Contest'}</option>
+        </select>
+
+        <select id="probStatusFilter" class="prob-filter-control">
+          <option value="all">${ar ? 'كل الحالات' : 'All Statuses'}</option>
+          <option value="published">${ar ? 'منشورة' : 'Published'}</option>
+          <option value="draft">${ar ? 'مسودة' : 'Draft'}</option>
+        </select>
+
+        <input type="text" id="probSearchInput" class="prob-filter-control" placeholder="${ar ? 'ابحث عن مسألة' : 'Search for a problem'}" />
+      </div>
+
+      <div class="panel" style="overflow-x:auto;">
+        <table class="data-table prob-table">
+          <thead>
+            <tr>
+              <th>${ar ? 'العنوان' : 'Title'}</th>
+              <th>${ar ? 'المستوى' : 'Level'}</th>
+              <th>${ar ? 'التوبيك' : 'Topic'}</th>
+              <th>${ar ? 'المصدر' : 'Source'}</th>
+              <th>${ar ? 'حلّها' : 'Solved By'}</th>
+              <th>${ar ? 'النقاط' : 'Points'}</th>
+              <th>${ar ? 'الحالة' : 'Status'}</th>
+              <th>${ar ? 'إجراءات' : 'Actions'}</th>
+            </tr>
+          </thead>
+          <tbody id="problemsTableBody"></tbody>
+        </table>
+      </div>
+    `,
+
+    'add-problem': `
+      <div class="page-header">
+        <div>
+          <button type="button" class="back-link-btn" id="backToProblemsBtn">${ar ? '← المسائل' : '← Problems'}</button>
+          <h1 class="page-title" id="addProblemPageTitle">${ar ? 'مسألة جديدة' : 'New Problem'}</h1>
+        </div>
+        <span class="pill-neutral" id="addProblemStatusPill">${ar ? 'مسودة' : 'Draft'}</span>
+      </div>
+
+      <form id="addProblemForm" class="two-col-asymmetric">
+        <div>
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'البيانات الأساسية' : 'Basic Information'}</h3>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="problemTitle">${ar ? 'عنوان المسألة (بالإنجليزية)' : 'Problem Title (English)'}</label>
+                <input id="problemTitle" type="text" dir="ltr" required placeholder="e.g., Sum of Numbers" />
+              </div>
+              <div class="form-group">
+                <label for="problemLevel">${ar ? 'المستوى' : 'Level'}</label>
+                <select id="problemLevel">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="problemTopic">${ar ? 'التوبيك' : 'Topic'}</label>
+                <select id="problemTopic">
+                  <option value="رياضيات ومحاكاة">${ar ? 'رياضيات ومحاكاة' : 'Math & Simulation'}</option>
+                  <option value="ترتيب وطمع">${ar ? 'ترتيب وطمع' : 'Sorting & Greedy'}</option>
+                  <option value="Backtracking وبناء">${ar ? 'Backtracking وبناء' : 'Backtracking & Construction'}</option>
+                  <option value="هياكل بيانات">${ar ? 'هياكل بيانات' : 'Data Structures'}</option>
+                  <option value="DP أساسي">${ar ? 'DP أساسي' : 'Basic DP'}</option>
+                  <option value="رسوم أساسية">${ar ? 'رسوم أساسية' : 'Basic Graphs'}</option>
+                  <option value="أقصر المسارات">${ar ? 'أقصر المسارات' : 'Shortest Paths'}</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="problemScore">${ar ? 'النقاط (ثابتة)' : 'Points (Fixed)'}</label>
+                <input id="problemScore" type="number" min="1" max="1000" value="100" required />
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'الوصف' : 'Description'}</h3>
+            <div class="md-toolbar">
+              <button type="button" class="md-tool-btn" data-md="bold">B</button>
+              <button type="button" class="md-tool-btn" data-md="code">Code</button>
+              <button type="button" class="md-tool-btn" data-md="math">${ar ? 'معادلة' : 'Formula'}</button>
+              <button type="button" class="md-tool-btn" id="toggleDescPreviewBtn">${ar ? 'معاينة' : 'Preview'}</button>
+            </div>
+            <textarea id="problemStatement" dir="ltr" rows="5" required placeholder="Write the problem statement in English (Markdown supported)"></textarea>
+            <div id="problemDescPreview" class="solution-matcher-box" style="display:none; margin-top:10px;"></div>
+          </div>
+
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'صورة توضيحية (اختياري)' : 'Illustration Image (Optional)'}</h3>
+            <label class="dropzone-box" for="problemImageFile">
+              <input id="problemImageFile" type="file" accept="image/png,image/jpeg,image/webp" />
+              <strong>${ar ? 'اسحب صورة المسألة هنا' : 'Drop problem image here'}</strong>
+              <span id="problemImageStatus">${ar ? 'PNG أو JPG، وتظهر داخل وصف المسألة' : 'PNG or JPG, displayed inside the problem statement'}</span>
+            </label>
+          </div>
+
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'المدخلات (بالإنجليزية)' : 'Input (English)'}</h3>
+            <textarea id="problemInputSpec" dir="ltr" rows="3" placeholder="e.g., The single line of input contains an integer n."></textarea>
+          </div>
+
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'المخرجات (بالإنجليزية)' : 'Output (English)'}</h3>
+            <textarea id="problemOutputSpec" dir="ltr" rows="3" placeholder="e.g., Print one line containing the sum from 1 to n."></textarea>
+          </div>
+
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'القيود (بالإنجليزية)' : 'Constraints (English)'}</h3>
+            <textarea id="problemConstraints" dir="ltr" rows="3" placeholder="e.g., 1 <= n <= 10^6"></textarea>
+            <small class="field-hint">${ar ? 'كل المسائل والمدخلات والمخرجات والـ Test Cases تُكتب بالإنجليزية.' : 'All problem statements, I/O, and test cases must be in English.'}</small>
+          </div>
+
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'مثال' : 'Example'}</h3>
+            <div id="problemExamplesContainer"></div>
+            <button type="button" class="btn-outline" id="addProblemExampleBtn" style="margin-top:10px;">${ar ? '+ إضافة مثال آخر' : '+ Add Another Example'}</button>
+          </div>
+
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'الحدود' : 'Limits'}</h3>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="problemTimeLimit">${ar ? 'الوقت (مللي ثانية)' : 'Time (ms)'}</label>
+                <input id="problemTimeLimit" type="number" min="100" value="1000" />
+              </div>
+              <div class="form-group">
+                <label for="problemMemoryLimit">${ar ? 'الذاكرة (ميجا)' : 'Memory (MB)'}</label>
+                <input id="problemMemoryLimit" type="number" min="16" value="256" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'الـ Test cases (بالإنجليزية)' : 'Test Cases (English)'}</h3>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+              <button type="button" class="btn-outline" id="probDownloadTcExcelBtn">${ar ? 'تحميل شيت Excel (Test Cases + OUT)' : 'Download Test Cases Excel'}</button>
+              <label class="btn-primary" for="probUploadTcExcelInput" style="cursor:pointer; margin:0;">
+                ${ar ? 'رفع شيت الـ Test Cases' : 'Upload Test Cases Sheet'}
+                <input id="probUploadTcExcelInput" type="file" accept=".csv,.xlsx,.xls" style="display:none;" />
+              </label>
+            </div>
+            <span id="probTcExcelStatus" class="field-hint" style="display:block; margin-bottom:10px; color:var(--primary); font-weight:700;"></span>
+
+            <label class="dropzone-box" for="problemInFiles" style="margin-bottom:10px;">
+              <input id="problemInFiles" type="file" multiple accept=".in,.out,.txt" />
+              <strong>${ar ? 'أو اسحب ملفات .in و .out هنا' : 'Or drop .in & .out files here'}</strong>
+              <span id="problemInFilesStatus">${ar ? 'كل ملف اختبار واحد (بالإنجليزي)' : 'One file per test case'}</span>
+            </label>
+
+            <div class="settings-stack" style="margin-bottom:8px;">
+              <div class="form-group">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong>in.1</strong>
+                  <span class="pill-ok">${ar ? 'ظاهر' : 'Visible'}</span>
+                </div>
+                <input type="text" dir="ltr" value="Sample test" />
+              </div>
+              <div class="form-group">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong>in.2</strong>
+                  <span class="pill-neutral">${ar ? 'مخفي' : 'Hidden'}</span>
+                </div>
+                <input type="text" dir="ltr" value="Minimum value" />
+              </div>
+              <div class="form-group">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong>in.3</strong>
+                  <span class="pill-neutral">${ar ? 'مخفي' : 'Hidden'}</span>
+                </div>
+                <input type="text" dir="ltr" value="Maximum value" />
+              </div>
+            </div>
+            <small class="field-hint">${ar ? 'كل ملف لازم يراعي الحدود اللي كتبتها.' : 'Each file must respect the specified constraints.'}</small>
+          </div>
+
+          <div class="panel">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <h3 class="settings-card-title" style="margin:0;">${ar ? 'نتيجة الاختبار بالحل المرجعي' : 'Reference Solution Test Result'}</h3>
+              <span class="pill-warn" id="refTestSummaryBadge">${ar ? '2 من 3 نجحوا' : '2 of 3 passed'}</span>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>${ar ? 'الاختبار' : 'Test'}</th>
+                  <th>${ar ? 'النتيجة' : 'Verdict'}</th>
+                  <th>${ar ? 'الوقت' : 'Time'}</th>
+                </tr>
+              </thead>
+              <tbody id="refTestResultsBody">
+                <tr><td>in.1</td><td><span class="pill-ok">AC</span></td><td>12 ms</td></tr>
+                <tr><td>in.2</td><td><span class="pill-ok">AC</span></td><td>15 ms</td></tr>
+                <tr><td>in.3</td><td><span class="pill-danger">WA</span></td><td>14 ms</td></tr>
+              </tbody>
+            </table>
+            <div class="match-result-banner err" id="refTestAlertBox" style="margin-top:10px;">
+              ${ar ? 'الاختبار 3 in فيه مشكلة: ناتج حلك مختلف عن ملف 3.out' : 'Test in.3 issue: your solution output differs from 3.out'}
+            </div>
+            <p class="field-hint" style="margin:8px 0;">${ar ? 'لازم كل الاختبارات تعدي قبل ما تنشر المسألة.' : 'All tests must pass before publishing the problem.'}</p>
+            <button type="button" class="btn-outline" id="toggleCompareModalBtn" style="width:100%;">${ar ? 'عرض المقارنة' : 'Show Comparison'}</button>
+
+            <div id="problemCompareBox" class="solution-matcher-box" style="display:none; margin-top:12px;">
+              <div class="form-group">
+                <label for="referenceSolutionPreview">${ar ? 'محتوى الحل / الناتج المرجعي' : 'Reference Output / Solution'}</label>
+                <textarea id="referenceSolutionPreview" rows="3" placeholder="${ar ? 'سيظهر محتوى ملف الحل هنا تلقائياً...' : 'Reference content appears here...'}"></textarea>
+              </div>
+              <div class="form-group">
+                <label for="sampleStudentOutput">${ar ? 'ناتج الاختبار للمقارنة' : 'Output to Compare'}</label>
+                <textarea id="sampleStudentOutput" rows="3" placeholder="${ar ? 'الصق المخرج لمقارنته فوراً...' : 'Paste output to compare...'}"></textarea>
+              </div>
+              <button type="button" class="btn-primary" id="testMatchBtn">${ar ? 'فحص التطابق' : 'Check Match'}</button>
+              <div id="matchResultBanner" class="match-result-banner" style="display:none;"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'الـ Validator (اختياري)' : 'Validator (Optional)'}</h3>
+            <label class="dropzone-box" for="problemValidatorFile" style="margin-bottom:10px;">
+              <input id="problemValidatorFile" type="file" accept=".cpp,.py,.java,.c,.txt" />
+              <strong>${ar ? 'ارفع كود الـ Validator' : 'Upload Validator Code'}</strong>
+              <span id="validatorFileStatus">${ar ? 'يتأكد إن كل ملف .in ملتزم بالقيود (مثلاً 1 ≤ n ≤ 10^6)' : 'Verifies each .in file meets constraints'}</span>
+            </label>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span>${ar ? 'كل الملفات' : 'All files'}</span>
+              <span class="pill-ok">${ar ? 'ملتزمة بالقيود' : 'Valid'}</span>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'طريقة المقارنة' : 'Comparison Method'}</h3>
+            <div class="form-group" style="margin-bottom:10px;">
+              <select id="matchModeSelect">
+                <option value="trim" selected>${ar ? 'تجاهل المسافات' : 'Ignore Whitespace'}</option>
+                <option value="strict">${ar ? 'مطابقة دقيقة (حرف بحرف)' : 'Strict Exact Match'}</option>
+                <option value="checker">${ar ? 'Checker مخصص' : 'Custom Checker'}</option>
+              </select>
+              <small class="field-hint">${ar ? 'لو اخترت Checker مخصص، بيظهر خانة الكود' : 'When Custom Checker is selected, the code box appears'}</small>
+            </div>
+            <div id="problemCheckerWrap">
+              <div class="form-group">
+                <label for="problemCheckerCode">${ar ? 'كود الـ Checker' : 'Checker Code'}</label>
+                <textarea id="problemCheckerCode" rows="4" placeholder="${ar ? 'اكتب كود الـ Checker هنا...' : 'Write Checker code here...'}"></textarea>
+                <small class="field-hint">${ar ? 'الـ Checker برنامج صغير بياخد ملف المدخلات وناتج الطالب والناتج الصحيح، وبيرجّع صح أو غلط. هو مش بيقرأ كود الطالب، بيفحص الناتج بس.' : 'A Checker compares input, student output, and expected output and returns pass/fail.'}</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'ملاحظات الحل (للأدمن فقط)' : 'Solution Notes (Admin Only)'}</h3>
+            <textarea id="problemSolutionNotes" rows="3" placeholder="${ar ? 'فكرة الحل، ويعتمد عليها الذكاء الاصطناعي في التلميحات' : 'Solution idea, used by AI for student hints'}"></textarea>
+          </div>
+
+          <div class="panel">
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn-outline" id="saveProblemDraftBtn" style="flex:1;">${ar ? 'حفظ كمسودة' : 'Save Draft'}</button>
+                <button type="button" class="btn-outline" id="runRefTestBtn" style="flex:1;">${ar ? 'اختبار بالحل المرجعي' : 'Test Reference'}</button>
+                <button type="submit" class="btn-primary" style="flex:1;">${ar ? 'نشر' : 'Publish'}</button>
+              </div>
+              <button type="button" class="btn-danger-outline" id="deleteCurrentProblemBtn">${ar ? 'حذف المسألة' : 'Delete Problem'}</button>
+              <span id="problemSavedMsg" style="font-size:0.85rem; font-weight:700; color:var(--primary);"></span>
+            </div>
+          </div>
+        </div>
+      </form>
+    `,
+
+    topics: `
+      <div class="page-header">
+        <div>
+          <span class="section-chip">${ar ? 'الإدارة' : 'Management'}</span>
+          <h1 class="page-title">${ar ? 'التوبيكس والمصادر' : 'Topics & Resources'}</h1>
+          <p class="page-subtitle">${ar ? 'ترتيب التوبيكس حسب المستوى، إدارة مصادر التعلم، ومتابعة مسائل كل توبيك.' : 'Manage topics by level, learning resources, and topic problems.'}</p>
+        </div>
+        <button type="button" class="btn-primary" id="toggleNewTopicBtn">${ar ? 'توبيك جديد' : 'New Topic'}</button>
+      </div>
+
+      <div class="panel" id="newTopicPanel" style="display:none;">
+        <h3 class="settings-card-title" id="topicFormHeading">${ar ? 'إضافة توبيك جديد' : 'Add New Topic'}</h3>
+        <form class="form-grid" id="newTopicForm">
+          <div class="form-group">
+            <label for="topicNameInput">${ar ? 'اسم التوبيك' : 'Topic Name'}</label>
+            <input id="topicNameInput" type="text" required placeholder="${ar ? 'مثال: DP أساسي' : 'e.g., Basic DP'}" />
+          </div>
+          <div class="form-group">
+            <label for="topicLevelInput">${ar ? 'المستوى' : 'Level'}</label>
+            <select id="topicLevelInput">
+              <option value="1">${ar ? 'المستوى 1' : 'Level 1'}</option>
+              <option value="2" selected>${ar ? 'المستوى 2' : 'Level 2'}</option>
+              <option value="3">${ar ? 'المستوى 3' : 'Level 3'}</option>
+              <option value="4">${ar ? 'المستوى 4' : 'Level 4'}</option>
+            </select>
+          </div>
+          <div class="form-group full">
+            <label for="topicDependsInput">${ar ? 'يعتمد على' : 'Depends On'}</label>
+            <input id="topicDependsInput" type="text" placeholder="${ar ? 'مثال: رياضيات ومحاكاة أو —' : 'e.g., Math & Simulation or —'}" />
+          </div>
+          <div class="form-group full" style="flex-direction:row; gap:10px; align-items:center;">
+            <button type="submit" class="btn-primary">${ar ? 'حفظ التوبيك' : 'Save Topic'}</button>
+            <button type="button" class="btn-outline" id="cancelTopicFormBtn">${ar ? 'إلغاء' : 'Cancel'}</button>
+            <span id="topicFormMsg" style="font-size:0.85rem; font-weight:700; color:var(--primary);"></span>
+          </div>
+        </form>
+      </div>
+
+      <div class="filter-pills-row" id="topicsLevelTabs">
+        <button type="button" class="filter-pill-btn" data-level="1">${ar ? 'المستوى 1' : 'Level 1'}</button>
+        <button type="button" class="filter-pill-btn active" data-level="2">${ar ? 'المستوى 2' : 'Level 2'}</button>
+        <button type="button" class="filter-pill-btn" data-level="3">${ar ? 'المستوى 3' : 'Level 3'}</button>
+        <button type="button" class="filter-pill-btn" data-level="4">${ar ? 'المستوى 4' : 'Level 4'}</button>
+      </div>
+
+      <div class="two-col-asymmetric">
+        <div>
+          <div class="panel" style="overflow-x:auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>${ar ? 'التوبيك' : 'Topic'}</th>
+                  <th>${ar ? 'المسائل' : 'Problems'}</th>
+                  <th>${ar ? 'المصادر' : 'Resources'}</th>
+                  <th>${ar ? 'يعتمد على' : 'Depends On'}</th>
+                  <th>${ar ? 'إجراءات' : 'Actions'}</th>
+                </tr>
+              </thead>
+              <tbody id="topicsTableBody"></tbody>
+            </table>
+          </div>
+
+          <div class="panel" style="overflow-x:auto;">
+            <h3 class="settings-card-title" id="topicProblemsHeading">${ar ? 'مسائل التوبيك: DP أساسي' : 'Topic Problems: Basic DP'}</h3>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>${ar ? 'المسألة' : 'Problem'}</th>
+                  <th>${ar ? 'حلّوها' : 'Solved'}</th>
+                  <th>${ar ? 'حاولوا ولم يحلّوها' : 'Attempted (Unsolved)'}</th>
+                  <th>${ar ? 'إجراءات' : 'Actions'}</th>
+                </tr>
+              </thead>
+              <tbody id="topicProblemsBody"></tbody>
+            </table>
+            <p class="field-hint" style="margin-top:10px;">${ar ? 'لو طالب حل المسألة بعد محاولات غلط، بيتحسب ضمن اللي حلّوها بس.' : 'If a student solves a problem after wrong attempts, they are counted only under Solved.'}</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3 class="settings-card-title" id="topicResourcesHeading">${ar ? 'مصادر: DP أساسي' : 'Resources: Basic DP'}</h3>
+          <div id="topicResourcesList" style="margin-bottom:14px;"></div>
+
+          <form class="settings-stack" id="addTopicResourceForm">
+            <div class="form-group">
+              <label for="resTitleInput">${ar ? 'العنوان' : 'Title'}</label>
+              <input id="resTitleInput" type="text" required placeholder="${ar ? 'عنوان المصدر' : 'Resource title'}" />
+            </div>
+            <div class="form-group">
+              <label for="resUrlInput">${ar ? 'الرابط' : 'Link'}</label>
+              <input id="resUrlInput" type="url" required placeholder="https://" />
+            </div>
+            <div class="form-group">
+              <label for="resTypeSelect">${ar ? 'النوع' : 'Type'}</label>
+              <select id="resTypeSelect">
+                <option value="video">${ar ? 'فيديو' : 'Video'}</option>
+                <option value="article">${ar ? 'مقال' : 'Article'}</option>
+                <option value="link">${ar ? 'رابط' : 'Link'}</option>
+              </select>
+            </div>
+            <label class="inline-check-label">
+              <input type="checkbox" id="resPaidCheck" />
+              <span>${ar ? 'محتوى مدفوع' : 'Paid resource'}</span>
+            </label>
+            <button type="submit" class="btn-primary">${ar ? 'إضافة مصدر' : 'Add Resource'}</button>
+          </form>
+        </div>
+      </div>
+    `,
+
+    'question-bank': `
+      <div class="page-header">
+        <div>
+          <span class="section-chip">${ar ? 'الإدارة' : 'Management'}</span>
+          <h1 class="page-title">${ar ? 'بنك الأسئلة' : 'Question Bank'}</h1>
+          <p class="page-subtitle">${ar ? 'رفع أسئلة الكويز من ملف Excel، معاينة الأخطاء، وضبط إعدادات الكويز.' : 'Upload quiz questions via Excel, preview validation results, and configure quiz settings.'}</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-outline" id="downloadBankTemplateBtn">${ar ? 'تحميل قالب Excel (كل الأنواع)' : 'Download Excel Template (All Types)'}</button>
+        </div>
+      </div>
+      <p class="field-hint" style="margin:-8px 0 12px;">${ar ? 'أنواع الأسئلة المدعومة في الشيت: code (ناتج كود) | tf (صح/غلط) | fill (أكمل) | fix (صحح الخطأ) — ونوع الكويز: placement | level_up | both' : 'Supported types: code | tf | fill | fix — QuizType: placement | level_up | both'}</p>
+
+      <div class="two-col-equal" style="margin-bottom:16px;">
+        <div class="panel" style="margin-bottom:0;">
+          <h3 class="settings-card-title">${ar ? 'رفع ملف Excel' : 'Upload Excel File'}</h3>
+          <label class="dropzone-box" for="qbExcelFileInput">
+            <input id="qbExcelFileInput" type="file" accept=".xlsx,.xls,.csv" />
+            <strong>${ar ? 'اسحب ملف .xlsx هنا' : 'Drop .xlsx file here'}</strong>
+            <span id="qbExcelFileName">${ar ? 'أو اضغط للاختيار' : 'Or click to browse'}</span>
+            <button type="button" class="btn-primary" id="qbPreviewUploadBtn" style="margin-top:8px;">${ar ? 'رفع ومعاينة' : 'Upload & Preview'}</button>
+          </label>
+        </div>
+
+        <div class="panel" style="margin-bottom:0;">
+          <h3 class="settings-card-title">${ar ? 'معاينة آخر رفع' : 'Last Upload Preview'}</h3>
+          <div class="preview-stat-row">
+            <span>${ar ? 'الصفوف السليمة' : 'Valid Rows'}</span>
+            <span class="pill-ok" id="qbValidRowsCount">42</span>
+          </div>
+          <div class="preview-stat-row">
+            <span>${ar ? 'صفوف فيها أخطاء' : 'Rows with Errors'}</span>
+            <span class="pill-danger" id="qbErrorRowsCount">3</span>
+          </div>
+          <div id="qbPreviewErrorsList" style="margin:10px 0 14px; font-size:0.82rem; color:var(--text-muted); line-height:1.7;">
+            <div>${ar ? 'سطر 14: التوبيك غير موجود' : 'Row 14: Topic not found'}</div>
+            <div>${ar ? 'سطر 22: الإجابة الصحيحة فاضية' : 'Row 22: Correct answer is empty'}</div>
+          </div>
+          <button type="button" class="btn-primary" id="qbConfirmSaveUploadBtn">${ar ? 'تأكيد الحفظ' : 'Confirm Save'}</button>
+          <span id="qbUploadFeedback" class="field-hint" style="display:block; margin-top:8px; color:var(--primary); font-weight:700;"></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3 class="settings-card-title">${ar ? 'إعدادات الكويز' : 'Quiz Settings'}</h3>
+        <form class="form-grid" id="qbQuizSettingsForm">
+          <div class="form-group">
+            <label for="qsCount">${ar ? 'عدد أسئلة الكويز' : 'Quiz Questions Count'}</label>
+            <input id="qsCount" type="number" min="1" value="12" />
+          </div>
+          <div class="form-group">
+            <label for="qsPromotePct">${ar ? 'نسبة الترقية %' : 'Promotion Rate %'}</label>
+            <input id="qsPromotePct" type="number" min="1" max="100" value="100" />
+          </div>
+          <div class="form-group">
+            <label for="qsStayPct">${ar ? 'نسبة البقاء %' : 'Stay Rate %'}</label>
+            <input id="qsStayPct" type="number" min="1" max="100" value="50" />
+          </div>
+          <div class="form-group">
+            <label for="qsLowerLevelPct">${ar ? 'أسئلة المستوى الأقل %' : 'Lower Level Questions %'}</label>
+            <input id="qsLowerLevelPct" type="number" min="0" max="100" value="30" />
+          </div>
+          <div class="form-group">
+            <label for="qsCooldown">${ar ? 'المدة بين المحاولات (ساعة)' : 'Cooldown Between Attempts (hrs)'}</label>
+            <input id="qsCooldown" type="number" min="0" value="24" />
+          </div>
+          <div class="form-group" style="justify-content:flex-end; flex-direction:row; align-items:flex-end; gap:10px;">
+            <button type="submit" class="btn-primary">${ar ? 'حفظ إعدادات الكويز' : 'Save Quiz Settings'}</button>
+            <span id="qsSavedMsg" style="font-size:0.84rem; font-weight:700; color:var(--primary);"></span>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel" id="addBankQuestionPanel" style="display:none;">
+        <h3 class="settings-card-title">${ar ? 'إضافة سؤال جديد إلى بنك الأسئلة' : 'Add New Question to Bank'}</h3>
+        <form class="form-grid" id="addBankQuestionForm">
+          <div class="form-group">
+            <label for="qbTitleInput">${ar ? 'السؤال' : 'Question'}</label>
+            <input id="qbTitleInput" type="text" required placeholder="${ar ? 'مثال: ما ناتج الكود التالي؟' : 'e.g., What is the output?'}" />
+          </div>
+          <div class="form-group">
+            <label for="qbLevelSelect">${ar ? 'المستوى' : 'Level'}</label>
+            <select id="qbLevelSelect">
+              <option value="1">${ar ? 'المستوى 1' : 'Level 1'}</option>
+              <option value="2">${ar ? 'المستوى 2' : 'Level 2'}</option>
+              <option value="3">${ar ? 'المستوى 3' : 'Level 3'}</option>
+              <option value="4">${ar ? 'المستوى 4' : 'Level 4'}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="qbTopicInput">${ar ? 'التوبيك' : 'Topic'}</label>
+            <input id="qbTopicInput" type="text" required value="${ar ? 'DP أساسي' : 'Basic DP'}" />
+          </div>
+          <div class="form-group">
+            <label for="qbTypeSelect">${ar ? 'النوع' : 'Type'}</label>
+            <select id="qbTypeSelect">
+              <option value="code">${ar ? 'كود' : 'Code'}</option>
+              <option value="tf">${ar ? 'صح وغلط' : 'True / False'}</option>
+              <option value="fill">${ar ? 'إكمال' : 'Fill in Blank'}</option>
+              <option value="fix">${ar ? 'صحح الغلط' : 'Fix Error'}</option>
+            </select>
+          </div>
+          <div class="form-group full" style="flex-direction:row; gap:10px; align-items:center;">
+            <button type="submit" class="btn-primary">${ar ? 'حفظ السؤال' : 'Save Question'}</button>
+            <span id="qbSavedMsg" style="font-size:0.85rem; font-weight:700; color:var(--primary);"></span>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel" style="overflow-x:auto;">
+        <table class="data-table prob-table">
+          <thead>
+            <tr>
+              <th>${ar ? 'السؤال' : 'Question'}</th>
+              <th>${ar ? 'المستوى' : 'Level'}</th>
+              <th>${ar ? 'التوبيك' : 'Topic'}</th>
+              <th>${ar ? 'النوع' : 'Type'}</th>
+              <th>${ar ? 'ظهر لـ' : 'Shown To'}</th>
+              <th>${ar ? 'نسبة الصح (من الإجمالي)' : 'Correct %'}</th>
+              <th>${ar ? 'نسبة الغلط (من الإجمالي)' : 'Wrong %'}</th>
+              <th>${ar ? 'إجراءات' : 'Actions'}</th>
+            </tr>
+          </thead>
+          <tbody id="questionBankTableBody"></tbody>
+        </table>
+        <p class="field-hint" style="margin-top:10px;">${ar ? 'صح + غلط = عدد الطلبة اللي ظهر لهم السؤال في الكويز.' : 'Correct + Wrong = total students who saw this question in the quiz.'}</p>
+      </div>
+    `,
+
+    contests: `
+      <div class="page-header">
+        <div>
+          <span class="section-chip">${ar ? 'العمليات' : 'Operations'}</span>
+          <h1 class="page-title">${ar ? 'المسابقات' : 'Contests'}</h1>
+          <p class="page-subtitle">${ar ? 'إدارة المسابقات البرمجية، متابعة أعداد الطلبة المسجلين، وتفاصيل كل مسابقة.' : 'Manage programming contests, track student registrations, and inspect contest details.'}</p>
+        </div>
+        <button type="button" class="btn-primary" id="openNewContestBtn">${ar ? 'مسابقة جديدة' : 'New Contest'}</button>
+      </div>
+
+      <div class="panel" style="overflow-x:auto;">
+        <table class="data-table prob-table">
+          <thead>
+            <tr>
+              <th>${ar ? 'العنوان' : 'Title'}</th>
+              <th>${ar ? 'المستوى' : 'Level'}</th>
+              <th>${ar ? 'الموعد' : 'Schedule'}</th>
+              <th>${ar ? 'الطلبة' : 'Students'}</th>
+              <th>${ar ? 'الحالة' : 'Status'}</th>
+              <th>${ar ? 'إجراءات' : 'Actions'}</th>
+            </tr>
+          </thead>
+          <tbody id="contestsTableBody"></tbody>
+        </table>
+      </div>
+    `,
+
+    'add-contest': `
+      <div class="page-header">
+        <div>
+          <button type="button" class="back-link-btn" id="backToContestsFromAddBtn">${ar ? '← المسابقات' : '← Contests'}</button>
+          <h1 class="page-title" id="addContestHeading">${ar ? 'مسابقة جديدة' : 'New Contest'}</h1>
+        </div>
+        <span class="pill-neutral" id="addContestStatusBadge">${ar ? 'مسودة' : 'Draft'}</span>
+      </div>
+
+      <form id="addContestForm">
+        <div class="two-col-asymmetric" style="margin-bottom:16px;">
+          <div class="panel" style="margin-bottom:0;">
+            <h3 class="settings-card-title">${ar ? 'بيانات المسابقة' : 'Contest Details'}</h3>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="cntTitleInput">${ar ? 'العنوان' : 'Title'}</label>
+                <input id="cntTitleInput" type="text" required placeholder="${ar ? 'مثال: هاكاثون الكلية' : 'e.g., College Hackathon'}" />
+              </div>
+              <div class="form-group">
+                <label for="cntLevelInput">${ar ? 'المستوى' : 'Level'}</label>
+                <select id="cntLevelInput">
+                  <option value="كل المستويات">${ar ? 'كل المستويات' : 'All Levels'}</option>
+                  <option value="المستوى 1">${ar ? 'المستوى 1' : 'Level 1'}</option>
+                  <option value="المستوى 2">${ar ? 'المستوى 2' : 'Level 2'}</option>
+                  <option value="المستوى 3">${ar ? 'المستوى 3' : 'Level 3'}</option>
+                  <option value="المستوى 4">${ar ? 'المستوى 4' : 'Level 4'}</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="cntStartDate">${ar ? 'تاريخ البداية' : 'Start Date'}</label>
+                <input id="cntStartDate" type="date" value="2026-12-28" />
+              </div>
+              <div class="form-group">
+                <label for="cntStartTime">${ar ? 'وقت البداية' : 'Start Time'}</label>
+                <input id="cntStartTime" type="time" value="18:00" />
+              </div>
+              <div class="form-group">
+                <label for="cntEndDate">${ar ? 'تاريخ النهاية' : 'End Date'}</label>
+                <input id="cntEndDate" type="date" value="2026-12-28" />
+              </div>
+              <div class="form-group">
+                <label for="cntEndTime">${ar ? 'وقت النهاية' : 'End Time'}</label>
+                <input id="cntEndTime" type="time" value="21:00" />
+              </div>
+              <div class="form-group">
+                <label for="cntFreezeTime">${ar ? 'وقت التجميد' : 'Freeze Time'}</label>
+                <input id="cntFreezeTime" type="time" value="20:30" />
+              </div>
+              <div class="form-group">
+                <label for="cntCapacity">${ar ? 'المقاعد' : 'Seats'}</label>
+                <input id="cntCapacity" type="number" min="1" value="40" />
+              </div>
+              <div class="form-group">
+                <label for="cntPenalty">${ar ? 'الـ Penalty (دقيقة)' : 'Penalty (minutes)'}</label>
+                <input id="cntPenalty" type="number" min="0" value="20" />
+              </div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-bottom:0;">
+            <h3 class="settings-card-title">${ar ? 'مسائل المسابقة' : 'Contest Problems'}</h3>
+            <label class="dropzone-box" for="cntProblemsExcel" style="margin-bottom:12px;">
+              <input id="cntProblemsExcel" type="file" accept=".csv,.xlsx,.xls" />
+              <strong>${ar ? 'ارفع ملف Excel/CSV بالمسائل' : 'Upload Problems Excel/CSV File'}</strong>
+              <span>${ar ? 'كل صف مسألة: الكود، العنوان، الوصف، المدخلات، المخرجات' : 'Each row: Code, Title, Description, Input, Output'}</span>
+            </label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+              <button type="button" class="btn-outline" id="cntDownloadTemplateBtn">${ar ? 'تحميل القالب (CSV/Excel)' : 'Download Template'}</button>
+              <button type="button" class="btn-primary" id="cntTriggerUploadBtn">${ar ? 'رفع الشيت بعد التعبئة' : 'Upload Filled Sheet'}</button>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <span class="pill-ok" id="cntUploadedProblemsBadge">${ar ? 'تم رفع 4 مسائل' : '4 problems uploaded'}</span>
+            </div>
+            <button type="button" class="btn-primary" id="startContestTestCasesBtn" style="width:100%; margin-bottom:8px;">${ar ? 'ابدأ إنشاء الـ Test Cases' : 'Start Creating Test Cases'}</button>
+            <p class="field-hint">${ar ? 'الزرار بيظهر بعد رفع الملف. وفي الخطوة الجاية تقدر ترفع صورة توضيحية لأي مسألة.' : 'This button appears after uploading the file. Next step lets you upload an image for any problem.'}</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <label class="inline-check-label">
+            <input type="checkbox" id="cntSimilarityCheck" checked />
+            <span>${ar ? 'فحص تشابه الأكواد بين الطلبة بعد المسابقة' : 'Check code similarity among students after the contest'}</span>
+          </label>
+          <p class="field-hint" style="margin-top:4px;">${ar ? 'اختياري. بيطلّعلك أزواج الحلول المتشابهة علشان تراجعها يدوياً.' : 'Optional. Surfaces similar submission pairs for manual review.'}</p>
+        </div>
+
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <button type="button" class="btn-outline" id="saveContestDraftBtn">${ar ? 'حفظ كمسودة' : 'Save as Draft'}</button>
+          <button type="submit" class="btn-primary">${ar ? 'نشر المسابقة' : 'Publish Contest'}</button>
+          <span id="addContestMsg" style="font-size:0.85rem; font-weight:700; color:var(--primary);"></span>
+        </div>
+      </form>
+    `,
+
+    'contest-test-cases': `
+      <div class="page-header">
+        <div>
+          <button type="button" class="back-link-btn" id="backToContestsFromTCBtn">${ar ? '← المسابقات' : '← Contests'}</button>
+          <h1 class="page-title">${ar ? 'إنشاء الـ Test Cases' : 'Create Test Cases'}</h1>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button type="button" class="btn-outline" id="tcDownloadExcelBtn">${ar ? 'تحميل شيت Excel للـ Test Cases' : 'Download Test Cases Excel'}</button>
+          <label class="btn-primary" for="tcUploadExcelInput" style="cursor:pointer; margin:0;">
+            ${ar ? 'رفع شيت الـ Test Cases' : 'Upload Test Cases Sheet'}
+            <input id="tcUploadExcelInput" type="file" accept=".csv,.xlsx,.xls" style="display:none;" />
+          </label>
+          <span class="pill-neutral" id="tcProblemsCountBadge">${ar ? '4 مسائل' : '4 Problems'}</span>
+        </div>
+      </div>
+
+      <div class="tc-cards-grid" id="contestTestCasesGrid"></div>
+
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <button type="button" class="btn-outline" id="saveTCAsDraftBtn">${ar ? 'حفظ كمسودة' : 'Save as Draft'}</button>
+        <button type="button" class="btn-primary" id="publishContestFromTCBtn">${ar ? 'نشر المسابقة' : 'Publish Contest'}</button>
+        <span id="tcSaveMsg" style="font-size:0.85rem; font-weight:700; color:var(--primary);"></span>
+      </div>
+    `,
+
+    'contest-details': `
+      <div class="page-header">
+        <div>
+          <button type="button" class="back-link-btn" id="backToContestsFromDetailsBtn">${ar ? '← المسابقات' : '← Contests'}</button>
+          <h1 class="page-title">${ar ? 'تفاصيل المسابقة' : 'Contest Details'}</h1>
+        </div>
+      </div>
+      <div id="contestDetailsRoot"></div>
+    `,
+
+    notifications: `
+      <div class="page-header">
+        <div>
+          <span class="section-chip">${ar ? 'العمليات' : 'Operations'}</span>
+          <h1 class="page-title">${ar ? 'الإشعارات' : 'Notifications'}</h1>
+          <p class="page-subtitle">${ar ? 'إرسال إعلانات للطلبة، إدارة الإشعارات التلقائية، ومراجعة السجل.' : 'Send announcements to students, manage automatic alerts, and review history.'}</p>
+        </div>
+      </div>
+
+      <div class="two-col-asymmetric">
+        <div class="panel" style="overflow-x:auto;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>${ar ? 'النوع' : 'Type'}</th>
+                <th>${ar ? 'الرسالة' : 'Message'}</th>
+                <th>${ar ? 'الجمهور' : 'Audience'}</th>
+                <th>${ar ? 'الوقت' : 'Time'}</th>
+                <th>${ar ? 'الحالة' : 'Status'}</th>
+                <th>${ar ? 'إجراءات' : 'Actions'}</th>
+              </tr>
+            </thead>
+            <tbody id="notificationsTableBody"></tbody>
+          </table>
+          <p class="field-hint" style="margin-top:10px;">${ar ? 'حذف الإشعار بيشيله من عند الطلبة كمان.' : 'Deleting a notification removes it for students as well.'}</p>
+        </div>
+
+        <div>
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'إرسال إعلان' : 'Send Announcement'}</h3>
+            <form class="notif-form" id="newNotifForm">
+              <div class="form-group">
+                <label for="notifTitle">${ar ? 'العنوان' : 'Title'}</label>
+                <input id="notifTitle" type="text" required placeholder="${ar ? 'عنوان الإعلان' : 'Announcement title'}" />
+              </div>
+              <div class="form-group">
+                <label for="notifMessage">${ar ? 'الرسالة' : 'Message'}</label>
+                <textarea id="notifMessage" rows="3" required placeholder="${ar ? 'نص الرسالة...' : 'Message body...'}"></textarea>
+              </div>
+              <div class="form-group">
+                <label for="notifAudience">${ar ? 'الجمهور' : 'Audience'}</label>
+                <select id="notifAudience">
+                  <option value="كل الطلبة">${ar ? 'كل الطلبة' : 'All Students'}</option>
+                  <option value="المستوى 1">${ar ? 'المستوى 1' : 'Level 1'}</option>
+                  <option value="المستوى 2">${ar ? 'المستوى 2' : 'Level 2'}</option>
+                  <option value="المستوى 3">${ar ? 'المستوى 3' : 'Level 3'}</option>
+                  <option value="المستوى 4">${ar ? 'المستوى 4' : 'Level 4'}</option>
+                </select>
+              </div>
+              <button type="submit" class="btn-primary">${ar ? 'إرسال' : 'Send'}</button>
+              <span id="notifStatusMsg" style="font-size:0.84rem; font-weight:700; color:var(--primary);"></span>
+            </form>
+          </div>
+
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'الإشعارات التلقائية' : 'Automatic Notifications'}</h3>
+            <div class="settings-stack">
+              <label class="inline-check-label">
+                <input type="checkbox" id="autoNotifNewProb" />
+                <span>${ar ? 'عند نشر مسألة جديدة' : 'When a new problem is published'}</span>
+              </label>
+              <label class="inline-check-label">
+                <input type="checkbox" id="autoNotifContestOpen" />
+                <span>${ar ? 'عند فتح مسابقة' : 'When a contest opens'}</span>
+              </label>
+              <label class="inline-check-label">
+                <input type="checkbox" id="autoNotifContestEnd" />
+                <span>${ar ? 'قبل انتهاء المسابقة بساعة' : '1 hour before contest ends'}</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    `,
+
+    permissions: `
+      <div class="page-header">
+        <div>
+          <span class="section-chip">${ar ? 'الإدارة' : 'Administration'}</span>
+          <h1 class="page-title">${ar ? 'الادمن والصلاحيات' : 'Admins & Permissions'}</h1>
+          <p class="page-subtitle">${ar ? 'إدارة حسابات الأدمن، الأدوار، النطاق، والصلاحيات التفصيلية.' : 'Manage admin accounts, roles, scopes, and granular permissions.'}</p>
+        </div>
+        <button type="button" class="btn-outline" id="openAuditLogBtn">${ar ? 'سجل النشاط' : 'Audit Log'}</button>
+      </div>
+
+      <div class="panel" style="overflow-x:auto;">
+        <table class="data-table prob-table">
+          <thead>
+            <tr>
+              <th>${ar ? 'الاسم' : 'Name'}</th>
+              <th>${ar ? 'الدور' : 'Role'}</th>
+              <th>${ar ? 'النطاق' : 'Scope'}</th>
+              <th>${ar ? 'الصلاحيات' : 'Permissions'}</th>
+              <th>${ar ? 'آخر دخول' : 'Last Login'}</th>
+              <th>${ar ? 'إجراءات' : 'Actions'}</th>
+            </tr>
+          </thead>
+          <tbody id="adminsTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <h3 class="settings-card-title" id="adminFormHeading">${ar ? 'إضافة ادمن جديد' : 'Add New Admin'}</h3>
+        <form class="form-grid" id="newAdminForm">
+          <div class="form-group">
+            <label for="adminEmail">${ar ? 'الإيميل' : 'Email'}</label>
+            <input id="adminEmail" type="email" placeholder="name@example.com" required />
+          </div>
+
+          <div class="form-group">
+            <label for="adminPassword">${ar ? 'الباسورد' : 'Password'}</label>
+            <input id="adminPassword" type="password" />
+          </div>
+
+          <div class="form-group">
+            <label for="adminPasswordConfirm">${ar ? 'تأكيد الباسورد' : 'Confirm Password'}</label>
+            <input id="adminPasswordConfirm" type="password" />
+          </div>
+
+          <div class="form-group">
+            <label for="adminRoleSelect">${ar ? 'الدور' : 'Role'}</label>
+            <select id="adminRoleSelect">
+              <option value="Sub Admin" selected>${ar ? 'Sub Admin (مشرف مساعد بصلاحيات محددة)' : 'Sub Admin (Limited Moderator)'}</option>
+              <option value="College Admin">${ar ? 'College Admin (مسؤول الكلية الكامل)' : 'College Admin (Full College Admin)'}</option>
+            </select>
+            <small class="field-hint">${ar ? 'College Admin: صلاحيات كاملة على الكلية. Sub Admin: صلاحيات محددة على مستوى معين.' : 'College Admin: full access. Sub Admin: scoped permissions.'}</small>
+          </div>
+
+          <div class="form-group full">
+            <label for="adminScope">${ar ? 'النطاق' : 'Scope'}</label>
+            <select id="adminScope">
+              <option value="all">${ar ? 'كل الكلية' : 'All College'}</option>
+              <option value="level-1">${ar ? 'المستوى 1' : 'Level 1'}</option>
+              <option value="level-2">${ar ? 'المستوى 2' : 'Level 2'}</option>
+              <option value="level-3">${ar ? 'المستوى 3' : 'Level 3'}</option>
+              <option value="level-4">${ar ? 'المستوى 4' : 'Level 4'}</option>
+            </select>
+          </div>
+
+          <div class="form-group full">
+            <label>${ar ? 'الصلاحيات (كل صلاحية معاها شرح)' : 'Permissions (each with description)'}</label>
+            <div class="perm-grid">
+              <label class="perm-card">
+                <input type="checkbox" name="perm" value="problems" />
+                <div>
+                  <strong>${ar ? 'إدارة المسائل' : 'Manage Problems'}</strong>
+                  <p>${ar ? 'إضافة المسائل وتعديلها وحذفها ونشرها، ورفع الـ test cases والصور.' : 'Add, edit, delete, and publish problems, and upload test cases and images.'}</p>
+                </div>
+              </label>
+
+              <label class="perm-card">
+                <input type="checkbox" name="perm" value="bank" />
+                <div>
+                  <strong>${ar ? 'بنك الأسئلة' : 'Question Bank'}</strong>
+                  <p>${ar ? 'رفع ملف Excel وتعديل الأسئلة وحذفها وضبط إعدادات الكويز.' : 'Upload Excel files, edit/delete questions, and configure quiz settings.'}</p>
+                </div>
+              </label>
+
+              <label class="perm-card">
+                <input type="checkbox" name="perm" value="topics" />
+                <div>
+                  <strong>${ar ? 'التوبيكس والمصادر' : 'Topics & Resources'}</strong>
+                  <p>${ar ? 'إضافة التوبيكس ومصادر التعلّم وترتيبها.' : 'Add and order topics and learning resources.'}</p>
+                </div>
+              </label>
+
+              <label class="perm-card">
+                <input type="checkbox" name="perm" value="contests" />
+                <div>
+                  <strong>${ar ? 'المسابقات' : 'Contests'}</strong>
+                  <p>${ar ? 'إنشاء المسابقات وتعديلها وحذفها وعرض تفاصيلها وترتيبها.' : 'Create, edit, and delete contests and view details and standings.'}</p>
+                </div>
+              </label>
+
+              <label class="perm-card">
+                <input type="checkbox" name="perm" value="students" />
+                <div>
+                  <strong>${ar ? 'عرض الطلبة' : 'View Students'}</strong>
+                  <p>${ar ? 'رؤية بيانات الطلبة ومستواهم ونقاطهم وترتيبهم، بدون أكوادهم.' : 'View student data, level, points, and rank, without their code.'}</p>
+                </div>
+              </label>
+
+              <label class="perm-card">
+                <input type="checkbox" name="perm" value="code" />
+                <div>
+                  <strong>${ar ? 'عرض الأكواد' : 'View Code'}</strong>
+                  <p>${ar ? 'رؤية الكود اللي رفعه الطالب في كل محاولة.' : 'View the code submitted by the student in each attempt.'}</p>
+                </div>
+              </label>
+
+              <label class="perm-card">
+                <input type="checkbox" name="perm" value="notifications" />
+                <div>
+                  <strong>${ar ? 'الإشعارات' : 'Notifications'}</strong>
+                  <p>${ar ? 'إرسال الإعلانات وحذف الإشعارات.' : 'Send announcements and delete notifications.'}</p>
+                </div>
+              </label>
+
+              <label class="perm-card">
+                <input type="checkbox" name="perm" value="reports" />
+                <div>
+                  <strong>${ar ? 'التقارير' : 'Reports'}</strong>
+                  <p>${ar ? 'عرض التقارير وتصديرها.' : 'View and export reports.'}</p>
+                </div>
+              </label>
+
+              <label class="perm-card">
+                <input type="checkbox" name="perm" value="settings" />
+                <div>
+                  <strong>${ar ? 'الإعدادات' : 'Settings'}</strong>
+                  <p>${ar ? 'تعديل إعدادات الكلية، اللغات والأمان والتلميحات.' : 'Edit college settings, languages, security, and hints.'}</p>
+                </div>
+              </label>
+
+              <label class="perm-card">
+                <input type="checkbox" name="perm" value="admins" />
+                <div>
+                  <strong>${ar ? 'إدارة الادمن' : 'Manage Admins'}</strong>
+                  <p>${ar ? 'إضافة ادمن جديد وتعديل صلاحيات غيره، من غير ما يدي صلاحية أكبر من صلاحياته.' : 'Add new admins and edit others’ permissions without granting higher privileges than their own.'}</p>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-group full">
+            <label class="force-pass-row">
+              <input type="checkbox" id="forcePassChange" checked />
+              <span>${ar ? 'إجبار الادمن على تغيير الباسورد عند أول دخول' : 'Force admin to change password on first login'}</span>
+            </label>
+          </div>
+
+          <div class="form-group full" style="flex-direction:row; gap:12px; align-items:center;">
+            <button type="submit" class="btn-primary" id="submitAdminBtn">${ar ? 'إنشاء الحساب' : 'Create Account'}</button>
+            <button type="button" class="btn-outline" id="cancelEditAdminBtn" style="display:none;">${ar ? 'إلغاء التعديل' : 'Cancel Edit'}</button>
+            <span id="adminCreateMsg" style="font-size:0.85rem; font-weight:700; color:var(--primary);"></span>
+          </div>
+        </form>
+      </div>
+    `,
+
+    'audit-log': `
+      <div class="page-header">
+        <div>
+          <span class="section-chip">${ar ? 'النظام' : 'System'}</span>
+          <h1 class="page-title">${ar ? 'سجل التدقيق' : 'Audit Log'}</h1>
+          <p class="page-subtitle">${ar ? 'سجل العمليات الإدارية والتعديلات الأخيرة.' : 'Log of recent admin actions and changes.'}</p>
+        </div>
+        <button type="button" class="btn-outline" id="backToPermissionsBtn">${ar ? '← الادمن والصلاحيات' : '← Admins & Permissions'}</button>
+      </div>
+      <div class="panel">
+        <table class="data-table">
+          <thead><tr><th>${ar ? 'العملية' : 'Action'}</th><th>${ar ? 'المنفّذ' : 'Actor'}</th><th>${ar ? 'الوقت' : 'Timestamp'}</th></tr></thead>
+          <tbody>
+            <tr><td>${ar ? 'تحديث صلاحيات مشرف' : 'Updated moderator permissions'}</td><td>admin@college.example</td><td>2026-12-17 14:20</td></tr>
+            <tr><td>${ar ? 'نشر مسألة جديدة' : 'Published new problem'}</td><td>admin@college.example</td><td>2026-12-16 19:05</td></tr>
+          </tbody>
+        </table>
+      </div>
+    `,
+
+    'college-settings': `
+      <div class="page-header">
+        <div>
+          <span class="section-chip">${ar ? 'الإدارة' : 'Administration'}</span>
+          <h1 class="page-title">${ar ? 'إعدادات الكلية' : 'College Settings'}</h1>
+          <p class="page-subtitle">${ar ? 'اللغات المسموحة، إعدادات الأمان، والتلميحات بالذكاء الاصطناعي.' : 'Allowed languages, security settings, and AI hints.'}</p>
+        </div>
+      </div>
+
+      <form id="collegeSettingsForm" class="two-col-asymmetric">
+        <div>
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'اللغات المسموحة' : 'Allowed Languages'}</h3>
+            <div class="settings-lang-grid" id="allowedLanguagesGrid"></div>
+          </div>
+
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'الأمان' : 'Security'}</h3>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="secSessionMins">${ar ? 'مدة الجلسة (دقيقة)' : 'Session Duration (mins)'}</label>
+                <input id="secSessionMins" type="number" min="5" value="60" />
+              </div>
+              <div class="form-group full">
+                <label class="inline-check-label">
+                  <input type="checkbox" id="secVerifyEmail" checked />
+                  <span>${ar ? 'إرسال رابط تأكيد على الإيميل عند تسجيل الطالب' : 'Send email verification upon student registration'}</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'الذكاء الاصطناعي' : 'Artificial Intelligence'}</h3>
+            <div class="settings-stack">
+              <label class="inline-check-label">
+                <input type="checkbox" id="aiHintsEnabled" />
+                <span>${ar ? 'تفعيل التلميحات' : 'Enable Hints'}</span>
+              </label>
+              <div class="form-group">
+                <label for="aiHintAfter">${ar ? 'التلميح بعد (محاولات)' : 'Hint After (attempts)'}</label>
+                <input id="aiHintAfter" type="number" min="1" value="3" />
+              </div>
+              <div class="form-group">
+                <label for="aiMaxHints">${ar ? 'أقصى تلميحات للمسألة' : 'Max Hints Per Problem'}</label>
+                <input id="aiMaxHints" type="number" min="1" value="3" />
+              </div>
+              <label class="inline-check-label">
+                <input type="checkbox" id="aiDisableInContests" />
+                <span>${ar ? 'إيقاف التلميحات في المسابقات' : 'Disable hints in contests'}</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="panel">
+            <button type="submit" class="btn-primary" style="width:100%;">${ar ? 'حفظ الإعدادات' : 'Save Settings'}</button>
+            <span id="collegeSettingsMsg" class="field-hint" style="display:block; margin-top:8px; color:var(--primary); font-weight:700;"></span>
+          </div>
+        </div>
+      </form>
+
+      <div class="panel" style="margin-top:16px;">
+        <h3 class="settings-card-title">${ar ? 'إعدادات حساب الأدمن' : 'Admin Account Settings'}</h3>
+        <form class="form-grid" id="adminAccountProfileForm">
+          <div class="form-group">
+            <label for="adminDisplayName">${ar ? 'الاسم الظاهر' : 'Display Name'}</label>
+            <input id="adminDisplayName" type="text" value="${escapeHtml(ar ? 'م / امنية عابدين على' : 'Omnia Abdeen')}" required />
+          </div>
+          <div class="form-group">
+            <label for="adminNewPassword">${ar ? 'كلمة المرور الجديدة (اختياري)' : 'New Password (Optional)'}</label>
+            <input id="adminNewPassword" type="password" placeholder="••••••" />
+          </div>
+          <div class="form-group full" style="flex-direction:row; align-items:center; gap:12px;">
+            <button type="submit" class="btn-primary">${ar ? 'تحديث بيانات الحساب' : 'Update Account'}</button>
+            <span id="adminAccountMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
+          </div>
+        </form>
+      </div>
+    `
+  };
+
+  if (pageContainer) {
+    pageContainer.innerHTML = views[pageKey] || views.stats;
+  }
+  bindPageEvents(pageKey);
+  if (pageKey === 'stats') {
+    updateStatsDOM();
+  }
+}
+
+function bindPageEvents(pageKey) {
+  const ar = currentLang === 'ar';
+
+  if (pageKey === 'reports') {
+    const students = getStudentsStore();
+    const total = students.length;
+    const lvCounts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    students.forEach(s => {
+      const lv = Number(s.level);
+      if (lvCounts[lv] !== undefined) lvCounts[lv]++;
+    });
+
+    const elTotal = document.getElementById('repTotalStudents');
+    if (elTotal) elTotal.textContent = String(total);
+    [1, 2, 3, 4].forEach(lv => {
+      const vEl = document.getElementById(`repLv${lv}Students`);
+      const bEl = document.getElementById(`repLv${lv}Bar`);
+      if (vEl) vEl.textContent = String(lvCounts[lv]);
+      if (bEl) bEl.style.width = `${total ? Math.round((lvCounts[lv] / total) * 100) : 0}%`;
+    });
+
+    const fromInp = document.getElementById('repFromDate');
+    const toInp = document.getElementById('repToDate');
+    const subEl = document.getElementById('repPeriodSubtitle');
+    const feedback = document.getElementById('repPeriodFeedback');
+    const presetBtns = document.querySelectorAll('#reportPresetPills .filter-pill-btn');
+
+    const periodPresets = {
+      '7d': { from: '2026-12-11', to: '2026-12-18', attempts: 84, success: '61%', active: 5, newStu: 2, solved: 55, quiz: '70%' },
+      '30d': { from: '2026-11-18', to: '2026-12-18', attempts: 312, success: '64%', active: 5, newStu: 4, solved: 198, quiz: '75%' },
+      'term': { from: '2026-09-15', to: '2026-12-18', attempts: 1240, success: '68%', active: 5, newStu: 5, solved: 760, quiz: '78%' }
+    };
+
+    function applyPeriodStats(fromVal, toVal, presetKey) {
+      if (subEl) subEl.textContent = ar ? `من ${fromVal} إلى ${toVal}` : `From ${fromVal} to ${toVal}`;
+      const data = periodPresets[presetKey] || periodPresets['7d'];
+      const map = {
+        repPeriodAttempts: data.attempts,
+        repPeriodSuccess: data.success,
+        repPeriodActive: data.active,
+        repPeriodNew: data.newStu,
+        repPeriodSolved: data.solved,
+        repPeriodQuiz: data.quiz
+      };
+      Object.entries(map).forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = String(val);
+      });
+    }
+
+    presetBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        presetBtns.forEach(b => b.classList.toggle('active', b === btn));
+        const key = btn.dataset.preset;
+        if (periodPresets[key] && fromInp && toInp) {
+          fromInp.value = periodPresets[key].from;
+          toInp.value = periodPresets[key].to;
+          applyPeriodStats(fromInp.value, toInp.value, key);
+        }
+      });
+    });
+
+    const applyBtn = document.getElementById('applyReportPeriodBtn');
+    if (applyBtn) {
+      applyBtn.addEventListener('click', () => {
+        const activeBtn = document.querySelector('#reportPresetPills .filter-pill-btn.active');
+        const key = activeBtn ? activeBtn.dataset.preset : '7d';
+        applyPeriodStats(fromInp ? fromInp.value : '', toInp ? toInp.value : '', key);
+        if (feedback) feedback.textContent = ar ? 'تم تحديث بيانات الفترة.' : 'Period data updated.';
+      });
+    }
+
+    const csvBtn = document.getElementById('exportReportsCsvBtn');
+    if (csvBtn) {
+      csvBtn.addEventListener('click', () => {
+        const csvLines = [
+          'Metric,Value',
+          `Total Students,${total}`,
+          `Level 1,${lvCounts[1]}`,
+          `Level 2,${lvCounts[2]}`,
+          `Level 3,${lvCounts[3]}`,
+          `Level 4,${lvCounts[4]}`,
+          `Period,${fromInp ? fromInp.value : ''} to ${toInp ? toInp.value : ''}`,
+          `Acceptance Rate,61%`
+        ].join('\n');
+        const blob = new Blob([csvLines], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'judge-report.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+    }
+  }
+
+  if (pageKey === 'students') {
+    const studentsData = getStudentsStore();
+    const levelSel = document.getElementById('studentLevelFilterSelect');
+    const statusSel = document.getElementById('studentStatusFilterSelect');
+    const searchInput = document.getElementById('studentSearchInput');
+    const tbody = document.getElementById('studentsTableBody');
+    const countVal = document.getElementById('studentsCountVal');
+    const headerBadge = document.getElementById('studentsTotalHeaderBadge');
+
+    const totalAll = studentsData.length;
+    if (headerBadge) {
+      headerBadge.textContent = ar ? `إجمالي: ${totalAll} طالب` : `Total: ${totalAll} students`;
+    }
+
+    const lvTotals = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    studentsData.forEach(s => {
+      const lv = Number(s.level);
+      if (lvTotals[lv] !== undefined) lvTotals[lv]++;
+    });
+    if (countVal) countVal.textContent = String(totalAll);
+    [1, 2, 3, 4].forEach(lv => {
+      const el = document.getElementById(`studentsLv${lv}Val`);
+      const bar = document.getElementById(`studentsLv${lv}Bar`);
+      if (el) el.textContent = String(lvTotals[lv]);
+      if (bar) bar.style.width = `${totalAll ? Math.round((lvTotals[lv] / totalAll) * 100) : 0}%`;
+    });
+
+    function renderStudentsRows() {
+      const selectedLevel = levelSel ? levelSel.value : 'all';
+      const selectedStatus = statusSel ? statusSel.value : 'all';
+      const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+
+      const filtered = studentsData.filter(s => {
+        const levelOk = selectedLevel === 'all' || String(s.level) === selectedLevel;
+        const st = s.status || 'active';
+        const statusOk = selectedStatus === 'all' || st === selectedStatus;
+        const label = (ar ? s.nameAr : s.nameEn).toLowerCase();
+        const searchOk = !q || label.includes(q) || String(s.rank).includes(q);
+        return levelOk && statusOk && searchOk;
+      });
+
+      if (!tbody) return;
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد نتائج مطابقة' : 'No matching students'}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(s => `
+        <tr class="clickable-row student-detail-row" data-rank="${s.rank}">
+          <td>${s.rank}</td>
+          <td>
+            <strong>${escapeHtml(ar ? s.nameAr : s.nameEn)}</strong>
+            ${s.status === 'disabled' ? `<span class="pill-danger" style="margin-inline-start:6px;">${ar ? 'معطل' : 'Disabled'}</span>` : ''}
+          </td>
+          <td><span class="level-circle-badge">${s.level}</span></td>
+          <td>${Number(s.points).toLocaleString()}</td>
+          <td class="last-activity-cell">${escapeHtml(ar ? s.lastAr : s.lastEn)}</td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('.student-detail-row').forEach(row => {
+        row.addEventListener('click', () => {
+          selectedStudentRank = Number(row.dataset.rank);
+          setActiveNav('student-details');
+        });
+      });
+    }
+
+    if (levelSel) levelSel.addEventListener('change', renderStudentsRows);
+    if (statusSel) statusSel.addEventListener('change', renderStudentsRows);
+    if (searchInput) searchInput.addEventListener('input', renderStudentsRows);
+
+    renderStudentsRows();
+  }
+
+  if (pageKey === 'student-details') {
+    const backBtn = document.getElementById('backToStudentsBtn');
+    if (backBtn) backBtn.addEventListener('click', () => setActiveNav('students'));
+
+    const root = document.getElementById('studentDetailsRoot');
+    let students = getStudentsStore();
+    let stu = students.find(s => Number(s.rank) === Number(selectedStudentRank)) || students[0];
+    if (!root || !stu) return;
+
+    function renderStudentProfile() {
+      const name = ar ? stu.nameAr : stu.nameEn;
+      const isDisabled = stu.status === 'disabled';
+      root.innerHTML = `
+        <div class="panel">
+          <div class="student-profile-banner">
+            <div class="student-profile-id">
+              <div class="student-big-avatar">${escapeHtml(name.slice(0, 1))}</div>
+              <div>
+                <h2 style="font-size:1.35rem; font-weight:800;">${escapeHtml(name)}</h2>
+                <p class="page-subtitle">${escapeHtml(stu.email || 'student@batu.edu.eg')} • ${ar ? `الرانك ${stu.rank}` : `Rank ${stu.rank}`} • ${Number(stu.points).toLocaleString()} ${ar ? 'نقطة' : 'pts'}</p>
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <span class="pill-ok">${ar ? `المستوى ${stu.level}` : `Level ${stu.level}`}</span>
+              <button type="button" class="btn-outline" id="moveStudentLevelBtn">${ar ? 'نقل لمستوى' : 'Move Level'}</button>
+              <button type="button" class="btn-outline" id="resetStudentPassBtn">${ar ? 'رابط إعادة الباسورد' : 'Reset Password Link'}</button>
+              <button type="button" class="btn-danger-outline" id="toggleDisableStudentBtn">${isDisabled ? (ar ? 'تفعيل الحساب' : 'Enable Account') : (ar ? 'تعطيل الحساب' : 'Disable Account')}</button>
+            </div>
+          </div>
+          <div id="studentActionFeedback" class="field-hint" style="margin-top:10px; color:var(--primary); font-weight:700;"></div>
+        </div>
+
+        <div class="three-col-grid">
+          <div class="panel" style="margin-bottom:0;">
+            <h3 class="settings-card-title">${ar ? 'التقدم في التوبيكس' : 'Topics Progress'}</h3>
+            <div class="bar-row"><div class="bar-top"><span>Backtracking</span><strong>88%</strong></div><div class="progress-track"><div class="progress-fill" style="width:88%;"></div></div></div>
+            <div class="bar-row"><div class="bar-top"><span>${ar ? 'هياكل بيانات' : 'Data Structures'}</span><strong>65%</strong></div><div class="progress-track"><div class="progress-fill" style="width:65%;"></div></div></div>
+            <div class="bar-row"><div class="bar-top"><span>${ar ? 'DP أساسي' : 'Basic DP'}</span><strong>42%</strong></div><div class="progress-track"><div class="progress-fill" style="width:42%;"></div></div></div>
+            <div class="bar-row" style="margin-bottom:0;"><div class="bar-top"><span>${ar ? 'رسوم أساسية' : 'Basic Graphs'}</span><strong>20%</strong></div><div class="progress-track"><div class="progress-fill" style="width:20%;"></div></div></div>
+          </div>
+
+          <div class="panel" style="margin-bottom:0;">
+            <h3 class="settings-card-title">${ar ? 'آخر نتيجة كويز' : 'Last Quiz Result'}</h3>
+            <div style="margin-bottom:10px;"><span class="pill-ok">70%</span></div>
+            <p class="page-subtitle" style="line-height:1.7;">
+              ${ar
+                ? 'تقرير الذكاء الاصطناعي: غلطاتك بتركّز في البرمجة الديناميكية، فابدأ DP أساسي من أول مسألة.'
+                : 'AI Report: Your mistakes concentrate in Dynamic Programming; start Basic DP from the first problem.'}
+            </p>
+          </div>
+
+          <div class="panel" style="margin-bottom:0;">
+            <h3 class="settings-card-title">${ar ? 'سجل النقاط' : 'Points Log'}</h3>
+            <div class="rep-list-rows">
+              <div class="rep-kv-row"><span>${ar ? 'مجموع الأرقام (+بونص)' : 'Sum of Numbers (+Bonus)'}</span><span class="rep-pts">+120</span></div>
+              <div class="rep-kv-row"><span>${ar ? 'أكبر عنصر' : 'Max Element'}</span><span class="rep-pts">+100</span></div>
+              <div class="rep-kv-row"><span>${ar ? 'كويز المستوى 2' : 'Level 2 Quiz'}</span><span class="rep-muted">—</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" style="overflow-x:auto;">
+          <h3 class="settings-card-title">${ar ? 'آخر المحاولات' : 'Recent Submissions'}</h3>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>${ar ? 'المسألة' : 'Problem'}</th>
+                <th>${ar ? 'اللغة' : 'Language'}</th>
+                <th>${ar ? 'النتيجة' : 'Verdict'}</th>
+                <th>${ar ? 'الوقت' : 'Time'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>${ar ? 'مجموع الأرقام' : 'Sum of Numbers'}</td><td>C++</td><td><span class="pill-ok">AC</span></td><td>12 ms</td></tr>
+              <tr><td>${ar ? 'عدد الطرق' : 'Number of Ways'}</td><td>Python</td><td><span class="pill-danger">WA</span></td><td>40 ms</td></tr>
+              <tr><td>${ar ? 'عدد الطرق' : 'Number of Ways'}</td><td>Python</td><td><span class="pill-warn">TLE</span></td><td>1000 ms</td></tr>
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      const fb = document.getElementById('studentActionFeedback');
+      const moveBtn = document.getElementById('moveStudentLevelBtn');
+      const resetBtn = document.getElementById('resetStudentPassBtn');
+      const disableBtn = document.getElementById('toggleDisableStudentBtn');
+
+      if (moveBtn) {
+        moveBtn.addEventListener('click', () => {
+          const nextLv = prompt(ar ? 'أدخل رقم المستوى الجديد (1 إلى 4):' : 'Enter new level (1-4):', String(stu.level));
+          const num = Number(nextLv);
+          if (!num || num < 1 || num > 4) return;
+          stu.level = num;
+          students = students.map(s => Number(s.rank) === Number(stu.rank) ? stu : s);
+          setStudentsStore(students);
+          renderStudentProfile();
+          const f2 = document.getElementById('studentActionFeedback');
+          if (f2) f2.textContent = ar ? `تم نقل الطالب إلى المستوى ${num}.` : `Moved student to Level ${num}.`;
+        });
+      }
+
+      if (resetBtn && fb) {
+        resetBtn.addEventListener('click', () => {
+          fb.textContent = ar
+            ? `تم إنشاء وإرسال رابط إعادة تعيين الباسورد إلى ${stu.email || 'البريد الجامعي'}.`
+            : `Password reset link generated and sent to ${stu.email || 'student email'}.`;
+        });
+      }
+
+      if (disableBtn) {
+        disableBtn.addEventListener('click', () => {
+          stu.status = stu.status === 'disabled' ? 'active' : 'disabled';
+          students = students.map(s => Number(s.rank) === Number(stu.rank) ? stu : s);
+          setStudentsStore(students);
+          renderStudentProfile();
+        });
+      }
+    }
+
+    renderStudentProfile();
+  }
+
+  if (pageKey === 'problems') {
+    const openBtn = document.getElementById('openAddProblemBtn');
+    if (openBtn) {
+      openBtn.addEventListener('click', () => {
+        editingProblemId = null;
+        setActiveNav('add-problem');
+      });
+    }
+
+    let problemsData = getProblemsStore();
+    const levelSel = document.getElementById('probLevelFilter');
+    const sourceSel = document.getElementById('probSourceFilter');
+    const statusSel = document.getElementById('probStatusFilter');
+    const searchInput = document.getElementById('probSearchInput');
+    const tbody = document.getElementById('problemsTableBody');
+
+    function renderProblemsRows() {
+      const lv = levelSel ? levelSel.value : 'all';
+      const src = sourceSel ? sourceSel.value : 'all';
+      const st = statusSel ? statusSel.value : 'all';
+      const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+
+      const filtered = problemsData.filter(p => {
+        const okLv = lv === 'all' || String(p.level) === lv;
+        const okSrc = src === 'all' || p.sourceType === src;
+        const okSt = st === 'all' || p.status === st;
+        const t = (ar ? p.titleAr : p.titleEn).toLowerCase();
+        const tp = (ar ? p.topicAr : p.topicEn).toLowerCase();
+        const okQ = !q || t.includes(q) || tp.includes(q);
+        return okLv && okSrc && okSt && okQ;
+      });
+
+      if (!tbody) return;
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد مسائل مطابقة' : 'No matching problems'}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(p => `
+        <tr>
+          <td><strong>${escapeHtml(ar ? p.titleAr : p.titleEn)}</strong></td>
+          <td><span class="prob-level-pill lv-${Number(p.level) || 1}">${ar ? `المستوى ${p.level}` : `Level ${p.level}`}</span></td>
+          <td>${escapeHtml(ar ? p.topicAr : p.topicEn)}</td>
+          <td><span class="prob-source-pill">${escapeHtml(ar ? p.sourceAr : p.sourceEn)}</span></td>
+          <td>${ar ? `${p.solved} طالب` : `${p.solved} students`}</td>
+          <td><strong>${p.points}</strong></td>
+          <td><span class="${p.status === 'published' ? 'pill-ok' : 'pill-neutral'}">${p.status === 'published' ? (ar ? 'منشورة' : 'Published') : (ar ? 'مسودة' : 'Draft')}</span></td>
+          <td class="prob-actions-cell">
+            <button type="button" class="prob-action-link edit-prob-btn" data-id="${p.id}">${ar ? 'تعديل' : 'Edit'}</button>
+            <span class="prob-action-dot">•</span>
+            <button type="button" class="prob-action-link delete del-prob-btn" data-id="${p.id}">${ar ? 'حذف' : 'Delete'}</button>
+          </td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('.edit-prob-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          editingProblemId = btn.dataset.id;
+          setActiveNav('add-problem');
+        });
+      });
+
+      tbody.querySelectorAll('.del-prob-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.dataset.id;
+          problemsData = problemsData.filter(item => item.id !== targetId);
+          setProblemsStore(problemsData);
+          renderProblemsRows();
+        });
+      });
+    }
+
+    [levelSel, sourceSel, statusSel].forEach(el => {
+      if (el) el.addEventListener('change', renderProblemsRows);
+    });
+    if (searchInput) searchInput.addEventListener('input', renderProblemsRows);
+    renderProblemsRows();
+  }
+
+  if (pageKey === 'add-problem') {
+    const backBtn = document.getElementById('backToProblemsBtn');
+    if (backBtn) backBtn.addEventListener('click', () => setActiveNav('problems'));
+
+    let problemsList = getProblemsStore();
+    const existingProb = editingProblemId ? problemsList.find(p => p.id === editingProblemId) : null;
+
+    const titleEl = document.getElementById('problemTitle');
+    const levelEl = document.getElementById('problemLevel');
+    const topicEl = document.getElementById('problemTopic');
+    const scoreEl = document.getElementById('problemScore');
+    const descEl = document.getElementById('problemStatement');
+    const inputEl = document.getElementById('problemInputSpec');
+    const outputEl = document.getElementById('problemOutputSpec');
+    const constraintsEl = document.getElementById('problemConstraints');
+    const timeEl = document.getElementById('problemTimeLimit');
+    const memEl = document.getElementById('problemMemoryLimit');
+    const compareEl = document.getElementById('matchModeSelect');
+    const checkerWrap = document.getElementById('problemCheckerWrap');
+    const checkerCodeEl = document.getElementById('problemCheckerCode');
+    const notesEl = document.getElementById('problemSolutionNotes');
+    const examplesContainer = document.getElementById('problemExamplesContainer');
+    const headingEl = document.getElementById('addProblemPageTitle');
+    const statusPill = document.getElementById('addProblemStatusPill');
+
+    let examplesData = existingProb && Array.isArray(existingProb.examples) && existingProb.examples.length
+      ? JSON.parse(JSON.stringify(existingProb.examples))
+      : [{ input: '3', output: '1 2 4 8 16 5 10 3', note: '' }];
+
+    if (existingProb) {
+      if (headingEl) headingEl.textContent = ar ? `تعديل مسألة: ${existingProb.titleAr}` : `Edit Problem: ${existingProb.titleEn}`;
+      if (statusPill) {
+        statusPill.textContent = existingProb.status === 'published' ? (ar ? 'منشورة' : 'Published') : (ar ? 'مسودة' : 'Draft');
+        statusPill.className = existingProb.status === 'published' ? 'pill-ok' : 'pill-neutral';
+      }
+      if (titleEl) titleEl.value = existingProb.titleAr || '';
+      if (levelEl) levelEl.value = String(existingProb.level || 1);
+      if (topicEl && existingProb.topicAr) topicEl.value = existingProb.topicAr;
+      if (scoreEl) scoreEl.value = String(existingProb.points || 100);
+      if (descEl) descEl.value = existingProb.description || '';
+      if (inputEl) inputEl.value = existingProb.inputSpec || '';
+      if (outputEl) outputEl.value = existingProb.outputSpec || '';
+      if (constraintsEl) constraintsEl.value = existingProb.constraints || '';
+      if (timeEl) timeEl.value = String(existingProb.timeLimit || 1000);
+      if (memEl) memEl.value = String(existingProb.memoryLimit || 256);
+      if (compareEl) compareEl.value = existingProb.compareMode || 'trim';
+      if (checkerCodeEl) checkerCodeEl.value = existingProb.checkerCode || '';
+      if (notesEl) notesEl.value = existingProb.solutionNotes || '';
+    }
+
+    function renderExamples() {
+      if (!examplesContainer) return;
+      examplesContainer.innerHTML = examplesData.map((ex, idx) => `
+        <div class="form-grid" style="margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--border);">
+          <div class="form-group">
+            <label>${ar ? 'مدخلات المثال' : 'Example Input'}</label>
+            <textarea class="ex-input" data-idx="${idx}" rows="2">${escapeHtml(ex.input)}</textarea>
+          </div>
+          <div class="form-group">
+            <label>${ar ? 'مخرجات المثال' : 'Example Output'}</label>
+            <textarea class="ex-output" data-idx="${idx}" rows="2">${escapeHtml(ex.output)}</textarea>
+          </div>
+          <div class="form-group full">
+            <label>${ar ? 'شرح المثال (اختياري)' : 'Example Explanation (Optional)'}</label>
+            <textarea class="ex-note" data-idx="${idx}" rows="2">${escapeHtml(ex.note || '')}</textarea>
+          </div>
+        </div>
+      `).join('');
+
+      examplesContainer.querySelectorAll('.ex-input').forEach(t => {
+        t.addEventListener('input', () => { examplesData[Number(t.dataset.idx)].input = t.value; });
+      });
+      examplesContainer.querySelectorAll('.ex-output').forEach(t => {
+        t.addEventListener('input', () => { examplesData[Number(t.dataset.idx)].output = t.value; });
+      });
+      examplesContainer.querySelectorAll('.ex-note').forEach(t => {
+        t.addEventListener('input', () => { examplesData[Number(t.dataset.idx)].note = t.value; });
+      });
+    }
+    renderExamples();
+
+    const addExBtn = document.getElementById('addProblemExampleBtn');
+    if (addExBtn) {
+      addExBtn.addEventListener('click', () => {
+        examplesData.push({ input: '', output: '', note: '' });
+        renderExamples();
+      });
+    }
+
+    document.querySelectorAll('.md-tool-btn[data-md]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!descEl) return;
+        const kind = btn.dataset.md;
+        const snippet = kind === 'bold' ? '**نص غامق**' : (kind === 'code' ? '`code()`' : '$n \\le 10^6$');
+        descEl.value += (descEl.value ? ' ' : '') + snippet;
+        descEl.focus();
+      });
+    });
+
+    const togglePrevBtn = document.getElementById('toggleDescPreviewBtn');
+    const prevBox = document.getElementById('problemDescPreview');
+    if (togglePrevBtn && prevBox && descEl) {
+      togglePrevBtn.addEventListener('click', () => {
+        const show = prevBox.style.display === 'none';
+        prevBox.style.display = show ? 'block' : 'none';
+        togglePrevBtn.classList.toggle('active', show);
+        prevBox.textContent = descEl.value || (ar ? 'لا يوجد نص للمعاينة.' : 'Nothing to preview.');
+      });
+    }
+
+    document.querySelectorAll('#tcModeTabs .filter-pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#tcModeTabs .filter-pill-btn').forEach(b => b.classList.toggle('active', b === btn));
+      });
+    });
+
+    function syncCheckerVisibility() {
+      if (!checkerWrap || !compareEl) return;
+      checkerWrap.style.display = compareEl.value === 'checker' ? 'block' : 'block';
+    }
+    if (compareEl) compareEl.addEventListener('change', syncCheckerVisibility);
+
+    const imgFile = document.getElementById('problemImageFile');
+    const imgStatus = document.getElementById('problemImageStatus');
+    if (imgFile && imgStatus) {
+      imgFile.addEventListener('change', () => {
+        if (imgFile.files.length) imgStatus.textContent = `${imgFile.files[0].name}`;
+      });
+    }
+
+    const inFiles = document.getElementById('problemInFiles');
+    const inStatus = document.getElementById('problemInFilesStatus');
+    if (inFiles && inStatus) {
+      inFiles.addEventListener('change', () => {
+        if (inFiles.files.length) {
+          inStatus.textContent = ar ? `تم اختيار ${inFiles.files.length} ملفات` : `${inFiles.files.length} files selected`;
+        }
+      });
+    }
+
+    let uploadedProbTestCases = (existingProb && Array.isArray(existingProb.testCases)) ? existingProb.testCases : null;
+    const probDlTcBtn = document.getElementById('probDownloadTcExcelBtn');
+    const probUpTcInput = document.getElementById('probUploadTcExcelInput');
+    const probTcExcelStatus = document.getElementById('probTcExcelStatus');
+    if (probDlTcBtn) {
+      probDlTcBtn.addEventListener('click', () => {
+        const csv = [
+          'Index,Input (in),ExpectedOutput (out),Visible (true|false),Label',
+          '1,"3","6",true,"مثال المسألة"',
+          '2,"1","1",false,"قيمة صغرى"',
+          '3,"100","5050",false,"أكبر قيمة"'
+        ].join('\n') + '\n';
+        downloadExcelCsv('problem-testcases-template.csv', csv);
+      });
+    }
+    if (probUpTcInput) {
+      probUpTcInput.addEventListener('change', () => {
+        if (!probUpTcInput.files.length) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const rows = parseCsvRows(reader.result);
+          const startIdx = rows.length && /index|input/i.test(rows[0][0] + rows[0][1]) ? 1 : 0;
+          const parsed = [];
+          for (let i = startIdx; i < rows.length; i++) {
+            const r = rows[i];
+            if (!r[1] && !r[2]) continue;
+            parsed.push({
+              index: Number(r[0]) || (parsed.length + 1),
+              input: r[1] || '',
+              expected: r[2] || '',
+              visible: String(r[3] || 'true').toLowerCase() !== 'false',
+              label: r[4] || (i === startIdx ? 'مثال المسألة' : 'اختبار مخفي')
+            });
+          }
+          if (parsed.length) {
+            uploadedProbTestCases = parsed;
+            if (probTcExcelStatus) {
+              probTcExcelStatus.textContent = ar ? `تم استيراد ${parsed.length} test cases + ملفات .out بنجاح.` : `Imported ${parsed.length} test cases + .out successfully.`;
+            }
+          }
+        };
+        reader.readAsText(probUpTcInput.files[0], 'UTF-8');
+      });
+    }
+
+    const valFile = document.getElementById('problemValidatorFile');
+    const valStatus = document.getElementById('validatorFileStatus');
+    if (valFile && valStatus) {
+      valFile.addEventListener('change', () => {
+        if (valFile.files.length) valStatus.textContent = `${valFile.files[0].name}`;
+      });
+    }
+
+    const fileInput = document.getElementById('problemFile');
+    const solStatus = document.getElementById('solutionFileStatus');
+    const refPreview = document.getElementById('referenceSolutionPreview');
+    const studentOut = document.getElementById('sampleStudentOutput');
+    const testMatchBtn = document.getElementById('testMatchBtn');
+    const matchBanner = document.getElementById('matchResultBanner');
+    const toggleCompBtn = document.getElementById('toggleCompareModalBtn');
+    const compBox = document.getElementById('problemCompareBox');
+
+    if (toggleCompBtn && compBox) {
+      toggleCompBtn.addEventListener('click', () => {
+        compBox.style.display = compBox.style.display === 'none' ? 'block' : 'none';
+      });
+    }
+
+    if (fileInput) {
+      fileInput.addEventListener('change', () => {
+        if (!fileInput.files.length) return;
+        const f = fileInput.files[0];
+        if (solStatus) solStatus.textContent = `${f.name}`;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (refPreview && typeof reader.result === 'string') refPreview.value = reader.result;
+        };
+        reader.readAsText(f);
+      });
+    }
+
+    function normalizeText(str, mode) {
+      let out = (str || '').replace(/\r\n/g, '\n');
+      if (mode === 'trim') {
+        out = out.split('\n').map(line => line.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\n').trim();
+      }
+      return out;
+    }
+
+    if (testMatchBtn) {
+      testMatchBtn.addEventListener('click', () => {
+        if (!matchBanner) return;
+        const mode = compareEl ? compareEl.value : 'trim';
+        const refNorm = normalizeText(refPreview ? refPreview.value : '', mode);
+        const stuNorm = normalizeText(studentOut ? studentOut.value : '', mode);
+        matchBanner.style.display = 'block';
+        if (!refNorm) {
+          matchBanner.className = 'match-result-banner warn';
+          matchBanner.textContent = ar ? 'يرجى رفع ملف الحل المرجعي أو إدخال محتواه أولاً.' : 'Please upload or paste the reference solution first.';
+          return;
+        }
+        if (refNorm === stuNorm) {
+          matchBanner.className = 'match-result-banner ok';
+          matchBanner.textContent = ar ? '✓ تطابق كامل (Accepted).' : '✓ Full Match (Accepted).';
+        } else {
+          matchBanner.className = 'match-result-banner err';
+          matchBanner.textContent = ar ? '✕ عدم تطابق (Wrong Answer).' : '✕ Mismatch (Wrong Answer).';
+        }
+      });
+    }
+
+    function passAllRefTests(feedbackText) {
+      const badge = document.getElementById('refTestSummaryBadge');
+      const body = document.getElementById('refTestResultsBody');
+      const alertBox = document.getElementById('refTestAlertBox');
+      const msg = document.getElementById('problemSavedMsg');
+      if (badge) {
+        badge.className = 'pill-ok';
+        badge.textContent = ar ? '3 من 3 نجحوا' : '3 of 3 passed';
+      }
+      if (body) {
+        body.innerHTML = `
+          <tr><td>in.1</td><td><span class="pill-ok">AC</span></td><td>11 ms</td></tr>
+          <tr><td>in.2</td><td><span class="pill-ok">AC</span></td><td>14 ms</td></tr>
+          <tr><td>in.3</td><td><span class="pill-ok">AC</span></td><td>13 ms</td></tr>
+        `;
+      }
+      if (alertBox) {
+        alertBox.className = 'match-result-banner ok';
+        alertBox.textContent = ar ? 'كل الاختبارات نجحت بالحل المرجعي.' : 'All tests passed with the reference solution.';
+      }
+      if (msg && feedbackText) msg.textContent = feedbackText;
+    }
+
+    const genOutBtn = document.getElementById('generateOutBtn');
+    const runRefBtn = document.getElementById('runRefTestBtn');
+    if (genOutBtn) genOutBtn.addEventListener('click', () => passAllRefTests(ar ? 'تم توليد ملفات .out بنجاح.' : 'Generated .out files successfully.'));
+    if (runRefBtn) runRefBtn.addEventListener('click', () => passAllRefTests(ar ? 'تم اختبار المسألة بالحل المرجعي بنجاح.' : 'Tested problem against reference solution.'));
+
+    function saveProblemWithStatus(statusVal) {
+      const title = (titleEl ? titleEl.value : '').trim();
+      if (!title) return;
+      const lv = Number(levelEl ? levelEl.value : 1) || 1;
+      const topic = topicEl ? topicEl.value : 'رياضيات ومحاكاة';
+      const points = Number(scoreEl ? scoreEl.value : 100) || 100;
+
+      const payload = {
+        id: existingProb ? existingProb.id : 'prob-' + Date.now(),
+        titleAr: title,
+        titleEn: title,
+        level: lv,
+        topicAr: topic,
+        topicEn: topic,
+        sourceType: existingProb ? existingProb.sourceType : 'topic',
+        sourceAr: existingProb ? existingProb.sourceAr : 'توبيك',
+        sourceEn: existingProb ? existingProb.sourceEn : 'Topic',
+        solved: existingProb ? existingProb.solved : 0,
+        points,
+        status: statusVal,
+        description: descEl ? descEl.value : '',
+        inputSpec: inputEl ? inputEl.value : '',
+        outputSpec: outputEl ? outputEl.value : '',
+        constraints: constraintsEl ? constraintsEl.value : '',
+        examples: examplesData,
+        timeLimit: Number(timeEl ? timeEl.value : 1000) || 1000,
+        memoryLimit: Number(memEl ? memEl.value : 256) || 256,
+        compareMode: compareEl ? compareEl.value : 'trim',
+        checkerCode: checkerCodeEl ? checkerCodeEl.value : '',
+        solutionNotes: notesEl ? notesEl.value : '',
+        testCases: uploadedProbTestCases || undefined
+      };
+
+      if (existingProb) {
+        problemsList = problemsList.map(p => p.id === existingProb.id ? payload : p);
+      } else {
+        problemsList.unshift(payload);
+        editingProblemId = payload.id;
+      }
+      setProblemsStore(problemsList);
+
+      if (statusPill) {
+        statusPill.textContent = statusVal === 'published' ? (ar ? 'منشورة' : 'Published') : (ar ? 'مسودة' : 'Draft');
+        statusPill.className = statusVal === 'published' ? 'pill-ok' : 'pill-neutral';
+      }
+      const msg = document.getElementById('problemSavedMsg');
+      if (msg) {
+        msg.textContent = statusVal === 'published'
+          ? (ar ? `تم نشر المسألة "${title}" بنجاح.` : `Published problem "${title}".`)
+          : (ar ? `تم حفظ "${title}" كمسودة.` : `Saved "${title}" as draft.`);
+      }
+    }
+
+    const draftBtn = document.getElementById('saveProblemDraftBtn');
+    if (draftBtn) draftBtn.addEventListener('click', () => saveProblemWithStatus('draft'));
+
+    const delBtn = document.getElementById('deleteCurrentProblemBtn');
+    if (delBtn) {
+      delBtn.addEventListener('click', () => {
+        if (existingProb) {
+          setProblemsStore(problemsList.filter(p => p.id !== existingProb.id));
+        }
+        editingProblemId = null;
+        setActiveNav('problems');
+      });
+    }
+
+    const form = document.getElementById('addProblemForm');
+    if (form) {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveProblemWithStatus('published');
+      });
+    }
+  }
+
+  if (pageKey === 'topics') {
+    let topicsStore = readJsonStorage(STORAGE_KEYS.topics, DEFAULT_TOPICS);
+    function saveTopics() {
+      writeJsonStorage(STORAGE_KEYS.topics, topicsStore);
+    }
+
+    let editingTopicId = null;
+    const toggleNewBtn = document.getElementById('toggleNewTopicBtn');
+    const newPanel = document.getElementById('newTopicPanel');
+    const cancelBtn = document.getElementById('cancelTopicFormBtn');
+    const topicForm = document.getElementById('newTopicForm');
+    const levelTabs = document.querySelectorAll('#topicsLevelTabs .filter-pill-btn');
+
+    if (toggleNewBtn && newPanel) {
+      toggleNewBtn.addEventListener('click', () => {
+        editingTopicId = null;
+        document.getElementById('topicFormHeading').textContent = ar ? 'إضافة توبيك جديد' : 'Add New Topic';
+        document.getElementById('topicNameInput').value = '';
+        document.getElementById('topicLevelInput').value = String(selectedTopicsLevel);
+        document.getElementById('topicDependsInput').value = '';
+        newPanel.style.display = newPanel.style.display === 'none' ? 'block' : 'none';
+      });
+    }
+    if (cancelBtn && newPanel) {
+      cancelBtn.addEventListener('click', () => { newPanel.style.display = 'none'; });
+    }
+
+    function renderTopicsView() {
+      const levelTopics = topicsStore.filter(t => Number(t.level) === Number(selectedTopicsLevel));
+      if (!levelTopics.some(t => t.id === selectedTopicId) && levelTopics.length) {
+        selectedTopicId = levelTopics[0].id;
+      }
+      const activeTopic = levelTopics.find(t => t.id === selectedTopicId) || levelTopics[0] || null;
+
+      const tBody = document.getElementById('topicsTableBody');
+      if (tBody) {
+        if (!levelTopics.length) {
+          tBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد توبيكس في هذا المستوى.' : 'No topics in this level.'}</td></tr>`;
+        } else {
+          tBody.innerHTML = levelTopics.map((t, idx) => `
+            <tr class="clickable-row ${activeTopic && t.id === activeTopic.id ? 'selected-row' : ''}" data-topic-id="${t.id}">
+              <td>${t.order || idx + 1}</td>
+              <td><strong>${escapeHtml(ar ? t.nameAr : t.nameEn)}</strong></td>
+              <td>${t.problemsCount ?? (t.problems ? t.problems.length : 0)}</td>
+              <td>${t.resources ? t.resources.length : 0}</td>
+              <td>${escapeHtml(ar ? (t.dependsOnAr || '—') : (t.dependsOnEn || '—'))}</td>
+              <td><button type="button" class="prob-action-link edit-topic-btn" data-id="${t.id}">${ar ? 'تعديل' : 'Edit'}</button></td>
+            </tr>
+          `).join('');
+
+          tBody.querySelectorAll('tr[data-topic-id]').forEach(row => {
+            row.addEventListener('click', (e) => {
+              if (e.target.closest('.edit-topic-btn')) return;
+              selectedTopicId = row.dataset.topicId;
+              renderTopicsView();
+            });
+          });
+
+          tBody.querySelectorAll('.edit-topic-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const target = topicsStore.find(x => x.id === btn.dataset.id);
+              if (!target || !newPanel) return;
+              editingTopicId = target.id;
+              document.getElementById('topicFormHeading').textContent = ar ? `تعديل توبيك: ${target.nameAr}` : `Edit Topic: ${target.nameEn}`;
+              document.getElementById('topicNameInput').value = target.nameAr;
+              document.getElementById('topicLevelInput').value = String(target.level);
+              document.getElementById('topicDependsInput').value = target.dependsOnAr === '—' ? '' : target.dependsOnAr;
+              newPanel.style.display = 'block';
+            });
+          });
+        }
+      }
+
+      const resHeading = document.getElementById('topicResourcesHeading');
+      const resList = document.getElementById('topicResourcesList');
+      const probHeading = document.getElementById('topicProblemsHeading');
+      const probBody = document.getElementById('topicProblemsBody');
+
+      if (!activeTopic) {
+        if (resHeading) resHeading.textContent = ar ? 'مصادر' : 'Resources';
+        if (resList) resList.innerHTML = '';
+        if (probHeading) probHeading.textContent = ar ? 'مسائل التوبيك' : 'Topic Problems';
+        if (probBody) probBody.innerHTML = '';
+        return;
+      }
+
+      const topicLabel = ar ? activeTopic.nameAr : activeTopic.nameEn;
+      if (resHeading) resHeading.textContent = ar ? `مصادر: ${topicLabel}` : `Resources: ${topicLabel}`;
+      if (probHeading) probHeading.textContent = ar ? `مسائل التوبيك: ${topicLabel}` : `Topic Problems: ${topicLabel}`;
+
+      const typeMap = {
+        video: ar ? 'فيديو' : 'Video',
+        article: ar ? 'مقال' : 'Article',
+        link: ar ? 'رابط' : 'Link'
+      };
+
+      if (resList) {
+        const resArr = activeTopic.resources || [];
+        resList.innerHTML = resArr.length
+          ? resArr.map(r => `
+            <div class="resource-row">
+              <div>
+                <strong>${typeMap[r.type] || r.type}:</strong>
+                <a href="${escapeHtml(r.url || '#')}" target="_blank" rel="noopener" style="color:var(--primary); text-decoration:none; font-weight:700;">${escapeHtml(r.title)}</a>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="${r.paid ? 'pill-warn' : 'pill-ok'}">${r.paid ? (ar ? 'مدفوع' : 'Paid') : (ar ? 'مجاني' : 'Free')}</span>
+                <button type="button" class="prob-action-link delete del-res-btn" data-res-id="${r.id}">×</button>
+              </div>
+            </div>
+          `).join('')
+          : `<p class="field-hint">${ar ? 'لا توجد مصادر مضافة بعد.' : 'No resources added yet.'}</p>`;
+
+        resList.querySelectorAll('.del-res-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeTopic.resources = (activeTopic.resources || []).filter(r => r.id !== btn.dataset.resId);
+            saveTopics();
+            renderTopicsView();
+          });
+        });
+      }
+
+      if (probBody) {
+        const probs = activeTopic.problems || [];
+        probBody.innerHTML = probs.length
+          ? probs.map(p => `
+            <tr>
+              <td><strong>${escapeHtml(ar ? p.titleAr : p.titleEn)}</strong></td>
+              <td>${ar ? `${p.solved} طالب` : `${p.solved} students`}</td>
+              <td>${p.failedOnly}</td>
+              <td class="prob-actions-cell">
+                <button type="button" class="prob-action-link edit-tp-btn">${ar ? 'تعديل' : 'Edit'}</button>
+                <span class="prob-action-dot">•</span>
+                <button type="button" class="prob-action-link delete del-tp-btn" data-tp-id="${p.id}">${ar ? 'حذف' : 'Delete'}</button>
+              </td>
+            </tr>
+          `).join('')
+          : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد مسائل لهذا التوبيك.' : 'No problems in this topic.'}</td></tr>`;
+
+        probBody.querySelectorAll('.edit-tp-btn').forEach(btn => {
+          btn.addEventListener('click', () => setActiveNav('add-problem'));
+        });
+        probBody.querySelectorAll('.del-tp-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeTopic.problems = (activeTopic.problems || []).filter(p => p.id !== btn.dataset.tpId);
+            saveTopics();
+            renderTopicsView();
+          });
+        });
+      }
+    }
+
+    levelTabs.forEach(tab => {
+      tab.classList.toggle('active', Number(tab.dataset.level) === Number(selectedTopicsLevel));
+      tab.addEventListener('click', () => {
+        selectedTopicsLevel = Number(tab.dataset.level);
+        levelTabs.forEach(b => b.classList.toggle('active', b === tab));
+        renderTopicsView();
+      });
+    });
+
+    if (topicForm) {
+      topicForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('topicNameInput').value.trim();
+        const lv = Number(document.getElementById('topicLevelInput').value) || 2;
+        const dep = document.getElementById('topicDependsInput').value.trim() || '—';
+        if (!name) return;
+
+        if (editingTopicId) {
+          topicsStore = topicsStore.map(t => t.id === editingTopicId ? { ...t, nameAr: name, nameEn: name, level: lv, dependsOnAr: dep, dependsOnEn: dep } : t);
+        } else {
+          const sameLvCount = topicsStore.filter(t => Number(t.level) === lv).length;
+          const newTop = {
+            id: 'top-' + Date.now(),
+            level: lv,
+            order: sameLvCount + 1,
+            nameAr: name,
+            nameEn: name,
+            problemsCount: 0,
+            dependsOnAr: dep,
+            dependsOnEn: dep,
+            resources: [],
+            problems: []
+          };
+          topicsStore.push(newTop);
+          selectedTopicId = newTop.id;
+        }
+        selectedTopicsLevel = lv;
+        levelTabs.forEach(b => b.classList.toggle('active', Number(b.dataset.level) === lv));
+        saveTopics();
+        renderTopicsView();
+        if (newPanel) newPanel.style.display = 'none';
+      });
+    }
+
+    const resForm = document.getElementById('addTopicResourceForm');
+    if (resForm) {
+      resForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const activeTopic = topicsStore.find(t => t.id === selectedTopicId);
+        if (!activeTopic) return;
+        const title = document.getElementById('resTitleInput').value.trim();
+        const url = document.getElementById('resUrlInput').value.trim();
+        const type = document.getElementById('resTypeSelect').value;
+        const paid = document.getElementById('resPaidCheck').checked;
+        activeTopic.resources = activeTopic.resources || [];
+        activeTopic.resources.push({ id: 'res-' + Date.now(), type, title, url, paid });
+        saveTopics();
+        resForm.reset();
+        renderTopicsView();
+      });
+    }
+
+    renderTopicsView();
+  }
+
+  if (pageKey === 'question-bank') {
+    let bankItems = readJsonStorage(STORAGE_KEYS.questionBank, DEFAULT_QUESTION_BANK);
+    let quizCfg = readJsonStorage(STORAGE_KEYS.quizSettings, DEFAULT_QUIZ_SETTINGS);
+
+    const toggleAddBtn = document.getElementById('toggleAddBankQBtn');
+    const addPanel = document.getElementById('addBankQuestionPanel');
+    const addForm = document.getElementById('addBankQuestionForm');
+    const tbody = document.getElementById('questionBankTableBody');
+
+    if (toggleAddBtn && addPanel) {
+      toggleAddBtn.addEventListener('click', () => {
+        addPanel.style.display = addPanel.style.display === 'none' ? 'block' : 'none';
+      });
+    }
+
+    const dlBtn = document.getElementById('downloadBankTemplateBtn');
+    if (dlBtn) {
+      dlBtn.addEventListener('click', () => {
+        const csv = [
+          'Question,Level,Topic,Type (code|tf|fill|fix),QuizType (placement|level_up|both),Options (separated by |),CorrectAnswer',
+          '"ما ناتج هذا الكود؟ int s=0; for(int i=1;i<=4;i++) s+=i; cout<<s;",2,"DP أساسي",code,placement,"4|10|15|24","10"',
+          '"هل البحث الثنائي يعمل على مصفوفة غير مرتبة؟",1,"ترتيب وطمع",tf,level_up,"صح|غلط","غلط"',
+          '"أكمل التعقيد الزمني لخوارزمية Merge Sort هو ____",2,"هياكل بيانات",fill,both,"O(n)|O(n log n)|O(n^2)","O(n log n)"',
+          '"صحح الخطأ في شرط التوقف: while(l < r) عند البحث عن قيمة قد تكون عند l==r",3,"أقصر المسارات",fix,level_up,"while(l <= r)|while(l < r - 1)|while(l > r)","while(l <= r)"'
+        ].join('\n') + '\n';
+        downloadExcelCsv('question-bank-template.csv', csv);
+      });
+    }
+
+    const excelInput = document.getElementById('qbExcelFileInput');
+    const excelName = document.getElementById('qbExcelFileName');
+    const previewBtn = document.getElementById('qbPreviewUploadBtn');
+    const confirmSaveBtn = document.getElementById('qbConfirmSaveUploadBtn');
+    const uploadFb = document.getElementById('qbUploadFeedback');
+    const validCountEl = document.getElementById('qbValidRowsCount');
+    const errorCountEl = document.getElementById('qbErrorRowsCount');
+    const errorsListEl = document.getElementById('qbPreviewErrorsList');
+    let parsedBankQueue = [];
+
+    function scanBankFile() {
+      if (!excelInput || !excelInput.files.length) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const rows = parseCsvRows(reader.result);
+        const startIdx = rows.length && /question|سؤال/i.test(rows[0][0]) ? 1 : 0;
+        const valid = [];
+        const errs = [];
+        for (let i = startIdx; i < rows.length; i++) {
+          const r = rows[i];
+          const titleAr = r[0] || '';
+          const level = Math.max(1, Math.min(4, Number(r[1]) || 1));
+          const topicAr = r[2] || 'عام';
+          const type = r[3] || 'code';
+          const quizType = (r[4] || 'both').toLowerCase();
+          const options = (r[5] || 'صح|غلط').split('|').map(s => s.trim()).filter(Boolean);
+          const correctAnswer = r[6] || r[5] || '';
+          if (!titleAr || !correctAnswer) {
+            errs.push(ar ? `سطر ${i + 1}: السؤال أو الإجابة الصحيحة فاضية` : `Row ${i + 1}: Missing question or answer`);
+          } else {
+            valid.push({
+              id: 'qb-' + Date.now() + '-' + i,
+              titleAr,
+              titleEn: titleAr,
+              level,
+              topicAr,
+              topicEn: topicAr,
+              type,
+              quizType: ['placement', 'level_up', 'both'].includes(quizType) ? quizType : 'both',
+              options: options.length ? options : [correctAnswer],
+              correctAnswer,
+              shownTo: 0,
+              correctCount: 0,
+              wrongCount: 0
+            });
+          }
+        }
+        parsedBankQueue = valid;
+        if (validCountEl) validCountEl.textContent = String(valid.length);
+        if (errorCountEl) errorCountEl.textContent = String(errs.length);
+        if (errorsListEl) {
+          errorsListEl.innerHTML = errs.length
+            ? errs.map(e => `<div>${escapeHtml(e)}</div>`).join('')
+            : `<div>${ar ? 'لا توجد أخطاء في الملف.' : 'No errors found in file.'}</div>`;
+        }
+        if (uploadFb) {
+          uploadFb.textContent = ar ? `تم فحص الملف: ${valid.length} سؤال سليم.` : `Scanned file: ${valid.length} valid questions.`;
+        }
+      };
+      reader.readAsText(excelInput.files[0], 'UTF-8');
+    }
+
+    if (excelInput && excelName) {
+      excelInput.addEventListener('change', () => {
+        if (excelInput.files.length) {
+          excelName.textContent = excelInput.files[0].name;
+          scanBankFile();
+        }
+      });
+    }
+
+    if (previewBtn) {
+      previewBtn.addEventListener('click', scanBankFile);
+    }
+
+    if (confirmSaveBtn) {
+      confirmSaveBtn.addEventListener('click', async () => {
+        if (!parsedBankQueue.length) {
+          if (uploadFb) uploadFb.textContent = ar ? 'اختر ملف CSV/Excel أولاً.' : 'Please select a CSV/Excel file first.';
+          return;
+        }
+        bankItems = [...parsedBankQueue, ...bankItems];
+        writeJsonStorage(STORAGE_KEYS.questionBank, bankItems);
+        await apiJson('/api/v1/admin/question-bank', { method: 'POST', body: JSON.stringify({ questions: parsedBankQueue }) });
+        parsedBankQueue = [];
+        if (typeof renderBankTable === 'function') renderBankTable();
+        if (uploadFb) {
+          uploadFb.textContent = ar ? 'تم حفظ الأسئلة في بنك الأسئلة بنجاح.' : 'Questions saved to Question Bank.';
+        }
+      });
+    }
+
+    const qsCount = document.getElementById('qsCount');
+    const qsPromote = document.getElementById('qsPromotePct');
+    const qsStay = document.getElementById('qsStayPct');
+    const qsLower = document.getElementById('qsLowerLevelPct');
+    const qsCooldown = document.getElementById('qsCooldown');
+    if (qsCount) qsCount.value = String(quizCfg.count ?? 12);
+    if (qsPromote) qsPromote.value = String(quizCfg.promotePct ?? 100);
+    if (qsStay) qsStay.value = String(quizCfg.stayPct ?? 50);
+    if (qsLower) qsLower.value = String(quizCfg.lowerLevelPct ?? 30);
+    if (qsCooldown) qsCooldown.value = String(quizCfg.cooldownHours ?? 24);
+
+    const qsForm = document.getElementById('qbQuizSettingsForm');
+    const qsMsg = document.getElementById('qsSavedMsg');
+    if (qsForm) {
+      qsForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        quizCfg = {
+          count: Number(qsCount.value) || 12,
+          promotePct: Number(qsPromote.value) || 100,
+          stayPct: Number(qsStay.value) || 50,
+          lowerLevelPct: Number(qsLower.value) || 30,
+          cooldownHours: Number(qsCooldown.value) || 24
+        };
+        writeJsonStorage(STORAGE_KEYS.quizSettings, quizCfg);
+        if (qsMsg) qsMsg.textContent = ar ? 'تم حفظ إعدادات الكويز.' : 'Quiz settings saved.';
+      });
+    }
+
+    function typeBadge(t) {
+      if (t === 'code') return `<span class="prob-level-pill">${ar ? 'كود' : 'Code'}</span>`;
+      if (t === 'tf') return `<span class="prob-source-pill">${ar ? 'صح وغلط' : 'True/False'}</span>`;
+      if (t === 'fill') return `<span class="prob-source-pill">${ar ? 'إكمال' : 'Fill'}</span>`;
+      return `<span class="pill-warn">${ar ? 'صحح الغلط' : 'Fix Bug'}</span>`;
+    }
+
+    function renderBankTable() {
+      if (!tbody) return;
+      if (!bankItems.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد أسئلة.' : 'No questions.'}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = bankItems.map(item => `
+        <tr>
+          <td><strong>${escapeHtml(ar ? (item.titleAr || item.titleEn) : (item.titleEn || item.titleAr))}</strong></td>
+          <td><span class="prob-level-pill lv-${Number(item.level) || 1}">${ar ? `المستوى ${item.level}` : `Level ${item.level}`}</span></td>
+          <td>${escapeHtml(ar ? (item.topicAr || item.topicEn) : (item.topicEn || item.topicAr))}</td>
+          <td>${typeBadge(item.type)}</td>
+          <td>${ar ? `${item.shownTo} طالب` : `${item.shownTo} students`}</td>
+          <td><span class="pill-ok">${item.shownTo ? Math.round((item.correctCount / item.shownTo) * 100) : 0}% (${item.correctCount})</span></td>
+          <td><span class="pill-danger">${item.shownTo ? Math.round((item.wrongCount / item.shownTo) * 100) : 0}% (${item.wrongCount})</span></td>
+          <td class="prob-actions-cell">
+            <button type="button" class="prob-action-link qb-edit-btn" data-id="${item.id}">${ar ? 'تعديل' : 'Edit'}</button>
+            <span class="prob-action-dot">•</span>
+            <button type="button" class="prob-action-link delete qb-del-btn" data-id="${item.id}">${ar ? 'حذف' : 'Delete'}</button>
+          </td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('.qb-edit-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = bankItems.find(x => x.id === btn.dataset.id);
+          if (!item) return;
+          const nextTitle = prompt(ar ? 'تعديل نص السؤال:' : 'Edit question:', ar ? item.titleAr : item.titleEn);
+          if (nextTitle === null || !nextTitle.trim()) return;
+          item.titleAr = nextTitle.trim();
+          item.titleEn = nextTitle.trim();
+          writeJsonStorage(STORAGE_KEYS.questionBank, bankItems);
+          renderBankTable();
+        });
+      });
+
+      tbody.querySelectorAll('.qb-del-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          bankItems = bankItems.filter(x => x.id !== btn.dataset.id);
+          writeJsonStorage(STORAGE_KEYS.questionBank, bankItems);
+          renderBankTable();
+        });
+      });
+    }
+
+    if (addForm) {
+      addForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('qbTitleInput').value.trim();
+        const level = Number(document.getElementById('qbLevelSelect').value) || 1;
+        const topic = document.getElementById('qbTopicInput').value.trim();
+        const type = document.getElementById('qbTypeSelect').value;
+        bankItems.unshift({
+          id: 'qb-' + Date.now(),
+          titleAr: title,
+          titleEn: title,
+          level,
+          topicAr: topic,
+          topicEn: topic,
+          type,
+          shownTo: 0,
+          correctCount: 0,
+          wrongCount: 0
+        });
+        writeJsonStorage(STORAGE_KEYS.questionBank, bankItems);
+        renderBankTable();
+        addForm.reset();
+        const msg = document.getElementById('qbSavedMsg');
+        if (msg) msg.textContent = ar ? 'تمت إضافة السؤال بنجاح.' : 'Question added.';
+      });
+    }
+
+    renderBankTable();
+  }
+
+  if (pageKey === 'contests') {
+    const newBtn = document.getElementById('openNewContestBtn');
+    if (newBtn) {
+      newBtn.addEventListener('click', () => {
+        editingContestId = null;
+        setActiveNav('add-contest');
+      });
+    }
+
+    const tbody = document.getElementById('contestsTableBody');
+    function renderContestsTable() {
+      const list = getContestsStore();
+      if (!tbody) return;
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد مسابقات حالياً.' : 'No contests yet.'}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(c => {
+        const title = ar ? (c.title || c.titleEn) : (c.titleEn || c.title);
+        const cap = Number(c.capacity) || 40;
+        const reg = Number(c.registered) || 0;
+        const st = c.status || 'open';
+        const statusBadge = st === 'open' || st === 'active'
+          ? `<span class="pill-ok">${ar ? 'مفتوحة للحجز' : 'Open'}</span>`
+          : st === 'draft'
+            ? `<span class="pill-neutral">${ar ? 'مسودة' : 'Draft'}</span>`
+            : `<span class="pill-warn">${ar ? 'منتهية' : 'Ended'}</span>`;
+        const levelPill = c.level === 'كل المستويات'
+          ? `<span class="prob-source-pill">${ar ? 'كل المستويات' : 'All Levels'}</span>`
+          : `<span class="prob-level-pill">${escapeHtml(c.level)}</span>`;
+
+        return `
+          <tr>
+            <td><strong>${escapeHtml(title)}</strong></td>
+            <td>${levelPill}</td>
+            <td>${escapeHtml(c.date || '[تاريخ]')} ${escapeHtml(c.time || '[وقت]')}</td>
+            <td>${reg} / ${cap}</td>
+            <td>${statusBadge}</td>
+            <td class="prob-actions-cell">
+              <button type="button" class="prob-action-link cnt-details-btn" data-id="${c.id}">${ar ? 'تفاصيل' : 'Details'}</button>
+              <span class="prob-action-dot">•</span>
+              <button type="button" class="prob-action-link cnt-edit-btn" data-id="${c.id}">${ar ? 'تعديل' : 'Edit'}</button>
+              <span class="prob-action-dot">•</span>
+              <button type="button" class="prob-action-link delete cnt-del-btn" data-id="${c.id}">${ar ? 'حذف' : 'Delete'}</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.cnt-details-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedContestId = btn.dataset.id;
+          setActiveNav('contest-details');
+        });
+      });
+      tbody.querySelectorAll('.cnt-edit-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          editingContestId = btn.dataset.id;
+          setActiveNav('add-contest');
+        });
+      });
+      tbody.querySelectorAll('.cnt-del-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const updated = getContestsStore().filter(c => c.id !== btn.dataset.id);
+          setContestsStore(updated);
+          renderContestsTable();
+        });
+      });
+    }
+
+    renderContestsTable();
+  }
+
+  if (pageKey === 'add-contest') {
+    const backBtn = document.getElementById('backToContestsFromAddBtn');
+    if (backBtn) backBtn.addEventListener('click', () => setActiveNav('contests'));
+
+    let contests = getContestsStore();
+    const existing = editingContestId ? contests.find(c => c.id === editingContestId) : null;
+
+    const heading = document.getElementById('addContestHeading');
+    const badge = document.getElementById('addContestStatusBadge');
+    const titleInp = document.getElementById('cntTitleInput');
+    const levelInp = document.getElementById('cntLevelInput');
+    const sDate = document.getElementById('cntStartDate');
+    const sTime = document.getElementById('cntStartTime');
+    const eDate = document.getElementById('cntEndDate');
+    const eTime = document.getElementById('cntEndTime');
+    const fTime = document.getElementById('cntFreezeTime');
+    const capInp = document.getElementById('cntCapacity');
+    const penInp = document.getElementById('cntPenalty');
+    const simCheck = document.getElementById('cntSimilarityCheck');
+
+    if (existing) {
+      if (heading) heading.textContent = ar ? `تعديل مسابقة: ${existing.title}` : `Edit Contest: ${existing.titleEn || existing.title}`;
+      if (badge) badge.textContent = existing.status === 'draft' ? (ar ? 'مسودة' : 'Draft') : (ar ? 'منشورة' : 'Published');
+      if (titleInp) titleInp.value = existing.title || '';
+      if (levelInp) levelInp.value = existing.level || 'كل المستويات';
+      if (sDate && existing.startDate) sDate.value = existing.startDate;
+      if (sTime && existing.startTime) sTime.value = existing.startTime;
+      if (eDate && existing.endDate) eDate.value = existing.endDate;
+      if (eTime && existing.endTime) eTime.value = existing.endTime;
+      if (fTime && existing.freezeTime) fTime.value = existing.freezeTime;
+      if (capInp) capInp.value = String(existing.capacity || 40);
+      if (penInp) penInp.value = String(existing.penalty || 20);
+      if (simCheck) simCheck.checked = existing.similarityCheck !== false;
+    }
+
+    const dlTpl = document.getElementById('cntDownloadTemplateBtn');
+    if (dlTpl) {
+      dlTpl.addEventListener('click', (e) => {
+        e.preventDefault();
+        const csv = 'Code,Title,Description,Input,Output\nA,"Problem A","Sample description","n","sum"\nB,"Problem B","Sample description","n","max"\n';
+        downloadExcelCsv('contest-problems-template.csv', csv);
+      });
+    }
+
+    const excelInput = document.getElementById('cntProblemsExcel');
+    const triggerUploadBtn = document.getElementById('cntTriggerUploadBtn');
+    const uploadedBadge = document.getElementById('cntUploadedProblemsBadge');
+    let uploadedContestProblems = null;
+
+    if (triggerUploadBtn && excelInput) {
+      triggerUploadBtn.addEventListener('click', () => excelInput.click());
+    }
+
+    if (excelInput && uploadedBadge) {
+      excelInput.addEventListener('change', () => {
+        if (!excelInput.files.length) return;
+        const file = excelInput.files[0];
+        const reader = new FileReader();
+        reader.onload = () => {
+          const rows = parseCsvRows(reader.result);
+          const startIdx = rows.length && /code|title|الكود|العنوان/i.test(rows[0][0] + rows[0][1]) ? 1 : 0;
+          const parsed = [];
+          for (let i = startIdx; i < rows.length; i++) {
+            const r = rows[i];
+            if (!r[1] && !r[0]) continue;
+            const code = r[0] || String.fromCharCode(65 + parsed.length);
+            const title = r[1] || `Problem ${code}`;
+            const desc = r[2] || '';
+            const inp = r[3] || '';
+            const out = r[4] || '';
+            parsed.push({
+              code,
+              title,
+              desc,
+              inputSpec: inp,
+              outputSpec: out,
+              solved: 0,
+              unsolved: 0,
+              compareMode: 'trim',
+              checkerCode: '',
+              hasImage: false,
+              hasTests: Boolean(inp || out),
+              testCases: (inp || out) ? [{ index: 1, input: inp, expected: out, visible: true, label: 'مثال' }] : []
+            });
+          }
+          if (parsed.length) {
+            uploadedContestProblems = parsed;
+            uploadedBadge.textContent = ar ? `تم رفع ${parsed.length} مسائل (${file.name})` : `${parsed.length} problems uploaded (${file.name})`;
+          } else {
+            uploadedBadge.textContent = ar ? `تم اختيار ${file.name}` : `Selected ${file.name}`;
+          }
+        };
+        reader.readAsText(file, 'UTF-8');
+      });
+    }
+
+    function saveContestDraftOrPublish(statusVal, goToTestCases) {
+      const title = (titleInp ? titleInp.value : '').trim() || (ar ? 'مسابقة جديدة' : 'New Contest');
+      const finalStatus = statusVal === 'published' ? 'open' : statusVal;
+      const payload = {
+        id: existing ? existing.id : 'cnt-' + Date.now(),
+        title,
+        titleEn: title,
+        level: levelInp ? levelInp.value : 'كل المستويات',
+        date: sDate && sDate.value ? sDate.value : '2026-12-28',
+        time: sTime && sTime.value ? sTime.value : '18:00',
+        startDate: sDate ? sDate.value : '2026-12-28',
+        startTime: sTime ? sTime.value : '18:00',
+        endDate: eDate ? eDate.value : '2026-12-28',
+        endTime: eTime ? eTime.value : '21:00',
+        freezeTime: fTime ? fTime.value : '20:30',
+        registered: existing ? existing.registered : 0,
+        capacity: Number(capInp ? capInp.value : 40) || 40,
+        participants: existing ? existing.participants : 0,
+        penalty: Number(penInp ? penInp.value : 20) || 20,
+        similarityCheck: simCheck ? simCheck.checked : true,
+        status: finalStatus,
+        problems: uploadedContestProblems || (existing && existing.problems ? existing.problems : JSON.parse(JSON.stringify(DEFAULT_CONTESTS[0].problems)))
+      };
+
+      if (existing) {
+        contests = contests.map(c => c.id === existing.id ? payload : c);
+      } else {
+        contests.unshift(payload);
+        editingContestId = payload.id;
+      }
+      selectedContestId = payload.id;
+      setContestsStore(contests);
+
+      if (goToTestCases) {
+        setActiveNav('contest-test-cases');
+        return;
+      }
+      const msg = document.getElementById('addContestMsg');
+      if (msg) {
+        msg.textContent = statusVal === 'draft'
+          ? (ar ? `تم حفظ "${title}" كمسودة.` : `Saved "${title}" as draft.`)
+          : (ar ? `تم نشر المسابقة "${title}" بنجاح.` : `Published contest "${title}".`);
+      }
+    }
+
+    const tcBtn = document.getElementById('startContestTestCasesBtn');
+    if (tcBtn) tcBtn.addEventListener('click', () => saveContestDraftOrPublish('draft', true));
+
+    const draftBtn = document.getElementById('saveContestDraftBtn');
+    if (draftBtn) draftBtn.addEventListener('click', () => saveContestDraftOrPublish('draft', false));
+
+    const form = document.getElementById('addContestForm');
+    if (form) {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveContestDraftOrPublish('open', false);
+      });
+    }
+  }
+
+  if (pageKey === 'contest-test-cases') {
+    const backBtn = document.getElementById('backToContestsFromTCBtn');
+    if (backBtn) backBtn.addEventListener('click', () => setActiveNav('contests'));
+
+    let contests = getContestsStore();
+    const contest = contests.find(c => c.id === selectedContestId) || contests[0];
+    const grid = document.getElementById('contestTestCasesGrid');
+    const countBadge = document.getElementById('tcProblemsCountBadge');
+    if (!contest || !grid) return;
+
+    const probs = contest.problems || JSON.parse(JSON.stringify(DEFAULT_CONTESTS[0].problems));
+    if (countBadge) countBadge.textContent = ar ? `${probs.length} مسائل` : `${probs.length} Problems`;
+
+    const tcDlExcel = document.getElementById('tcDownloadExcelBtn');
+    const tcUpExcel = document.getElementById('tcUploadExcelInput');
+    if (tcDlExcel) {
+      tcDlExcel.addEventListener('click', () => {
+        const lines = ['ProblemCode,Index,Input,ExpectedOutput,Visible,Label'];
+        probs.forEach(p => {
+          const tcs = (p.testCases && p.testCases.length) ? p.testCases : [{ index: 1, input: '3', expected: '6', visible: true, label: 'مثال ظاهر' }];
+          tcs.forEach(tc => {
+            lines.push(`"${p.code}",${tc.index},"${String(tc.input || '').replace(/"/g, '""')}","${String(tc.expected || '').replace(/"/g, '""')}",${tc.visible ? 'true' : 'false'},"${String(tc.label || '').replace(/"/g, '""')}"`);
+          });
+        });
+        downloadExcelCsv(`testcases-${contest.id}.csv`, lines.join('\n') + '\n');
+      });
+    }
+    if (tcUpExcel) {
+      tcUpExcel.addEventListener('change', () => {
+        if (!tcUpExcel.files.length) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const rows = parseCsvRows(reader.result);
+          const startIdx = rows.length && /problemcode|input/i.test(rows[0][0] + rows[0][2]) ? 1 : 0;
+          const byCode = {};
+          for (let i = startIdx; i < rows.length; i++) {
+            const r = rows[i];
+            const code = (r[0] || '').trim();
+            if (!code) continue;
+            byCode[code] = byCode[code] || [];
+            byCode[code].push({
+              index: Number(r[1]) || (byCode[code].length + 1),
+              input: r[2] || '',
+              expected: r[3] || '',
+              visible: String(r[4] || 'true').toLowerCase() !== 'false',
+              label: r[5] || 'اختبار'
+            });
+          }
+          probs.forEach(p => {
+            if (byCode[p.code] && byCode[p.code].length) {
+              p.testCases = byCode[p.code];
+              p.hasTests = true;
+            }
+          });
+          contest.problems = probs;
+          contests = contests.map(c => c.id === contest.id ? contest : c);
+          setContestsStore(contests);
+          renderTCCards();
+          const msg = document.getElementById('tcSaveMsg');
+          if (msg) msg.textContent = ar ? 'تم استيراد الـ Test Cases من ملف Excel بنجاح.' : 'Test cases imported from Excel successfully.';
+        };
+        reader.readAsText(tcUpExcel.files[0], 'UTF-8');
+      });
+    }
+
+    function renderTCCards() {
+      grid.innerHTML = probs.map((p, idx) => `
+        <article class="panel tc-problem-card" data-idx="${idx}">
+          <div>
+            <h3 class="settings-card-title" style="margin-bottom:2px;">${escapeHtml(p.code)}: ${escapeHtml(p.title)}</h3>
+            <p class="page-subtitle">${escapeHtml(p.desc || (ar ? '[وصف المسألة من ملف Excel]' : '[Description from Excel]'))}</p>
+          </div>
+
+          <label class="dropzone-box" for="tcImg_${idx}">
+            <input type="file" id="tcImg_${idx}" class="tc-img-input" data-idx="${idx}" accept="image/*" />
+            <strong>${ar ? 'صورة توضيحية (اختياري)' : 'Illustration Image (Optional)'}</strong>
+            <span>${p.hasImage ? (ar ? 'تم اختيار صورة' : 'Image attached') : (ar ? 'PNG أو JPG' : 'PNG or JPG')}</span>
+          </label>
+
+          <label class="dropzone-box" for="tcFiles_${idx}">
+            <input type="file" id="tcFiles_${idx}" class="tc-files-input" data-idx="${idx}" multiple accept=".in,.out,.txt" />
+            <strong>${ar ? 'ملفات الـ Test cases' : 'Test Cases Files'}</strong>
+            <span>${p.hasTests ? (ar ? 'تم رفع .in و .out' : '.in and .out uploaded') : 'in. و out.'}</span>
+          </label>
+
+          <div class="form-group">
+            <label>${ar ? 'طريقة المقارنة' : 'Comparison Method'}</label>
+            <select class="tc-compare-select" data-idx="${idx}">
+              <option value="trim" ${p.compareMode !== 'checker' && p.compareMode !== 'strict' ? 'selected' : ''}>${ar ? 'تجاهل المسافات' : 'Ignore Whitespace'}</option>
+              <option value="strict" ${p.compareMode === 'strict' ? 'selected' : ''}>${ar ? 'مطابقة دقيقة' : 'Exact Match'}</option>
+              <option value="checker" ${p.compareMode === 'checker' ? 'selected' : ''}>${ar ? 'Checker مخصص' : 'Custom Checker'}</option>
+            </select>
+          </div>
+
+          ${p.compareMode === 'checker' ? `
+            <div class="form-group">
+              <label>${ar ? 'كود الـ Checker' : 'Checker Code'}</label>
+              <textarea rows="3" class="tc-checker-text" data-idx="${idx}" placeholder="${ar ? 'اكتب كود الـ Checker هنا' : 'Write Checker code here'}">${escapeHtml(p.checkerCode || '')}</textarea>
+              <small class="field-hint">${ar ? 'الـ Checker برنامج صغير بياخد ملف المدخلات وناتج الطالب والناتج الصحيح، وبيرجّع صح أو غلط. هو مش بيقرأ كود الطالب، بيفحص الناتج بس.' : 'Checker inspects output only and returns pass or fail.'}</small>
+            </div>
+          ` : ''}
+
+          <div>
+            <span class="${p.hasTests ? 'pill-ok' : 'pill-warn'}">${p.hasTests ? (ar ? 'جاهزة' : 'Ready') : (ar ? 'ناقصة' : 'Incomplete')}</span>
+          </div>
+        </article>
+      `).join('');
+
+      grid.querySelectorAll('.tc-img-input').forEach(inp => {
+        inp.addEventListener('change', () => {
+          if (inp.files.length) {
+            probs[Number(inp.dataset.idx)].hasImage = true;
+            renderTCCards();
+          }
+        });
+      });
+
+      grid.querySelectorAll('.tc-files-input').forEach(inp => {
+        inp.addEventListener('change', () => {
+          if (inp.files.length) {
+            probs[Number(inp.dataset.idx)].hasTests = true;
+            renderTCCards();
+          }
+        });
+      });
+
+      grid.querySelectorAll('.tc-compare-select').forEach(sel => {
+        sel.addEventListener('change', () => {
+          probs[Number(sel.dataset.idx)].compareMode = sel.value;
+          renderTCCards();
+        });
+      });
+
+      grid.querySelectorAll('.tc-checker-text').forEach(txt => {
+        txt.addEventListener('input', () => {
+          probs[Number(txt.dataset.idx)].checkerCode = txt.value;
+        });
+      });
+    }
+
+    renderTCCards();
+
+    function persistTC(statusVal) {
+      contest.problems = probs;
+      contest.status = statusVal;
+      contests = contests.map(c => c.id === contest.id ? contest : c);
+      setContestsStore(contests);
+      const msg = document.getElementById('tcSaveMsg');
+      if (msg) {
+        msg.textContent = statusVal === 'open'
+          ? (ar ? 'تم حفظ الـ Test Cases ونشر المسابقة.' : 'Saved test cases and published contest.')
+          : (ar ? 'تم حفظ الـ Test Cases كمسودة.' : 'Saved test cases as draft.');
+      }
+    }
+
+    const draftBtn = document.getElementById('saveTCAsDraftBtn');
+    const pubBtn = document.getElementById('publishContestFromTCBtn');
+    if (draftBtn) draftBtn.addEventListener('click', () => persistTC('draft'));
+    if (pubBtn) pubBtn.addEventListener('click', () => persistTC('open'));
+  }
+
+  if (pageKey === 'contest-details') {
+    const backBtn = document.getElementById('backToContestsFromDetailsBtn');
+    if (backBtn) backBtn.addEventListener('click', () => setActiveNav('contests'));
+
+    const root = document.getElementById('contestDetailsRoot');
+    let contests = getContestsStore();
+    const contest = contests.find(c => c.id === selectedContestId) || contests[0];
+    if (!root || !contest) return;
+
+    let questionsState = [
+      { id: 'cq-1', student: ar ? 'طالب (4)' : 'Student (4)', problem: 'B', question: ar ? 'هل n ممكن تكون صفر؟' : 'Can n be zero?', answered: false, reply: '' },
+      { id: 'cq-2', student: ar ? 'طالب (7)' : 'Student (7)', problem: 'A', question: ar ? 'هل المدخلات فيها مسافات زيادة؟' : 'Are there trailing spaces in input?', answered: true, reply: ar ? 'لا، المدخلات منسقة.' : 'No, inputs are trimmed.' }
+    ];
+    let qFilter = 'all';
+    let activeReplyQId = 'cq-1';
+
+    function renderDetails() {
+      const title = ar ? (contest.title || contest.titleEn) : (contest.titleEn || contest.title);
+      const st = contest.status || 'ended';
+      const statusBadge = st === 'open' || st === 'active'
+        ? `<span class="pill-ok">${ar ? 'مفتوحة للحجز' : 'Open'}</span>`
+        : st === 'draft'
+          ? `<span class="pill-neutral">${ar ? 'مسودة' : 'Draft'}</span>`
+          : `<span class="pill-warn">${ar ? 'منتهية' : 'Ended'}</span>`;
+      const probs = contest.problems || DEFAULT_CONTESTS[2].problems;
+      const filteredQs = questionsState.filter(q => qFilter === 'all' || (qFilter === 'unanswered' ? !q.answered : q.answered));
+
+      root.innerHTML = `
+        <div class="panel">
+          <div class="contest-hero-top" style="flex-wrap:wrap;">
+            <div>
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <h2 style="font-size:1.35rem; font-weight:800;">${escapeHtml(title)}</h2>
+                ${statusBadge}
+              </div>
+              <p class="page-subtitle" style="margin-top:4px;">${escapeHtml(contest.date || '[تاريخ]')} • ${escapeHtml(contest.time || '[وقت]')} • ${escapeHtml(contest.level)}</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-outline" id="cdEditBtn">${ar ? 'تعديل المسابقة' : 'Edit Contest'}</button>
+              <button type="button" class="btn-danger-outline" id="cdDeleteBtn">${ar ? 'حذف المسابقة' : 'Delete Contest'}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="student-kpis-grid">
+          <div class="student-kpi-card">
+            <span class="student-kpi-label">${ar ? 'الطلبة المسجلون' : 'Registered Students'}</span>
+            <strong class="student-kpi-val">${contest.registered ?? 0}</strong>
+            <div class="student-kpi-bar"><div class="student-kpi-fill green" style="width:75%;"></div></div>
+          </div>
+          <div class="student-kpi-card">
+            <span class="student-kpi-label">${ar ? 'شاركوا فعلاً' : 'Actual Participants'}</span>
+            <strong class="student-kpi-val">${contest.participants ?? 0}</strong>
+            <div class="student-kpi-bar"><div class="student-kpi-fill green" style="width:65%;"></div></div>
+          </div>
+          <div class="student-kpi-card">
+            <span class="student-kpi-label">${ar ? 'متوسط المسائل المحلولة' : 'Avg. Problems Solved'}</span>
+            <strong class="student-kpi-val">2.6</strong>
+            <div class="student-kpi-bar"><div class="student-kpi-fill gold" style="width:58%;"></div></div>
+          </div>
+        </div>
+
+        <div class="two-col-equal" style="margin-bottom:16px;">
+          <div class="panel" style="margin-bottom:0; overflow-x:auto;">
+            <h3 class="settings-card-title">${ar ? 'ترتيب الطلبة' : 'Student Standings'}</h3>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>${ar ? 'الترتيب' : 'Rank'}</th>
+                  <th>${ar ? 'الطالب' : 'Student'}</th>
+                  <th>${ar ? 'حل' : 'Solved'}</th>
+                  <th>${ar ? 'الوقت' : 'Time'}</th>
+                  <th>A</th>
+                  <th>B</th>
+                  <th>C</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>1</td><td><strong>${ar ? 'طالب (1)' : 'Student (1)'}</strong></td><td>3</td><td>142</td><td>+12</td><td>+48</td><td>+82</td></tr>
+                <tr><td>2</td><td><strong>${ar ? 'طالب (2)' : 'Student (2)'}</strong></td><td>3</td><td>171</td><td>+20</td><td>+61</td><td>+90</td></tr>
+                <tr><td>3</td><td><strong>${ar ? 'طالب (3)' : 'Student (3)'}</strong></td><td>2</td><td>75</td><td>+15</td><td>+60</td><td>-1</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="panel" style="margin-bottom:0; overflow-x:auto;">
+            <h3 class="settings-card-title">${ar ? 'مسائل المسابقة' : 'Contest Problems'}</h3>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>${ar ? 'المسألة' : 'Problem'}</th>
+                  <th>${ar ? 'حلّوها' : 'Solved'}</th>
+                  <th>${ar ? 'لم يحلّوها' : 'Unsolved'}</th>
+                  <th>${ar ? 'إجراءات' : 'Actions'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${probs.map((p, idx) => `
+                  <tr>
+                    <td><strong>${escapeHtml(p.code)}: ${escapeHtml(p.title)}</strong></td>
+                    <td>${ar ? `${p.solved ?? 0} طالب` : `${p.solved ?? 0} students`}</td>
+                    <td>${ar ? `${p.unsolved ?? 0} طالب` : `${p.unsolved ?? 0} students`}</td>
+                    <td class="prob-actions-cell">
+                      <button type="button" class="prob-action-link cd-edit-prob">${ar ? 'تعديل' : 'Edit'}</button>
+                      <span class="prob-action-dot">•</span>
+                      <button type="button" class="prob-action-link delete cd-del-prob" data-idx="${idx}">${ar ? 'حذف' : 'Delete'}</button>
+                      <span class="prob-action-dot">•</span>
+                      <button type="button" class="prob-action-link cd-rejudge-prob">${ar ? 'إعادة التصحيح' : 'Rejudge'}</button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+            <p class="field-hint" style="margin-top:10px;">${ar ? 'لم يحلّوها = حاولوا ولم يصلوا لحل صح. ولو طالب حلّ المسألة صح بعد محاولات غلط، يتحسب ضمن اللي حلّوها بس.' : 'Unsolved = attempted without AC. Solving after WA counts only under Solved.'}</p>
+            <p class="field-hint" style="margin-top:4px;">${ar ? 'إعادة التصحيح بتعيد تشغيل كل محاولات المسألة على الاختبارات الحالية وبتحدّث النتائج ولوحة الترتيب.' : 'Rejudge reruns all submissions against current tests and updates standings.'}</p>
+            <span id="cdRejudgeMsg" class="field-hint" style="display:block; margin-top:6px; color:var(--primary); font-weight:700;"></span>
+          </div>
+        </div>
+
+        <div class="panel" style="overflow-x:auto;">
+          <h3 class="settings-card-title">${ar ? 'تشابه الأكواد (اختياري)' : 'Code Similarity (Optional)'}</h3>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>${ar ? 'الطالب الأول' : 'Student 1'}</th>
+                <th>${ar ? 'الطالب الثاني' : 'Student 2'}</th>
+                <th>${ar ? 'المسألة' : 'Problem'}</th>
+                <th>${ar ? 'نسبة التشابه' : 'Similarity'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>${ar ? 'طالب (2)' : 'Student (2)'}</td><td>${ar ? 'طالب (3)' : 'Student (3)'}</td><td>B</td><td><span class="pill-danger">92%</span></td></tr>
+              <tr><td>${ar ? 'طالب (5)' : 'Student (5)'}</td><td>${ar ? 'طالب (7)' : 'Student (7)'}</td><td>A</td><td><span class="pill-warn">81%</span></td></tr>
+            </tbody>
+          </table>
+          <p class="field-hint" style="margin-top:10px;">${ar ? 'التشابه العالي مؤشر يستاهل المراجعة، مش دليل غش لوحده.' : 'High similarity indicates a pair worth reviewing, not proof of cheating alone.'}</p>
+        </div>
+
+        <div class="panel">
+          <h3 class="settings-card-title">${ar ? 'أسئلة الطلبة' : 'Student Questions'}</h3>
+          <div class="filter-pills-row">
+            <button type="button" class="filter-pill-btn ${qFilter === 'all' ? 'active' : ''}" data-qf="all">${ar ? 'الكل' : 'All'}</button>
+            <button type="button" class="filter-pill-btn ${qFilter === 'unanswered' ? 'active' : ''}" data-qf="unanswered">${ar ? 'بدون رد' : 'Unanswered'}</button>
+            <button type="button" class="filter-pill-btn ${qFilter === 'answered' ? 'active' : ''}" data-qf="answered">${ar ? 'تم الرد' : 'Answered'}</button>
+          </div>
+
+          <table class="data-table" style="margin-bottom:14px;">
+            <thead>
+              <tr>
+                <th>${ar ? 'الطالب' : 'Student'}</th>
+                <th>${ar ? 'المسألة' : 'Problem'}</th>
+                <th>${ar ? 'السؤال' : 'Question'}</th>
+                <th>${ar ? 'الحالة' : 'Status'}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredQs.map(q => `
+                <tr>
+                  <td>${escapeHtml(q.student)}</td>
+                  <td>${escapeHtml(q.problem)}</td>
+                  <td>${escapeHtml(q.question)}</td>
+                  <td><span class="${q.answered ? 'pill-ok' : 'pill-warn'}">${q.answered ? (ar ? 'تم الرد' : 'Answered') : (ar ? 'بدون رد' : 'Unanswered')}</span></td>
+                  <td><button type="button" class="prob-action-link select-q-btn" data-qid="${q.id}">${q.answered ? (ar ? 'عرض' : 'View') : (ar ? 'رد' : 'Reply')}</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+
+          <form id="cdReplyForm" class="settings-stack">
+            <div class="form-group">
+              <label for="cdReplyText">${ar ? 'الرد' : 'Reply'}</label>
+              <textarea id="cdReplyText" rows="3" placeholder="${ar ? 'اكتب الرد' : 'Write reply'}">${escapeHtml((questionsState.find(q => q.id === activeReplyQId) || {}).reply || '')}</textarea>
+            </div>
+            <div class="form-grid" style="align-items:end;">
+              <div class="form-group">
+                <select id="cdReplyAudience">
+                  <option value="student">${ar ? 'للطالب بس' : 'To Student Only'}</option>
+                  <option value="all">${ar ? 'لكل المشاركين' : 'To All Participants'}</option>
+                </select>
+              </div>
+              <div class="form-group" style="flex-direction:row; gap:10px; align-items:center;">
+                <button type="submit" class="btn-primary">${ar ? 'إرسال الرد' : 'Send Reply'}</button>
+                <span id="cdReplyMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
+              </div>
+            </div>
+          </form>
+        </div>
+      `;
+
+      document.getElementById('cdEditBtn')?.addEventListener('click', () => {
+        editingContestId = contest.id;
+        setActiveNav('add-contest');
+      });
+      document.getElementById('cdDeleteBtn')?.addEventListener('click', () => {
+        setContestsStore(contests.filter(c => c.id !== contest.id));
+        setActiveNav('contests');
+      });
+      root.querySelectorAll('.cd-edit-prob').forEach(b => b.addEventListener('click', () => setActiveNav('contest-test-cases')));
+      root.querySelectorAll('.cd-del-prob').forEach(b => {
+        b.addEventListener('click', () => {
+          probs.splice(Number(b.dataset.idx), 1);
+          contest.problems = probs;
+          setContestsStore(contests);
+          renderDetails();
+        });
+      });
+      root.querySelectorAll('.cd-rejudge-prob').forEach(b => {
+        b.addEventListener('click', () => {
+          const m = document.getElementById('cdRejudgeMsg');
+          if (m) m.textContent = ar ? 'تمت إعادة التصحيح وتحديث النتائج ولوحة الترتيب.' : 'Rejudged submissions and updated standings.';
+        });
+      });
+      root.querySelectorAll('[data-qf]').forEach(b => {
+        b.addEventListener('click', () => {
+          qFilter = b.dataset.qf;
+          renderDetails();
+        });
+      });
+      root.querySelectorAll('.select-q-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          activeReplyQId = b.dataset.qid;
+          renderDetails();
+        });
+      });
+      document.getElementById('cdReplyForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const txt = document.getElementById('cdReplyText').value.trim();
+        if (!txt) return;
+        const target = questionsState.find(q => q.id === activeReplyQId);
+        if (target) {
+          target.reply = txt;
+          target.answered = true;
+        }
+        renderDetails();
+        const rm = document.getElementById('cdReplyMsg');
+        if (rm) rm.textContent = ar ? 'تم إرسال الرد بنجاح.' : 'Reply sent.';
+      });
+    }
+
+    renderDetails();
+  }
+
+  if (pageKey === 'notifications') {
+    let notifItems = readJsonStorage(STORAGE_KEYS.notifications, DEFAULT_NOTIFICATIONS);
+    let notifCfg = readJsonStorage(STORAGE_KEYS.notifSettings, DEFAULT_NOTIF_SETTINGS);
+
+    const c1 = document.getElementById('autoNotifNewProb');
+    const c2 = document.getElementById('autoNotifContestOpen');
+    const c3 = document.getElementById('autoNotifContestEnd');
+    if (c1) c1.checked = !!notifCfg.onNewProblem;
+    if (c2) c2.checked = !!notifCfg.onContestOpen;
+    if (c3) c3.checked = !!notifCfg.oneHourBeforeEnd;
+
+    [c1, c2, c3].forEach(cb => {
+      if (!cb) return;
+      cb.addEventListener('change', () => {
+        notifCfg = {
+          onNewProblem: c1 ? c1.checked : true,
+          onContestOpen: c2 ? c2.checked : true,
+          oneHourBeforeEnd: c3 ? c3.checked : true
+        };
+        writeJsonStorage(STORAGE_KEYS.notifSettings, notifCfg);
+      });
+    });
+
+    const tbody = document.getElementById('notificationsTableBody');
+    function renderNotifTable() {
+      if (!tbody) return;
+      if (!notifItems.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد إشعارات.' : 'No notifications.'}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = notifItems.map(n => `
+        <tr>
+          <td><span class="${n.kind === 'manual' ? 'prob-level-pill' : 'prob-source-pill'}">${n.kind === 'manual' ? (ar ? 'يدوي' : 'Manual') : (ar ? 'تلقائي' : 'Auto')}</span></td>
+          <td><strong>${escapeHtml(n.message)}</strong></td>
+          <td>${escapeHtml(ar ? n.audience : (n.audienceEn || n.audience))}</td>
+          <td class="last-activity-cell">${escapeHtml(ar ? n.timeAr : (n.timeEn || n.timeAr))}</td>
+          <td><span class="pill-ok">${ar ? 'أرسل' : 'Sent'}</span></td>
+          <td><button type="button" class="prob-action-link delete del-notif-btn" data-id="${n.id}">${ar ? 'حذف' : 'Delete'}</button></td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('.del-notif-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          notifItems = notifItems.filter(x => x.id !== btn.dataset.id);
+          writeJsonStorage(STORAGE_KEYS.notifications, notifItems);
+          renderNotifTable();
+        });
+      });
+    }
+
+    const notifForm = document.getElementById('newNotifForm');
+    const statusMsg = document.getElementById('notifStatusMsg');
+    if (notifForm) {
+      notifForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('notifTitle').value.trim();
+        const message = document.getElementById('notifMessage').value.trim();
+        const audSel = document.getElementById('notifAudience');
+        const aud = audSel ? audSel.value : 'كل الطلبة';
+        const audEn = audSel ? audSel.options[audSel.selectedIndex].text : 'All Students';
+
+        notifItems.unshift({
+          id: 'ntf-' + Date.now(),
+          kind: 'manual',
+          title,
+          message: message || title,
+          audience: aud,
+          audienceEn: audEn,
+          timeAr: 'الآن',
+          timeEn: 'Just now',
+          status: 'sent'
+        });
+        writeJsonStorage(STORAGE_KEYS.notifications, notifItems);
+        renderNotifTable();
+        if (statusMsg) statusMsg.textContent = ar ? `تم إرسال "${title}" بنجاح.` : `Sent "${title}".`;
+        notifForm.reset();
+      });
+    }
+
+    renderNotifTable();
+  }
+
+  if (pageKey === 'permissions') {
+    document.getElementById('openAuditLogBtn')?.addEventListener('click', () => setActiveNav('audit-log'));
+
+    const permLabels = {
+      all: { ar: 'كل الصلاحيات', en: 'All Permissions' },
+      problems: { ar: 'المسائل', en: 'Problems' },
+      bank: { ar: 'بنك الأسئلة', en: 'Question Bank' },
+      topics: { ar: 'التوبيكس والمصادر', en: 'Topics & Resources' },
+      students: { ar: 'عرض الطلبة', en: 'View Students' },
+      contests: { ar: 'المسابقات', en: 'Contests' },
+      notifications: { ar: 'الإشعارات', en: 'Notifications' },
+      code: { ar: 'عرض الأكواد', en: 'View Code' },
+      settings: { ar: 'الإعدادات', en: 'Settings' },
+      reports: { ar: 'التقارير', en: 'Reports' },
+      admins: { ar: 'إدارة الادمن', en: 'Manage Admins' }
+    };
+
+    let adminsState = readJsonStorage(STORAGE_KEYS.admins, DEFAULT_ADMINS);
+    let editingAdminId = null;
+
+    function saveAdmins() {
+      writeJsonStorage(STORAGE_KEYS.admins, adminsState);
+    }
+
+    function getScopeText(scopeVal) {
+      const map = {
+        all: ar ? 'كل الكلية' : 'All College',
+        'level-1': ar ? 'المستوى 1' : 'Level 1',
+        'level-2': ar ? 'المستوى 2' : 'Level 2',
+        'level-3': ar ? 'المستوى 3' : 'Level 3',
+        'level-4': ar ? 'المستوى 4' : 'Level 4'
+      };
+      return map[scopeVal] || scopeVal;
+    }
+
+    const tbody = document.getElementById('adminsTableBody');
+    const adminForm = document.getElementById('newAdminForm');
+    const cancelEditBtn = document.getElementById('cancelEditAdminBtn');
+    const headingEl = document.getElementById('adminFormHeading');
+    const submitBtn = document.getElementById('submitAdminBtn');
+
+    function renderAdminsTable() {
+      if (!tbody) return;
+      if (!adminsState.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">${ar ? 'لا يوجد أدمن مضافون.' : 'No admins added.'}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = adminsState.map(adm => {
+        const permPills = (adm.permissions || []).map(k => {
+          const lbl = permLabels[k] ? (ar ? permLabels[k].ar : permLabels[k].en) : k;
+          return `<span class="prob-source-pill" style="margin:2px;">${escapeHtml(lbl)}</span>`;
+        }).join('');
+        const roleBadge = adm.role === 'College Admin'
+          ? `<span class="pill-ok">College Admin</span>`
+          : `<span class="prob-level-pill">Sub Admin</span>`;
+
+        return `
+          <tr>
+            <td><strong>${escapeHtml(adm.name || adm.email)}</strong></td>
+            <td>${roleBadge}</td>
+            <td>${escapeHtml(getScopeText(adm.scope))}</td>
+            <td>${permPills || '—'}</td>
+            <td class="last-activity-cell">${escapeHtml(ar ? (adm.lastLoginAr || 'اليوم') : (adm.lastLoginEn || 'Today'))}</td>
+            <td class="prob-actions-cell">
+              <button type="button" class="prob-action-link edit-adm-btn" data-id="${adm.id}">${ar ? 'تعديل' : 'Edit'}</button>
+              <span class="prob-action-dot">•</span>
+              <button type="button" class="prob-action-link delete del-adm-btn" data-id="${adm.id}">${ar ? 'حذف' : 'Delete'}</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.edit-adm-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = adminsState.find(a => a.id === btn.dataset.id);
+          if (!target) return;
+          editingAdminId = target.id;
+          document.getElementById('adminEmail').value = target.email || '';
+          document.getElementById('adminRoleSelect').value = target.role || 'Sub Admin';
+          document.getElementById('adminScope').value = target.scope || 'all';
+          document.getElementById('forcePassChange').checked = !!target.forceChange;
+          document.querySelectorAll('input[name="perm"]').forEach(cb => {
+            cb.checked = target.permissions.includes('all') || target.permissions.includes(cb.value);
+          });
+          if (headingEl) headingEl.textContent = ar ? `تعديل صلاحيات: ${target.name || target.email}` : `Edit Admin: ${target.name || target.email}`;
+          if (submitBtn) submitBtn.textContent = ar ? 'حفظ التعديلات' : 'Save Changes';
+          if (cancelEditBtn) cancelEditBtn.style.display = 'inline-block';
+        });
+      });
+
+      tbody.querySelectorAll('.del-adm-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          adminsState = adminsState.filter(a => a.id !== btn.dataset.id);
+          saveAdmins();
+          renderAdminsTable();
+        });
+      });
+    }
+
+    if (cancelEditBtn && adminForm) {
+      cancelEditBtn.addEventListener('click', () => {
+        editingAdminId = null;
+        adminForm.reset();
+        if (headingEl) headingEl.textContent = ar ? 'إضافة ادمن جديد' : 'Add New Admin';
+        if (submitBtn) submitBtn.textContent = ar ? 'إنشاء الحساب' : 'Create Account';
+        cancelEditBtn.style.display = 'none';
+      });
+    }
+
+    if (adminForm) {
+      adminForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const email = document.getElementById('adminEmail').value.trim();
+        const pass = document.getElementById('adminPassword').value;
+        const confirmPass = document.getElementById('adminPasswordConfirm').value;
+        const msg = document.getElementById('adminCreateMsg');
+
+        if (!editingAdminId && !pass) {
+          msg.style.color = '#d92d20';
+          msg.textContent = ar ? 'يرجى إدخال الباسورد.' : 'Please enter a password.';
+          return;
+        }
+        if (pass && pass !== confirmPass) {
+          msg.style.color = '#d92d20';
+          msg.textContent = ar ? 'الباسورد وتأكيد الباسورد غير متطابقين.' : 'Password and confirmation do not match.';
+          return;
+        }
+
+        const role = document.getElementById('adminRoleSelect').value;
+        const scope = document.getElementById('adminScope').value;
+        const checked = Array.from(document.querySelectorAll('input[name="perm"]:checked')).map(cb => cb.value);
+        const forceChange = document.getElementById('forcePassChange').checked;
+        const perms = role === 'College Admin' && !checked.length ? ['all'] : checked;
+
+        if (editingAdminId) {
+          adminsState = adminsState.map(a => a.id === editingAdminId ? { ...a, email, role, scope, forceChange, permissions: perms } : a);
+          editingAdminId = null;
+          if (headingEl) headingEl.textContent = ar ? 'إضافة ادمن جديد' : 'Add New Admin';
+          if (submitBtn) submitBtn.textContent = ar ? 'إنشاء الحساب' : 'Create Account';
+          if (cancelEditBtn) cancelEditBtn.style.display = 'none';
+          msg.style.color = 'var(--primary)';
+          msg.textContent = ar ? `تم تحديث بيانات (${email}) بنجاح.` : `Updated (${email}).`;
+        } else {
+          adminsState.push({
+            id: 'adm-' + Date.now(),
+            name: email.split('@')[0],
+            email,
+            role,
+            scope,
+            lastLoginAr: 'الآن',
+            lastLoginEn: 'Just now',
+            forceChange,
+            permissions: perms
+          });
+          msg.style.color = 'var(--primary)';
+          msg.textContent = ar ? `تم إنشاء حساب (${email}) بنجاح.` : `Created account (${email}).`;
+        }
+        saveAdmins();
+        renderAdminsTable();
+        adminForm.reset();
+      });
+    }
+
+    renderAdminsTable();
+  }
+
+  if (pageKey === 'audit-log') {
+    document.getElementById('backToPermissionsBtn')?.addEventListener('click', () => setActiveNav('permissions'));
+  }
+
+  if (pageKey === 'college-settings') {
+    let settings = readJsonStorage(STORAGE_KEYS.collegeSettings, DEFAULT_COLLEGE_SETTINGS);
+    const langsList = ['C', 'C++', 'Java', 'Python', 'JavaScript', 'TypeScript', 'C#', 'Go', 'Rust', 'Kotlin', 'PHP', 'Ruby', 'Swift', 'Dart'];
+    const langGrid = document.getElementById('allowedLanguagesGrid');
+
+    if (langGrid) {
+      langGrid.innerHTML = langsList.map(lang => `
+        <label class="inline-check-label">
+          <input type="checkbox" name="allowedLang" value="${escapeHtml(lang)}" ${(settings.languages || []).includes(lang) ? 'checked' : ''} />
+          <span>${escapeHtml(lang)}</span>
+        </label>
+      `).join('');
+    }
+
+    const secSess = document.getElementById('secSessionMins');
+    const secVer = document.getElementById('secVerifyEmail');
+    const aiEn = document.getElementById('aiHintsEnabled');
+    const aiAfter = document.getElementById('aiHintAfter');
+    const aiMax = document.getElementById('aiMaxHints');
+    const aiDis = document.getElementById('aiDisableInContests');
+
+    if (secSess) secSess.value = String(settings.sessionMinutes ?? 60);
+    if (secVer) secVer.checked = settings.verifyEmailOnSignup !== false;
+    if (aiEn) aiEn.checked = !!settings.aiHintsEnabled;
+    if (aiAfter) aiAfter.value = String(settings.hintAfterAttempts ?? 3);
+    if (aiMax) aiMax.value = String(settings.maxHintsPerProblem ?? 3);
+    if (aiDis) aiDis.checked = !!settings.disableHintsInContests;
+
+    const form = document.getElementById('collegeSettingsForm');
+    const msg = document.getElementById('collegeSettingsMsg');
+    if (form) {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        settings = {
+          languages: Array.from(document.querySelectorAll('input[name="allowedLang"]:checked')).map(cb => cb.value),
+          sessionMinutes: Number(secSess ? secSess.value : 60) || 60,
+          verifyEmailOnSignup: secVer ? secVer.checked : true,
+          aiHintsEnabled: aiEn ? aiEn.checked : true,
+          hintAfterAttempts: Number(aiAfter ? aiAfter.value : 3) || 3,
+          maxHintsPerProblem: Number(aiMax ? aiMax.value : 3) || 3,
+          disableHintsInContests: aiDis ? aiDis.checked : true
+        };
+        writeJsonStorage(STORAGE_KEYS.collegeSettings, settings);
+        if (msg) msg.textContent = ar ? 'تم حفظ إعدادات الكلية بنجاح.' : 'College settings saved successfully.';
+      });
+    }
+
+    const adminAccForm = document.getElementById('adminAccountProfileForm');
+    const adminAccMsg = document.getElementById('adminAccountMsg');
+    if (adminAccForm) {
+      adminAccForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('adminDisplayName').value.trim();
+        const newPassword = document.getElementById('adminNewPassword').value;
+        const res = await apiJson('/api/v1/account/profile', {
+          method: 'PATCH',
+          body: JSON.stringify({ scope: 'admin', name, newPassword: newPassword || undefined })
+        });
+        if (res && res.user) {
+          document.querySelectorAll('.ta-profile-name, .greeting-name').forEach(el => { el.textContent = res.user.name; });
+          document.getElementById('adminNewPassword').value = '';
+          if (adminAccMsg) adminAccMsg.textContent = ar ? 'تم تحديث بيانات حساب الأدمن بنجاح.' : 'Admin account updated successfully.';
+        } else if (adminAccMsg) {
+          adminAccMsg.textContent = ar ? 'تم التحديث محلياً.' : 'Updated locally.';
+        }
+      });
+    }
+  }
+}
+
+function applyLanguage() {
+  const dict = i18n[currentLang];
+  document.documentElement.lang = currentLang;
+  document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+  if (langText) langText.textContent = dict.langText;
+
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    if (dict[key]) el.textContent = dict[key];
+  });
+
+  renderPage(currentPage);
+  localStorage.setItem('judge_lang', currentLang);
+}
+
+function setActiveNav(pageKey) {
+  currentPage = pageKey;
+  if (!standalonePage) {
+    localStorage.setItem('judge_page', pageKey);
+  }
+  const navHighlightMap = {
+    'student-details': 'students',
+    'add-problem': 'problems',
+    'add-contest': 'contests',
+    'contest-test-cases': 'contests',
+    'contest-details': 'contests'
+  };
+  const activeKey = navHighlightMap[pageKey] || pageKey;
+  navItems.forEach(item => {
+    item.classList.toggle('active', item.dataset.page === activeKey);
+  });
+  renderPage(pageKey);
+}
+
+if (themeToggle) {
+  themeToggle.addEventListener('click', () => {
+    currentDark = !currentDark;
+    applyTheme();
+  });
+}
+
+if (langBtn) {
+  langBtn.addEventListener('click', () => {
+    currentLang = currentLang === 'ar' ? 'en' : 'ar';
+    applyLanguage();
+  });
+}
+
+navItems.forEach(item => {
+  item.addEventListener('click', (e) => {
+    if (standalonePage) return;
+    e.preventDefault();
+    setActiveNav(item.dataset.page);
+  });
+});
+
+applyTheme();
+applyLanguage();
+setActiveNav(currentPage);
+
+let __hydratingFromServer = false;
+let __lastServerSnapshot = {
+  problems: [],
+  contests: [],
+  students: [],
+  notifications: []
+};
+
+async function apiJson(url, options = {}) {
+  if (window.location.protocol === 'file:') return null;
+  try {
+    const res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      ...options
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (_) {
+    return null;
+  }
+}
+
+async function syncAdminOverviewFromServer() {
+  const data = await apiJson('/api/v1/admin/overview');
+  if (!data) return;
+  __hydratingFromServer = true;
+  try {
+    if (data.currentAdmin && data.currentAdmin.name) {
+      document.querySelectorAll('.ta-profile-name, .greeting-name').forEach(el => { el.textContent = data.currentAdmin.name; });
+      const emailEl = document.querySelector('.ta-profile-email');
+      if (emailEl && data.currentAdmin.email) emailEl.textContent = data.currentAdmin.email;
+    }
+    if (Array.isArray(data.problems)) {
+      writeJsonStorage(STORAGE_KEYS.problems, data.problems);
+      __lastServerSnapshot.problems = JSON.parse(JSON.stringify(data.problems));
+    }
+    if (Array.isArray(data.contests)) {
+      writeJsonStorage(STORAGE_KEYS.contests, data.contests);
+      __lastServerSnapshot.contests = JSON.parse(JSON.stringify(data.contests));
+    }
+    if (Array.isArray(data.students)) {
+      writeJsonStorage(STORAGE_KEYS.students, data.students);
+      __lastServerSnapshot.students = JSON.parse(JSON.stringify(data.students));
+    }
+    if (Array.isArray(data.topics)) writeJsonStorage(STORAGE_KEYS.topics, data.topics);
+    if (Array.isArray(data.questionBank)) writeJsonStorage(STORAGE_KEYS.questionBank, data.questionBank);
+    if (data.quizSettings && Object.keys(data.quizSettings).length) writeJsonStorage(STORAGE_KEYS.quizSettings, data.quizSettings);
+    if (Array.isArray(data.notifications)) {
+      writeJsonStorage(STORAGE_KEYS.notifications, data.notifications);
+      __lastServerSnapshot.notifications = JSON.parse(JSON.stringify(data.notifications));
+    }
+    if (data.notifSettings && Object.keys(data.notifSettings).length) writeJsonStorage(STORAGE_KEYS.notifSettings, data.notifSettings);
+    if (Array.isArray(data.admins)) writeJsonStorage(STORAGE_KEYS.admins, data.admins);
+    if (data.collegeSettings && Object.keys(data.collegeSettings).length) writeJsonStorage(STORAGE_KEYS.collegeSettings, data.collegeSettings);
+    renderPage(currentPage);
+  } finally {
+    __hydratingFromServer = false;
+  }
+}
+
+const __origSetProblemsStore = setProblemsStore;
+setProblemsStore = function (list) {
+  __origSetProblemsStore(list);
+  if (__hydratingFromServer || window.location.protocol === 'file:') return;
+  const prev = __lastServerSnapshot.problems || [];
+  const nextIds = new Set(list.map(p => p.id));
+  prev.filter(p => !nextIds.has(p.id)).forEach(p => apiJson(`/api/v1/admin/problems/${encodeURIComponent(p.id)}`, { method: 'DELETE' }));
+  list.forEach(p => {
+    const old = prev.find(x => x.id === p.id);
+    if (!old || JSON.stringify(old) !== JSON.stringify(p)) {
+      apiJson('/api/v1/admin/problems', { method: 'POST', body: JSON.stringify(p) });
+    }
+  });
+  __lastServerSnapshot.problems = JSON.parse(JSON.stringify(list));
+};
+
+const __origSetContestsStore = setContestsStore;
+setContestsStore = function (list) {
+  __origSetContestsStore(list);
+  if (__hydratingFromServer || window.location.protocol === 'file:') return;
+  const prev = __lastServerSnapshot.contests || [];
+  const nextIds = new Set(list.map(c => c.id));
+  prev.filter(c => !nextIds.has(c.id)).forEach(c => apiJson(`/api/v1/admin/contests/${encodeURIComponent(c.id)}`, { method: 'DELETE' }));
+  list.forEach(c => {
+    const old = prev.find(x => x.id === c.id);
+    if (!old || JSON.stringify(old) !== JSON.stringify(c)) {
+      apiJson('/api/v1/admin/contests', { method: 'POST', body: JSON.stringify(c) });
+    }
+  });
+  __lastServerSnapshot.contests = JSON.parse(JSON.stringify(list));
+};
+
+const __origSetStudentsStore = setStudentsStore;
+setStudentsStore = function (list) {
+  __origSetStudentsStore(list);
+  if (__hydratingFromServer || window.location.protocol === 'file:') return;
+  const prev = __lastServerSnapshot.students || [];
+  list.forEach(s => {
+    const old = prev.find(x => x.id === s.id);
+    if (old && (old.level !== s.level || old.status !== s.status)) {
+      apiJson(`/api/v1/admin/students/${encodeURIComponent(s.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ level: s.level, status: s.status })
+      });
+    }
+  });
+  __lastServerSnapshot.students = JSON.parse(JSON.stringify(list));
+};
+
+const __origWriteJsonStorage = writeJsonStorage;
+writeJsonStorage = function (key, value) {
+  __origWriteJsonStorage(key, value);
+  if (__hydratingFromServer || window.location.protocol === 'file:') return;
+  if (key === STORAGE_KEYS.topics && Array.isArray(value)) {
+    value.forEach(t => apiJson('/api/v1/admin/topics', { method: 'POST', body: JSON.stringify(t) }));
+  } else if (key === STORAGE_KEYS.collegeSettings && value && typeof value === 'object') {
+    apiJson('/api/v1/admin/settings', { method: 'PUT', body: JSON.stringify(value) });
+  } else if (key === STORAGE_KEYS.notifications && Array.isArray(value)) {
+    const prev = __lastServerSnapshot.notifications || [];
+    const prevIds = new Set(prev.map(n => n.id));
+    const nextIds = new Set(value.map(n => n.id));
+    prev.filter(n => !nextIds.has(n.id)).forEach(n => apiJson(`/api/v1/admin/notifications/${encodeURIComponent(n.id)}`, { method: 'DELETE' }));
+    value.filter(n => !prevIds.has(n.id)).forEach(n => apiJson('/api/v1/admin/notifications', { method: 'POST', body: JSON.stringify(n) }));
+    __lastServerSnapshot.notifications = JSON.parse(JSON.stringify(value));
+  }
+};
+
+syncAdminOverviewFromServer();
+
+const sidebarLogoutBtn = document.getElementById('sidebarLogoutBtn');
+if (sidebarLogoutBtn) {
+  sidebarLogoutBtn.addEventListener('click', async () => {
+    await apiJson('/api/v1/auth/logout', { method: 'POST' });
+    if (window.location.protocol === 'file:') {
+      const msg = currentLang === 'ar' ? 'تم تسجيل الخروج بنجاح.' : 'Logged out successfully.';
+      alert(msg);
+    } else {
+      window.location.href = '/admin/login-page/index.html';
+    }
+  });
+}
