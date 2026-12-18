@@ -299,6 +299,10 @@ async function translateWordDirect(word, statement) {
 }
 
 function serveStatic(req, res, pathname) {
+  if (pathname === '/favicon.ico') {
+    res.writeHead(204, SECURITY_HEADERS);
+    return res.end();
+  }
   if (pathname === '/' || pathname === '/login' || pathname === '/login/') {
     res.writeHead(302, { Location: '/admin/login-page/index.html', ...SECURITY_HEADERS });
     return res.end();

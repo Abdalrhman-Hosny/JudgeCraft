@@ -1787,8 +1787,8 @@ function bindPageEvents(pageKey) {
         const levelOk = selectedLevel === 'all' || String(s.level) === selectedLevel;
         const st = s.status || 'active';
         const statusOk = selectedStatus === 'all' || st === selectedStatus;
-        const label = (ar ? s.nameAr : s.nameEn).toLowerCase();
-        const searchOk = !q || label.includes(q) || String(s.rank).includes(q);
+        const label = (ar ? (s.nameAr || s.name || s.nameEn || '') : (s.nameEn || s.name || s.nameAr || '')).toLowerCase();
+        const searchOk = !q || label.includes(q) || String(s.rank || '').includes(q);
         return levelOk && statusOk && searchOk;
       });
 
@@ -1802,7 +1802,7 @@ function bindPageEvents(pageKey) {
         <tr class="clickable-row student-detail-row" data-rank="${s.rank}">
           <td>${s.rank}</td>
           <td>
-            <strong>${escapeHtml(ar ? s.nameAr : s.nameEn)}</strong>
+            <strong>${escapeHtml(ar ? (s.nameAr || s.name || s.nameEn || '') : (s.nameEn || s.name || s.nameAr || ''))}</strong>
             ${s.status === 'disabled' ? `<span class="pill-danger" style="margin-inline-start:6px;">${ar ? 'معطل' : 'Disabled'}</span>` : ''}
           </td>
           <td><span class="level-circle-badge">${s.level}</span></td>
@@ -1836,7 +1836,7 @@ function bindPageEvents(pageKey) {
     if (!root || !stu) return;
 
     function renderStudentProfile() {
-      const name = ar ? stu.nameAr : stu.nameEn;
+      const name = ar ? (stu.nameAr || stu.name || stu.nameEn || '') : (stu.nameEn || stu.name || stu.nameAr || '');
       const isDisabled = stu.status === 'disabled';
       root.innerHTML = `
         <div class="panel">
