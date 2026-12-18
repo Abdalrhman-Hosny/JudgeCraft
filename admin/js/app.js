@@ -3834,9 +3834,15 @@ function bindPageEvents(pageKey) {
     const tbody = document.getElementById('auditLogsTableBody');
     const logs = window.__serverAuditLogs || [];
     if (tbody) {
+      const translateLegacyAuditEn = (txt) => String(txt || '')
+        .replace(/^إنشاء حساب أدمن جديد:/, 'Created new admin account:')
+        .replace(/^تحديث صلاحيات الأدمن:/, 'Updated admin permissions:')
+        .replace(/^حذف حساب أدمن:/, 'Deleted admin account:')
+        .replace(/^تحديث إعدادات الكلية/, 'Updated college settings')
+        .replace(/^تحديث بيانات الطالب:/, 'Updated student profile:');
       tbody.innerHTML = logs.length
         ? logs.map(l => {
-            const actionText = ar ? (l.actionAr || l.action) : (l.actionEn || l.action);
+            const actionText = ar ? (l.actionAr || l.action) : (l.actionEn || translateLegacyAuditEn(l.action));
             return `<tr><td>${escapeHtml(actionText)}</td><td>${escapeHtml(l.actor)}</td><td>${escapeHtml(l.timestamp)}</td></tr>`;
           }).join('')
         : `<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد عمليات مسجلة بعد.' : 'No audit logs recorded yet.'}</td></tr>`;
@@ -3937,6 +3943,10 @@ function applyLanguage() {
     const key = el.getAttribute('data-i18n');
     if (dict[key]) el.textContent = dict[key];
   });
+
+  if (window.__currentAdmin && window.__currentAdmin.name) {
+    document.querySelectorAll('.ta-profile-name, .greeting-name').forEach(el => { el.textContent = window.__currentAdmin.name; });
+  }
 
   renderPage(currentPage);
   if (typeof window.__renderAdminMobileNav === 'function') window.__renderAdminMobileNav();
