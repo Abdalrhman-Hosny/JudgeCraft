@@ -1,3 +1,4 @@
+import { DockerJudge } from './docker-runner.ts';
 import type { FinalVerdict } from '@jc/shared';
 
 export type JudgeResult = {
@@ -42,5 +43,6 @@ export class MockJudge implements Judge {
 export function createJudge(): Judge {
   const mode = process.env.JUDGE_MODE ?? 'docker';
   if (mode === 'mock') return new MockJudge();
-  throw new Error(`JUDGE_MODE=${mode} is not implemented yet (Judge step). Use JUDGE_MODE=mock for now.`);
+  if (mode === 'docker') return new DockerJudge();
+  throw new Error(`unknown JUDGE_MODE=${mode}`);
 }

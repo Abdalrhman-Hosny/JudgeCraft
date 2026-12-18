@@ -1,6 +1,7 @@
 FROM node:22-slim
 WORKDIR /app
 ENV NODE_ENV=production
+COPY --from=docker:27-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/

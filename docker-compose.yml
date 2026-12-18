@@ -47,8 +47,18 @@ services:
       JUDGE_MODE: ${JUDGE_MODE:-docker}     # 'mock' is refused in production unless ALLOW_MOCK_JUDGE is set
       ALLOW_MOCK_JUDGE: ${ALLOW_MOCK_JUDGE:-}
       DATABASE_URL: postgres://judgecraft_app:${APP_DB_PASSWORD}@db:5432/judgecraft
+    # only the worker may talk to Docker (it starts the sandbox containers); the API never gets the socket
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    group_add: ["${DOCKER_GID:-999}"]
     depends_on: { migrate: { condition: service_completed_successfully } }
     mem_limit: 700m
+
+  sandbox:
+    profiles: [app]
+    build: ./infra/sandbox
+    image: judgecraft-sandbox
+    command: ["true"]
+    restart: "no"
 
   caddy:
     profiles: [app]
