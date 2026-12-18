@@ -3806,6 +3806,7 @@ function applyLanguage() {
   });
 
   renderPage(currentPage);
+  if (typeof window.__renderAdminMobileNav === 'function') window.__renderAdminMobileNav();
   localStorage.setItem('judge_lang', currentLang);
 }
 
@@ -3995,3 +3996,111 @@ if (sidebarLogoutBtn) {
     }
   });
 }
+
+function initAdminMobileNav() {
+  if (document.getElementById('adminMobileBottomBar')) return;
+  const bar = document.createElement('nav');
+  bar.id = 'adminMobileBottomBar';
+  bar.className = 'mobile-bottom-bar';
+  document.body.appendChild(bar);
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'adminMobileSheetBackdrop';
+  backdrop.className = 'mobile-sheet-backdrop';
+  backdrop.innerHTML = '<div class="mobile-sheet-panel" id="adminMobileSheetPanel"></div>';
+  document.body.appendChild(backdrop);
+
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) backdrop.classList.remove('open');
+  });
+
+  function renderAdminMobileNav() {
+    const ar = currentLang === 'ar';
+    const dict = i18n[currentLang];
+    const primary = [
+      { page: 'stats', label: dict.nav_stats, svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>' },
+      { page: 'students', label: dict.nav_students, svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>' },
+      { page: 'problems', label: dict.nav_problems, svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>' }
+    ];
+
+    bar.innerHTML = primary.map(it => `
+      <button type="button" class="mobile-nav-btn ${currentPage === it.page ? 'active' : ''}" data-mpage="${it.page}">
+        ${it.svg}
+        <span>${escapeHtml(it.label)}</span>
+      </button>
+    `).join('') + `
+      <button type="button" class="mobile-nav-btn" id="adminMoreNavBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        <span>${ar ? 'المزيد' : 'More'}</span>
+      </button>
+    `;
+
+    bar.querySelectorAll('[data-mpage]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (standalonePage) {
+          window.location.href = btn.dataset.mpage + '.html';
+        } else {
+          setActiveNav(btn.dataset.mpage);
+          renderAdminMobileNav();
+        }
+      });
+    });
+
+    document.getElementById('adminMoreNavBtn')?.addEventListener('click', () => {
+      const name = document.querySelector('.ta-profile-name')?.textContent || (ar ? 'مدير النظام' : 'System Admin');
+      const email = document.querySelector('.ta-profile-email')?.textContent || '';
+      const sidebarItems = Array.from(document.querySelectorAll('.sidebar-nav .nav-item')).map(el => ({
+        page: el.dataset.page,
+        href: el.getAttribute('href'),
+        label: el.querySelector('.nav-label')?.textContent || el.textContent.trim(),
+        icon: el.querySelector('.nav-icon')?.innerHTML || '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/></svg>'
+      }));
+
+      const panel = document.getElementById('adminMobileSheetPanel');
+      panel.innerHTML = `
+        <div class="mobile-sheet-handle"></div>
+        <div class="mobile-sheet-account">
+          <div class="mobile-sheet-account-left">
+            <div class="mobile-sheet-avatar">${escapeHtml(name.slice(0, 1))}</div>
+            <div class="mobile-sheet-meta">
+              <strong>${escapeHtml(name)}</strong>
+              <span>${escapeHtml(email)}</span>
+            </div>
+          </div>
+          <button type="button" class="btn-outline" id="mobileAdminLogoutBtn" style="padding:6px 10px; font-size:0.78rem; color:var(--danger-text); border-color:var(--danger-text);">${dict.logout_label}</button>
+        </div>
+        <div class="mobile-sheet-grid">
+          ${sidebarItems.map(it => `
+            <button type="button" class="mobile-sheet-tile ${currentPage === it.page ? 'active' : ''}" data-spage="${escapeHtml(it.page || '')}" data-shref="${escapeHtml(it.href || '')}">
+              ${it.icon}
+              <span>${escapeHtml(it.label)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+
+      panel.querySelectorAll('.mobile-sheet-tile').forEach(tile => {
+        tile.addEventListener('click', () => {
+          backdrop.classList.remove('open');
+          if (standalonePage && tile.dataset.shref && !tile.dataset.shref.startsWith('#')) {
+            window.location.href = tile.dataset.shref;
+          } else if (tile.dataset.spage) {
+            setActiveNav(tile.dataset.spage);
+            renderAdminMobileNav();
+          }
+        });
+      });
+
+      document.getElementById('mobileAdminLogoutBtn')?.addEventListener('click', () => {
+        document.getElementById('sidebarLogoutBtn')?.click();
+      });
+
+      backdrop.classList.add('open');
+    });
+  }
+
+  window.__renderAdminMobileNav = renderAdminMobileNav;
+  renderAdminMobileNav();
+}
+
+initAdminMobileNav();

@@ -479,9 +479,21 @@ html[dir="rtl"] .auth-container.active .toggle-panel.toggle-right {
 }
 
 @media (max-width: 768px) {
+  body.auth-slide-body {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 14px 12px 24px;
+    gap: 10px;
+  }
+  .lang-switch-btn {
+    position: static !important;
+    align-self: flex-end;
+    margin-bottom: 2px;
+  }
   .auth-container {
     height: auto;
-    min-height: 620px;
+    min-height: 540px;
   }
   .form-box {
     position: relative;
@@ -547,6 +559,8 @@ html[dir="rtl"] .auth-container.active .toggle-panel.toggle-right {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
   background: #f8fafc;
   border: 1.5px solid #cbd5e1;
   border-radius: 10px;
@@ -555,15 +569,20 @@ html[dir="rtl"] .auth-container.active .toggle-panel.toggle-right {
 }
 
 .bot-check-question {
+  flex: 1;
+  min-width: 0;
   font-weight: 800;
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   color: #14532d;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bot-check-input {
-  width: 72px;
-  padding: 6px 8px;
+  width: 60px;
+  flex-shrink: 0;
+  padding: 6px 6px;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   text-align: center;
@@ -572,10 +591,13 @@ html[dir="rtl"] .auth-container.active .toggle-panel.toggle-right {
 }
 
 .bot-refresh-btn {
+  flex-shrink: 0;
   background: transparent;
   border: none;
   color: #15803d;
   cursor: pointer;
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   padding: 2px 4px;
+  display: grid;
+  place-items: center;
 }

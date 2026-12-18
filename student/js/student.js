@@ -1457,3 +1457,102 @@ applyTheme();
 applyLanguage();
 syncStudentHeader();
 navigate(currentPage);
+
+function initStudentMobileNav() {
+  if (document.getElementById('stuMobileBottomBar')) return;
+  const bar = document.createElement('nav');
+  bar.id = 'stuMobileBottomBar';
+  bar.className = 'mobile-bottom-bar';
+  document.body.appendChild(bar);
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'stuMobileSheetBackdrop';
+  backdrop.className = 'mobile-sheet-backdrop';
+  backdrop.innerHTML = '<div class="mobile-sheet-panel" id="stuMobileSheetPanel"></div>';
+  document.body.appendChild(backdrop);
+
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) backdrop.classList.remove('open');
+  });
+
+  function renderStudentMobileNav() {
+    const ar = currentLang === 'ar';
+    const dict = studentI18n[currentLang];
+    const primary = [
+      { page: 'dashboard', label: dict.nav_home, svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>' },
+      { page: 'level-map', label: dict.nav_problems, svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>' },
+      { page: 'contests', label: dict.nav_hackathon, svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>' }
+    ];
+
+    bar.innerHTML = primary.map(it => `
+      <button type="button" class="mobile-nav-btn ${currentPage === it.page ? 'active' : ''}" data-mpage="${it.page}">
+        ${it.svg}
+        <span>${escapeHtml(it.label)}</span>
+      </button>
+    `).join('') + `
+      <button type="button" class="mobile-nav-btn" id="stuMoreNavBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        <span>${ar ? 'المزيد' : 'More'}</span>
+      </button>
+    `;
+
+    bar.querySelectorAll('[data-mpage]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        navigate(btn.dataset.mpage);
+        renderStudentMobileNav();
+      });
+    });
+
+    document.getElementById('stuMoreNavBtn')?.addEventListener('click', () => {
+      const name = document.getElementById('stuSidebarName')?.textContent || (ar ? 'طالب' : 'Student');
+      const pts = document.getElementById('stuSidebarPoints')?.textContent || '';
+      const sidebarItems = Array.from(document.querySelectorAll('.sidebar-nav .nav-item[data-page]')).map(el => ({
+        page: el.dataset.page,
+        label: el.querySelector('.nav-label')?.textContent || el.textContent.trim(),
+        icon: el.querySelector('.nav-icon')?.innerHTML || '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/></svg>'
+      }));
+
+      const panel = document.getElementById('stuMobileSheetPanel');
+      panel.innerHTML = `
+        <div class="mobile-sheet-handle"></div>
+        <div class="mobile-sheet-account">
+          <div class="mobile-sheet-account-left">
+            <div class="mobile-sheet-avatar">${escapeHtml(name.slice(0, 1))}</div>
+            <div class="mobile-sheet-meta">
+              <strong>${escapeHtml(name)}</strong>
+              <span>${escapeHtml(pts)}</span>
+            </div>
+          </div>
+          <button type="button" class="btn-outline" id="mobileStuLogoutBtn" style="padding:6px 10px; font-size:0.78rem; color:var(--danger-text); border-color:var(--danger-text);">${dict.logout_label}</button>
+        </div>
+        <div class="mobile-sheet-grid">
+          ${sidebarItems.map(it => `
+            <button type="button" class="mobile-sheet-tile ${currentPage === it.page ? 'active' : ''}" data-spage="${escapeHtml(it.page)}">
+              ${it.icon}
+              <span>${escapeHtml(it.label)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+
+      panel.querySelectorAll('.mobile-sheet-tile').forEach(tile => {
+        tile.addEventListener('click', () => {
+          backdrop.classList.remove('open');
+          navigate(tile.dataset.spage);
+          renderStudentMobileNav();
+        });
+      });
+
+      document.getElementById('mobileStuLogoutBtn')?.addEventListener('click', () => {
+        document.getElementById('studentLogoutBtn')?.click();
+      });
+
+      backdrop.classList.add('open');
+    });
+  }
+
+  window.__renderStudentMobileNav = renderStudentMobileNav;
+  renderStudentMobileNav();
+}
+
+initStudentMobileNav();
