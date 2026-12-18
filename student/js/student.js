@@ -210,7 +210,6 @@ async function renderStudentPage(pageKey) {
       container.innerHTML = `
         <div class="page-header">
           <div>
-            <span class="section-chip">${ar ? `أهلاً ${escapeHtml(data.user.name)}` : `Welcome ${escapeHtml(data.user.nameEn || data.user.name)}`}</span>
             <h1 class="page-title">${ar ? `كمّل رحلتك في المستوى ${data.user.level}` : `Continue Level ${data.user.level}`}</h1>
             <p class="page-subtitle">${data.lastProblem ? (ar ? `آخر مسألة وقفت عندها: ${escapeHtml(data.lastProblem.titleAr)} (آخر محاولة: ${data.lastProblem.lastVerdict})` : `Last problem: ${escapeHtml(data.lastProblem.titleEn)} (${data.lastProblem.lastVerdict})`) : ''}</p>
           </div>
@@ -952,60 +951,68 @@ async function renderStudentPage(pageKey) {
         </div>
 
         <div class="two-col-equal" style="margin-bottom:16px;">
-          ${liveList.map(c => `
-            <div class="panel" style="margin-bottom:0;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                <span class="pill-ok">${ar ? 'جاري الآن' : 'Live Now'}</span>
-                <span class="pill-warn">${ar ? 'باقي 01:24:10' : '01:24:10 left'}</span>
+          ${(liveList.length || upcomingList.length) ? `
+            ${liveList.map(c => `
+              <div class="panel" style="margin-bottom:0;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                  <span class="pill-ok">${ar ? 'جاري الآن' : 'Live Now'}</span>
+                  <span class="pill-warn">${ar ? 'باقي 01:24:10' : '01:24:10 left'}</span>
+                </div>
+                <h3 class="settings-card-title" style="margin-bottom:4px;">${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</h3>
+                <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(c.level)} • ${(c.problems || []).length} ${ar ? 'مسائل' : 'problems'}</p>
+                <button type="button" class="btn-primary enter-live-cnt-btn" data-id="${c.id}">${ar ? 'ادخل المسابقة' : 'Enter Contest'}</button>
               </div>
-              <h3 class="settings-card-title" style="margin-bottom:4px;">${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</h3>
-              <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(c.level)} • ${(c.problems || []).length} ${ar ? 'مسائل' : 'problems'}</p>
-              <button type="button" class="btn-primary enter-live-cnt-btn" data-id="${c.id}">${ar ? 'ادخل المسابقة' : 'Enter Contest'}</button>
-            </div>
-          `).join('')}
+            `).join('')}
 
-          ${upcomingList.map(c => `
-            <div class="panel" style="margin-bottom:0;">
-              <div style="margin-bottom:10px;"><span class="prob-level-pill">${ar ? 'قادمة' : 'Upcoming'}</span></div>
-              <h3 class="settings-card-title" style="margin-bottom:4px;">${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</h3>
-              <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(c.date)} • ${c.registered} / ${c.capacity} ${ar ? 'مقعد' : 'seats'}</p>
-              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-                <button type="button" class="${c.isRegistered ? 'btn-outline' : 'btn-primary'} book-cnt-btn" data-id="${c.id}" ${c.isRegistered ? 'disabled' : ''}>
-                  ${c.isRegistered ? (ar ? 'تم حجز مقعدك ✓' : 'Seat Reserved ✓') : (ar ? 'احجز مقعدي' : 'Reserve Seat')}
-                </button>
-                ${c.isRegistered ? (c.canCancel
-                  ? `<button type="button" class="btn-outline cancel-cnt-btn" data-id="${c.id}" style="color:var(--danger-text); border-color:var(--danger-text);">${ar ? 'إلغاء الحجز' : 'Cancel Reservation'}</button>`
-                  : `<span style="font-size:0.78rem; color:var(--text-muted);">${ar ? 'لا يمكن الإلغاء قبل الهاكاثون بأقل من 24 ساعة' : 'Cancellation locked within 24h'}</span>`
-                ) : ''}
+            ${upcomingList.map(c => `
+              <div class="panel" style="margin-bottom:0;">
+                <div style="margin-bottom:10px;"><span class="prob-level-pill">${ar ? 'قادمة' : 'Upcoming'}</span></div>
+                <h3 class="settings-card-title" style="margin-bottom:4px;">${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</h3>
+                <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(c.date)} • ${c.registered} / ${c.capacity} ${ar ? 'مقعد' : 'seats'}</p>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                  <button type="button" class="${c.isRegistered ? 'btn-outline' : 'btn-primary'} book-cnt-btn" data-id="${c.id}" ${c.isRegistered ? 'disabled' : ''}>
+                    ${c.isRegistered ? (ar ? 'تم حجز مقعدك ✓' : 'Seat Reserved ✓') : (ar ? 'احجز مقعدي' : 'Reserve Seat')}
+                  </button>
+                  ${c.isRegistered ? (c.canCancel
+                    ? `<button type="button" class="btn-outline cancel-cnt-btn" data-id="${c.id}" style="color:var(--danger-text); border-color:var(--danger-text);">${ar ? 'إلغاء الحجز' : 'Cancel Reservation'}</button>`
+                    : `<span style="font-size:0.78rem; color:var(--text-muted);">${ar ? 'لا يمكن الإلغاء قبل الهاكاثون بأقل من 24 ساعة' : 'Cancellation locked within 24h'}</span>`
+                  ) : ''}
+                </div>
               </div>
+            `).join('')}
+          ` : `
+            <div class="panel" style="grid-column:1 / -1; margin-bottom:0;">
+              <p class="field-hint" style="margin:0;">${ar ? 'لا توجد مسابقات أو هاكاثونات متاحة حالياً.' : 'No live or upcoming hackathons/contests available yet.'}</p>
             </div>
-          `).join('')}
+          `}
         </div>
 
         <div class="panel" style="overflow-x:auto;">
           <h3 class="settings-card-title">${ar ? 'المسابقات السابقة' : 'Past Contests'}</h3>
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>${ar ? 'المسابقة' : 'Contest'}</th>
-                <th>${ar ? 'التاريخ' : 'Date'}</th>
-                <th>${ar ? 'ترتيبك' : 'Your Rank'}</th>
-                <th>${ar ? 'حليت' : 'Solved'}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${pastList.map(c => `
+          ${pastList.length ? `
+            <table class="data-table">
+              <thead>
                 <tr>
-                  <td><strong>${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</strong></td>
-                  <td>${escapeHtml(c.date)}</td>
-                  <td>5 ${ar ? 'من' : 'of'} ${c.registered || 18}</td>
-                  <td>2 ${ar ? 'من' : 'of'} ${(c.problems || []).length}</td>
-                  <td><button type="button" class="prob-action-link view-past-cnt-btn" data-id="${c.id}">${ar ? 'تفاصيل' : 'Details'}</button></td>
+                  <th>${ar ? 'المسابقة' : 'Contest'}</th>
+                  <th>${ar ? 'التاريخ' : 'Date'}</th>
+                  <th>${ar ? 'ترتيبك' : 'Your Rank'}</th>
+                  <th>${ar ? 'حليت' : 'Solved'}</th>
+                  <th></th>
                 </tr>
-              `).join('')}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                ${pastList.map(c => `
+                  <tr>
+                    <td><strong>${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</strong></td>
+                    <td>${escapeHtml(c.date)}</td>
+                    <td>5 ${ar ? 'من' : 'of'} ${c.registered || 18}</td>
+                    <td>2 ${ar ? 'من' : 'of'} ${(c.problems || []).length}</td>
+                    <td><button type="button" class="prob-action-link view-past-cnt-btn" data-id="${c.id}">${ar ? 'تفاصيل' : 'Details'}</button></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          ` : `<p class="field-hint">${ar ? 'لا توجد مسابقات سابقة مسجلة بعد.' : 'No past contests recorded yet.'}</p>`}
         </div>
       `;
 

@@ -1637,7 +1637,7 @@ function renderPage(pageKey) {
         <form class="form-grid" id="adminAccountProfileForm">
           <div class="form-group">
             <label for="adminDisplayName">${ar ? 'الاسم الظاهر' : 'Display Name'}</label>
-            <input id="adminDisplayName" type="text" value="${escapeHtml(ar ? 'مدير النظام' : 'System Admin')}" required />
+            <input id="adminDisplayName" type="text" value="${escapeHtml((window.__currentAdmin && window.__currentAdmin.name) || document.querySelector('.ta-profile-name')?.textContent?.trim() || (ar ? 'مدير النظام' : 'System Admin'))}" required />
           </div>
           <div class="form-group">
             <label for="adminNewPassword">${ar ? 'كلمة المرور الجديدة (اختياري)' : 'New Password (Optional)'}</label>
@@ -1864,32 +1864,74 @@ function bindPageEvents(pageKey) {
           <div id="studentActionFeedback" class="field-hint" style="margin-top:10px; color:var(--primary); font-weight:700;"></div>
         </div>
 
+        ${(() => {
+          const stuEmail = String(stu.email || '').toLowerCase();
+          const stuSubs = (window.__serverSubmissions || []).filter(s => String(s.userEmail || '').toLowerCase() === stuEmail);
+          const stuQuizzes = (window.__serverQuizAttempts || [])
+            .filter(q => String(q.userEmail || '').toLowerCase() === stuEmail)
+            .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+          const allTopics = readJsonStorage(STORAGE_KEYS.topics, []);
+          const levelTopics = allTopics.filter(t => Number(t.level) === Number(stu.level || 1));
+          const allProblems = readJsonStorage(STORAGE_KEYS.problems, []);
+          const acProblemIds = new Set(stuSubs.filter(s => s.verdict === 'AC').map(s => String(s.problemId || s.problemTitle || '')));
+
+          const topicsHtml = levelTopics.length
+            ? levelTopics.map((t, idx) => {
+                const tTitle = ar ? (t.titleAr || t.name || t.titleEn || '') : (t.titleEn || t.name || t.titleAr || '');
+                const tProbs = allProblems.filter(p => p.topic === t.name || p.topic === t.titleEn || p.topicId === t.id);
+                const solvedCount = tProbs.filter(p => acProblemIds.has(String(p.id)) || acProblemIds.has(String(p.titleEn || p.title || ''))).length;
+                const pct = tProbs.length ? Math.round((solvedCount / tProbs.length) * 100) : 0;
+                const mb = idx === levelTopics.length - 1 ? ' style="margin-bottom:0;"' : '';
+                return `<div class="bar-row"${mb}><div class="bar-top"><span>${escapeHtml(tTitle)}</span><strong>${pct}%</strong></div><div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div></div>`;
+              }).join('')
+            : `<p class="page-subtitle">${ar ? 'لا توجد توبيكس في هذا المستوى بعد.' : 'No topics in this level yet.'}</p>`;
+
+          const lastQuiz = stuQuizzes[0];
+          const quizHtml = lastQuiz
+            ? `<div style="margin-bottom:10px;"><span class="${Number(lastQuiz.scorePct ?? lastQuiz.score ?? 0) >= 50 ? 'pill-ok' : 'pill-danger'}">${Number(lastQuiz.scorePct ?? lastQuiz.score ?? 0)}%</span></div>
+               <p class="page-subtitle" style="line-height:1.7;">${escapeHtml(lastQuiz.report || (ar ? 'تم تسجيل نتيجة الكويز.' : 'Quiz attempt recorded.'))}</p>`
+            : `<p class="page-subtitle">${ar ? 'لم يؤدِّ الطالب أي كويز بعد.' : 'No quiz attempts yet.'}</p>`;
+
+          const acSubs = stuSubs.filter(s => s.verdict === 'AC');
+          const seenPts = new Set();
+          const ptsRows = [];
+          for (const s of acSubs) {
+            const key = String(s.problemId || s.problemTitle || '');
+            if (seenPts.has(key)) continue;
+            seenPts.add(key);
+            const pts = Number(s.points || 0);
+            if (pts > 0) {
+              ptsRows.push(`<div class="rep-kv-row"><span>${escapeHtml(s.problemTitle || key)}</span><span class="rep-pts">+${pts}</span></div>`);
+            }
+          }
+          const pointsHtml = ptsRows.length
+            ? `<div class="rep-list-rows">${ptsRows.slice(0, 6).join('')}</div>`
+            : `<p class="page-subtitle">${ar ? 'لا توجد نقاط مسجلة بعد.' : 'No points recorded yet.'}</p>`;
+
+          const subsRowsHtml = stuSubs.length
+            ? stuSubs.slice(0, 15).map(s => {
+                const v = String(s.verdict || 'PENDING');
+                const cls = v === 'AC' ? 'pill-ok' : (v === 'WA' || v === 'CE' || v === 'RE' ? 'pill-danger' : 'pill-warn');
+                const timeStr = s.timeMs != null ? `${s.timeMs} ms` : '—';
+                return `<tr><td>${escapeHtml(s.problemTitle || s.problemId || '—')}</td><td>${escapeHtml(s.language || '—')}</td><td><span class="${cls}">${escapeHtml(v)}</span></td><td>${escapeHtml(timeStr)}</td></tr>`;
+              }).join('')
+            : `<tr><td colspan="4" style="text-align:center; color:var(--muted);">${ar ? 'لا توجد محاولات مسجلة لهذا الطالب بعد.' : 'No submissions recorded for this student yet.'}</td></tr>`;
+
+          return `
         <div class="three-col-grid">
           <div class="panel" style="margin-bottom:0;">
             <h3 class="settings-card-title">${ar ? 'التقدم في التوبيكس' : 'Topics Progress'}</h3>
-            <div class="bar-row"><div class="bar-top"><span>Backtracking</span><strong>88%</strong></div><div class="progress-track"><div class="progress-fill" style="width:88%;"></div></div></div>
-            <div class="bar-row"><div class="bar-top"><span>${ar ? 'هياكل بيانات' : 'Data Structures'}</span><strong>65%</strong></div><div class="progress-track"><div class="progress-fill" style="width:65%;"></div></div></div>
-            <div class="bar-row"><div class="bar-top"><span>${ar ? 'DP أساسي' : 'Basic DP'}</span><strong>42%</strong></div><div class="progress-track"><div class="progress-fill" style="width:42%;"></div></div></div>
-            <div class="bar-row" style="margin-bottom:0;"><div class="bar-top"><span>${ar ? 'رسوم أساسية' : 'Basic Graphs'}</span><strong>20%</strong></div><div class="progress-track"><div class="progress-fill" style="width:20%;"></div></div></div>
+            ${topicsHtml}
           </div>
 
           <div class="panel" style="margin-bottom:0;">
             <h3 class="settings-card-title">${ar ? 'آخر نتيجة كويز' : 'Last Quiz Result'}</h3>
-            <div style="margin-bottom:10px;"><span class="pill-ok">70%</span></div>
-            <p class="page-subtitle" style="line-height:1.7;">
-              ${ar
-                ? 'تقرير الذكاء الاصطناعي: غلطاتك بتركّز في البرمجة الديناميكية، فابدأ DP أساسي من أول مسألة.'
-                : 'AI Report: Your mistakes concentrate in Dynamic Programming; start Basic DP from the first problem.'}
-            </p>
+            ${quizHtml}
           </div>
 
           <div class="panel" style="margin-bottom:0;">
             <h3 class="settings-card-title">${ar ? 'سجل النقاط' : 'Points Log'}</h3>
-            <div class="rep-list-rows">
-              <div class="rep-kv-row"><span>${ar ? 'مجموع الأرقام (+بونص)' : 'Sum of Numbers (+Bonus)'}</span><span class="rep-pts">+120</span></div>
-              <div class="rep-kv-row"><span>${ar ? 'أكبر عنصر' : 'Max Element'}</span><span class="rep-pts">+100</span></div>
-              <div class="rep-kv-row"><span>${ar ? 'كويز المستوى 2' : 'Level 2 Quiz'}</span><span class="rep-muted">—</span></div>
-            </div>
+            ${pointsHtml}
           </div>
         </div>
 
@@ -1905,12 +1947,11 @@ function bindPageEvents(pageKey) {
               </tr>
             </thead>
             <tbody>
-              <tr><td>${ar ? 'مجموع الأرقام' : 'Sum of Numbers'}</td><td>C++</td><td><span class="pill-ok">AC</span></td><td>12 ms</td></tr>
-              <tr><td>${ar ? 'عدد الطرق' : 'Number of Ways'}</td><td>Python</td><td><span class="pill-danger">WA</span></td><td>40 ms</td></tr>
-              <tr><td>${ar ? 'عدد الطرق' : 'Number of Ways'}</td><td>Python</td><td><span class="pill-warn">TLE</span></td><td>1000 ms</td></tr>
+              ${subsRowsHtml}
             </tbody>
           </table>
-        </div>
+        </div>`;
+        })()}
       `;
 
       const fb = document.getElementById('studentActionFeedback');
@@ -3732,7 +3773,10 @@ function bindPageEvents(pageKey) {
     const logs = window.__serverAuditLogs || [];
     if (tbody) {
       tbody.innerHTML = logs.length
-        ? logs.map(l => `<tr><td>${escapeHtml(l.action)}</td><td>${escapeHtml(l.actor)}</td><td>${escapeHtml(l.timestamp)}</td></tr>`).join('')
+        ? logs.map(l => {
+            const actionText = ar ? (l.actionAr || l.action) : (l.actionEn || l.action);
+            return `<tr><td>${escapeHtml(actionText)}</td><td>${escapeHtml(l.actor)}</td><td>${escapeHtml(l.timestamp)}</td></tr>`;
+          }).join('')
         : `<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد عمليات مسجلة بعد.' : 'No audit logs recorded yet.'}</td></tr>`;
     }
   }
@@ -3910,9 +3954,12 @@ async function syncAdminOverviewFromServer() {
   __hydratingFromServer = true;
   try {
     if (data.currentAdmin && data.currentAdmin.name) {
+      window.__currentAdmin = data.currentAdmin;
       document.querySelectorAll('.ta-profile-name, .greeting-name').forEach(el => { el.textContent = data.currentAdmin.name; });
       const emailEl = document.querySelector('.ta-profile-email');
       if (emailEl && data.currentAdmin.email) emailEl.textContent = data.currentAdmin.email;
+      const dispInput = document.getElementById('adminDisplayName');
+      if (dispInput) dispInput.value = data.currentAdmin.name;
     }
     if (Array.isArray(data.problems)) {
       writeJsonStorage(STORAGE_KEYS.problems, data.problems);
@@ -3936,6 +3983,8 @@ async function syncAdminOverviewFromServer() {
     if (data.notifSettings && Object.keys(data.notifSettings).length) writeJsonStorage(STORAGE_KEYS.notifSettings, data.notifSettings);
     if (Array.isArray(data.admins)) writeJsonStorage(STORAGE_KEYS.admins, data.admins);
     if (Array.isArray(data.auditLogs)) window.__serverAuditLogs = data.auditLogs;
+    if (Array.isArray(data.submissions)) window.__serverSubmissions = data.submissions;
+    if (Array.isArray(data.quizAttempts)) window.__serverQuizAttempts = data.quizAttempts;
     if (data.collegeSettings && Object.keys(data.collegeSettings).length) writeJsonStorage(STORAGE_KEYS.collegeSettings, data.collegeSettings);
     renderPage(currentPage);
   } finally {

@@ -207,12 +207,14 @@ function isAdminUser(user) {
   return user && (user.role === 'college_admin' || user.role === 'sub_admin');
 }
 
-function addAudit(db, actorEmail, actionText) {
+function addAudit(db, actorEmail, actionAr, actionEn) {
   db.auditLogs = db.auditLogs || [];
   db.auditLogs.unshift({
     id: 'aud-' + Date.now(),
-    action: actionText,
-    actor: actorEmail || 'admin@demo.local',
+    action: actionAr,
+    actionAr,
+    actionEn: actionEn || actionAr,
+    actor: actorEmail || 'system',
     timestamp: new Date().toISOString().slice(0, 16).replace('T', ' ')
   });
 }
@@ -1246,7 +1248,8 @@ const server = http.createServer(async (req, res) => {
         notifSettings: db.notifSettings || {},
         collegeSettings: db.collegeSettings || {},
         auditLogs: db.auditLogs || [],
-        submissions: (db.submissions || []).slice(0, 50)
+        quizAttempts: db.quizAttempts || [],
+        submissions: (db.submissions || []).slice(0, 100)
       });
     }
 
@@ -1429,7 +1432,7 @@ const server = http.createServer(async (req, res) => {
         existing.permissions = Array.isArray(body.permissions) ? body.permissions : [];
         existing.forceChange = !!body.forceChange;
         if (body.password) existing.passwordHash = hashPassword(body.password);
-        addAudit(db, activeAdmin?.email, `تحديث صلاحيات الأدمن: ${email}`);
+        addAudit(db, activeAdmin?.email, `تحديث صلاحيات الأدمن: ${email}`, `Updated admin permissions: ${email}`);
         writeLocalDb(db);
         return sendJson(res, 200, { admin: sanitizeUser(existing) });
       }
@@ -1452,7 +1455,7 @@ const server = http.createServer(async (req, res) => {
         lastLoginEn: 'Never'
       };
       db.users.push(newAdm);
-      addAudit(db, activeAdmin?.email, `إنشاء حساب أدمن جديد: ${email}`);
+      addAudit(db, activeAdmin?.email, `إنشاء حساب أدمن جديد: ${email}`, `Created new admin account: ${email}`);
       writeLocalDb(db);
       return sendJson(res, 201, { admin: sanitizeUser(newAdm) });
     }
@@ -1464,7 +1467,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'لا يمكنك حذف حسابك الحالي.' });
       }
       db.users = (db.users || []).filter(u => u.id !== aid);
-      addAudit(db, activeAdmin?.email, `حذف حساب أدمن ${aid}`);
+      addAudit(db, activeAdmin?.email, `حذف حساب أدمن ${aid}`, `Deleted admin account ${aid}`);
       writeLocalDb(db);
       return sendJson(res, 200, { ok: true });
     }

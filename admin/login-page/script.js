@@ -88,7 +88,7 @@ const translations = {
 };
 
 let currentLang = 'en';
-let selectedRole = 'members';
+let selectedRole = 'student';
 
 const authContainer = document.getElementById('authContainer');
 const registerToggleBtn = document.getElementById('registerToggleBtn');
@@ -232,6 +232,8 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
       }
       return;
     }
+    localStorage.setItem('judge_page', 'stats');
+    localStorage.setItem('judge_student_page', 'dashboard');
     window.location.href = data.redirectTo || (selectedRole === 'student' ? '/student/index.html' : '/admin/index.html');
   } catch (err) {
     setFieldError('errLoginGeneral', ar ? 'تعذر الاتصال بالسيرفر.' : 'Server connection error.', null);
@@ -300,6 +302,7 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
       }
       return;
     }
+    localStorage.setItem('judge_student_page', 'dashboard');
     window.location.href = data.redirectTo || '/student/index.html';
   } catch (err) {
     setFieldError('errRegGeneral', ar ? 'تعذر الاتصال بالسيرفر.' : 'Server connection error.', null);
