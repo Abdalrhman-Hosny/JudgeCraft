@@ -4,7 +4,7 @@ const i18n = {
     role_admin: 'إداري',
     ta_platform: 'إداري',
     good_evening: 'مساء الخير',
-    short_name: 'امنية عابدين',
+    short_name: 'مدير النظام',
     today_date: 'الخميس، ١٧ ديسمبر',
     logout_label: 'تسجيل خروج',
     grp_analytics: 'التحليلات',
@@ -28,7 +28,7 @@ const i18n = {
     role_admin: 'Admin',
     ta_platform: 'Admin',
     good_evening: 'Good Evening',
-    short_name: 'Omnia Abdeen',
+    short_name: 'System Admin',
     today_date: 'Thursday, Dec 17',
     logout_label: 'Log Out',
     grp_analytics: 'Analytics',
@@ -147,361 +147,15 @@ const STORAGE_KEYS = {
   collegeSettings: 'judge_college_settings_v27'
 };
 
-const DEFAULT_PROBLEMS = [
-  {
-    id: 'prob-1',
-    titleAr: 'مجموع الأرقام',
-    titleEn: 'Sum of Numbers',
-    level: 1,
-    topicAr: 'رياضيات ومحاكاة',
-    topicEn: 'Math & Simulation',
-    sourceType: 'topic',
-    sourceAr: 'توبيك',
-    sourceEn: 'Topic',
-    solved: 48,
-    points: 100,
-    status: 'published',
-    description: 'احسب مجموع الأرقام الصحيحة من 1 إلى n.',
-    inputSpec: 'السطر الوحيد في المدخلات فيه عدد صحيح n.',
-    outputSpec: 'اطبع سطراً واحداً فيه ناتج المجموع.',
-    constraints: '1 ≤ n ≤ 10^6',
-    examples: [{ input: '3', output: '6', note: '' }],
-    timeLimit: 1000,
-    memoryLimit: 256,
-    compareMode: 'trim',
-    checkerCode: '',
-    solutionNotes: 'استخدم الصيغة الحسابية n * (n + 1) / 2.'
-  },
-  {
-    id: 'prob-2',
-    titleAr: 'أكبر عنصر',
-    titleEn: 'Max Element',
-    level: 1,
-    topicAr: 'ترتيب وطمع',
-    topicEn: 'Sorting & Greedy',
-    sourceType: 'topic',
-    sourceAr: 'توبيك',
-    sourceEn: 'Topic',
-    solved: 41,
-    points: 100,
-    status: 'published',
-    description: 'أوجد أكبر عنصر داخل المصفوفة.',
-    inputSpec: 'عدد العناصر n يليه n أعداد صحيحة.',
-    outputSpec: 'اطبع أكبر عدد.',
-    constraints: '1 ≤ n ≤ 10^5',
-    examples: [{ input: '4\n2 9 1 5', output: '9', note: '' }],
-    timeLimit: 1000,
-    memoryLimit: 256,
-    compareMode: 'trim',
-    checkerCode: '',
-    solutionNotes: ''
-  },
-  {
-    id: 'prob-3',
-    titleAr: 'عدد الطرق',
-    titleEn: 'Number of Ways',
-    level: 2,
-    topicAr: 'DP أساسي',
-    topicEn: 'Basic DP',
-    sourceType: 'topic',
-    sourceAr: 'توبيك',
-    sourceEn: 'Topic',
-    solved: 19,
-    points: 100,
-    status: 'published',
-    description: 'احسب عدد الطرق الممكنة للوصول إلى القيمة المطلوبة.',
-    inputSpec: 'عدد صحيح n.',
-    outputSpec: 'عدد الطرق باقي القسمة على 10^9 + 7.',
-    constraints: '1 ≤ n ≤ 10^5',
-    examples: [{ input: '3', output: '4', note: '' }],
-    timeLimit: 1000,
-    memoryLimit: 256,
-    compareMode: 'trim',
-    checkerCode: '',
-    solutionNotes: ''
-  },
-  {
-    id: 'prob-4',
-    titleAr: 'مسألة A',
-    titleEn: 'Problem A',
-    level: 2,
-    topicAr: '—',
-    topicEn: '—',
-    sourceType: 'contest',
-    sourceAr: 'مسابقة: [الاسم]',
-    sourceEn: 'Contest: [Name]',
-    solved: 11,
-    points: 100,
-    status: 'published',
-    description: 'مسألة من المسابقة الرسمية.',
-    inputSpec: 'حسب نص المسابقة.',
-    outputSpec: 'حسب نص المسابقة.',
-    constraints: '1 ≤ n ≤ 10^5',
-    examples: [{ input: '3', output: '1 2 4', note: '' }],
-    timeLimit: 1000,
-    memoryLimit: 256,
-    compareMode: 'trim',
-    checkerCode: '',
-    solutionNotes: ''
-  },
-  {
-    id: 'prob-5',
-    titleAr: 'أقصر طريق',
-    titleEn: 'Shortest Path',
-    level: 3,
-    topicAr: 'أقصر المسارات',
-    topicEn: 'Shortest Paths',
-    sourceType: 'topic',
-    sourceAr: 'توبيك',
-    sourceEn: 'Topic',
-    solved: 0,
-    points: 100,
-    status: 'draft',
-    description: 'احسب أقصر مسار من العقدة 1 إلى كل العقد.',
-    inputSpec: 'n, m متبوعة بالوصلات.',
-    outputSpec: 'أقصر مسافة لكل عقدة.',
-    constraints: '1 ≤ n, m ≤ 10^5',
-    examples: [{ input: '3 2\n1 2 4\n2 3 5', output: '0 4 9', note: '' }],
-    timeLimit: 1000,
-    memoryLimit: 256,
-    compareMode: 'trim',
-    checkerCode: '',
-    solutionNotes: 'Dijkstra باستخدام priority_queue.'
-  }
-];
+const DEFAULT_PROBLEMS = [];
 
-const DEFAULT_CONTESTS = [
-  {
-    id: 'cnt-1',
-    title: 'هاكاثون [الكلية]',
-    titleEn: 'College Hackathon',
-    level: 'المستوى 2',
-    date: '[تاريخ]',
-    time: '[وقت]',
-    startDate: '2026-12-28',
-    startTime: '18:00',
-    endDate: '2026-12-28',
-    endTime: '21:00',
-    freezeTime: '20:30',
-    registered: 18,
-    capacity: 40,
-    participants: 18,
-    penalty: 20,
-    similarityCheck: true,
-    status: 'open',
-    problems: [
-      { code: 'A', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 12, unsolved: 6, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true },
-      { code: 'B', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 8, unsolved: 10, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true },
-      { code: 'C', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 3, unsolved: 15, compareMode: 'checker', checkerCode: '', hasImage: false, hasTests: false },
-      { code: 'D', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: false }
-    ]
-  },
-  {
-    id: 'cnt-2',
-    title: 'تحدي نهاية الترم',
-    titleEn: 'End of Term Challenge',
-    level: 'كل المستويات',
-    date: '[تاريخ]',
-    time: '[وقت]',
-    startDate: '2027-01-10',
-    startTime: '16:00',
-    endDate: '2027-01-10',
-    endTime: '19:00',
-    freezeTime: '18:30',
-    registered: 0,
-    capacity: 60,
-    participants: 0,
-    penalty: 20,
-    similarityCheck: true,
-    status: 'draft',
-    problems: [
-      { code: 'A', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true },
-      { code: 'B', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true },
-      { code: 'C', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'checker', checkerCode: '', hasImage: false, hasTests: false },
-      { code: 'D', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: false }
-    ]
-  },
-  {
-    id: 'cnt-3',
-    title: 'مسابقة أولى',
-    titleEn: 'First Contest',
-    level: 'المستوى 1',
-    date: '[تاريخ]',
-    time: '[وقت]',
-    startDate: '2026-12-10',
-    startTime: '18:00',
-    endDate: '2026-12-10',
-    endTime: '21:00',
-    freezeTime: '20:30',
-    registered: 30,
-    capacity: 30,
-    participants: 27,
-    penalty: 20,
-    similarityCheck: true,
-    status: 'ended',
-    problems: [
-      { code: 'A', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true },
-      { code: 'B', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true },
-      { code: 'C', title: '[عنوان]', desc: '[وصف المسألة من ملف Excel]', solved: 0, unsolved: 0, compareMode: 'trim', checkerCode: '', hasImage: false, hasTests: true }
-    ]
-  }
-];
+const DEFAULT_CONTESTS = [];
 
-const DEFAULT_STUDENTS = [
-  { rank: 1, nameAr: 'طالب (1)', nameEn: 'Student (1)', email: 'student1@batu.edu.eg', level: 3, points: 2150, status: 'active', lastAr: 'اليوم', lastEn: 'Today', solvedCount: 18, attemptsCount: 24 },
-  { rank: 2, nameAr: 'طالب (2)', nameEn: 'Student (2)', email: 'student2@batu.edu.eg', level: 2, points: 1640, status: 'active', lastAr: 'اليوم', lastEn: 'Today', solvedCount: 14, attemptsCount: 21 },
-  { rank: 3, nameAr: 'طالب (3)', nameEn: 'Student (3)', email: 'student3@batu.edu.eg', level: 2, points: 1240, status: 'active', lastAr: 'أمس', lastEn: 'Yesterday', solvedCount: 11, attemptsCount: 18 },
-  { rank: 4, nameAr: 'طالب (4)', nameEn: 'Student (4)', email: 'student4@batu.edu.eg', level: 1, points: 720, status: 'active', lastAr: 'من 3 أيام', lastEn: '3 days ago', solvedCount: 7, attemptsCount: 12 },
-  { rank: 5, nameAr: 'طالب (5)', nameEn: 'Student (5)', email: 'student5@batu.edu.eg', level: 1, points: 560, status: 'active', lastAr: 'من 5 أيام', lastEn: '5 days ago', solvedCount: 5, attemptsCount: 9 }
-];
+const DEFAULT_STUDENTS = [];
 
-const DEFAULT_TOPICS = [
-  {
-    id: 'top-l1-1',
-    level: 1,
-    order: 1,
-    nameAr: 'رياضيات ومحاكاة',
-    nameEn: 'Math & Simulation',
-    problemsCount: 10,
-    dependsOnAr: '—',
-    dependsOnEn: '—',
-    resources: [
-      { id: 'res-1', type: 'video', title: '[عنوان]', url: 'https://example.com', paid: false },
-      { id: 'res-2', type: 'article', title: '[عنوان]', url: 'https://example.com', paid: false }
-    ],
-    problems: [
-      { id: 'tp-1', titleAr: 'مجموع الأرقام', titleEn: 'Sum of Numbers', solved: 48, failedOnly: 5 }
-    ]
-  },
-  {
-    id: 'top-l1-2',
-    level: 1,
-    order: 2,
-    nameAr: 'ترتيب وطمع',
-    nameEn: 'Sorting & Greedy',
-    problemsCount: 8,
-    dependsOnAr: 'رياضيات ومحاكاة',
-    dependsOnEn: 'Math & Simulation',
-    resources: [
-      { id: 'res-3', type: 'link', title: '[عنوان]', url: 'https://example.com', paid: false }
-    ],
-    problems: [
-      { id: 'tp-2', titleAr: 'أكبر عنصر', titleEn: 'Max Element', solved: 41, failedOnly: 6 }
-    ]
-  },
-  {
-    id: 'top-1',
-    level: 2,
-    order: 1,
-    nameAr: 'Backtracking وبناء',
-    nameEn: 'Backtracking & Construction',
-    problemsCount: 8,
-    dependsOnAr: '—',
-    dependsOnEn: '—',
-    resources: [
-      { id: 'res-4', type: 'video', title: '[عنوان]', url: 'https://example.com', paid: true },
-      { id: 'res-5', type: 'article', title: '[عنوان]', url: 'https://example.com', paid: false },
-      { id: 'res-6', type: 'link', title: '[عنوان]', url: 'https://example.com', paid: false }
-    ],
-    problems: [
-      { id: 'tp-3', titleAr: 'توليد المجموعات', titleEn: 'Generate Subsets', solved: 22, failedOnly: 5 },
-      { id: 'tp-4', titleAr: 'مسألة الملكات N-Queens', titleEn: 'N-Queens', solved: 14, failedOnly: 9 }
-    ]
-  },
-  {
-    id: 'top-2',
-    level: 2,
-    order: 2,
-    nameAr: 'هياكل بيانات',
-    nameEn: 'Data Structures',
-    problemsCount: 9,
-    dependsOnAr: 'ترتيب وطمع',
-    dependsOnEn: 'Sorting & Greedy',
-    resources: [
-      { id: 'res-7', type: 'video', title: '[عنوان]', url: 'https://example.com', paid: false },
-      { id: 'res-8', type: 'article', title: '[عنوان]', url: 'https://example.com', paid: false }
-    ],
-    problems: [
-      { id: 'tp-5', titleAr: 'الأقواس المتوازنة', titleEn: 'Valid Parentheses', solved: 34, failedOnly: 6 }
-    ]
-  },
-  {
-    id: 'top-3',
-    level: 2,
-    order: 3,
-    nameAr: 'DP أساسي',
-    nameEn: 'Basic DP',
-    problemsCount: 9,
-    dependsOnAr: 'رياضيات ومحاكاة',
-    dependsOnEn: 'Math & Simulation',
-    resources: [
-      { id: 'res-9', type: 'video', title: '[عنوان]', url: 'https://example.com', paid: true },
-      { id: 'res-10', type: 'article', title: '[عنوان]', url: 'https://example.com', paid: false },
-      { id: 'res-11', type: 'link', title: '[عنوان]', url: 'https://example.com', paid: false }
-    ],
-    problems: [
-      { id: 'tp-6', titleAr: 'عدد الطرق', titleEn: 'Number of Ways', solved: 19, failedOnly: 7 },
-      { id: 'tp-7', titleAr: 'أقل عدد عملات', titleEn: 'Minimum Coins', solved: 27, failedOnly: 4 },
-      { id: 'tp-8', titleAr: 'مجموع القيم', titleEn: 'Sum of Values', solved: 8, failedOnly: 15 }
-    ]
-  },
-  {
-    id: 'top-4',
-    level: 2,
-    order: 4,
-    nameAr: 'رسوم أساسية',
-    nameEn: 'Basic Graphs',
-    problemsCount: 7,
-    dependsOnAr: 'هياكل بيانات',
-    dependsOnEn: 'Data Structures',
-    resources: [
-      { id: 'res-12', type: 'video', title: '[عنوان]', url: 'https://example.com', paid: false },
-      { id: 'res-13', type: 'link', title: '[عنوان]', url: 'https://example.com', paid: false }
-    ],
-    problems: [
-      { id: 'tp-9', titleAr: 'اجتياز الشبكة BFS', titleEn: 'Grid BFS', solved: 15, failedOnly: 8 }
-    ]
-  },
-  {
-    id: 'top-l3-1',
-    level: 3,
-    order: 1,
-    nameAr: 'أقصر المسارات',
-    nameEn: 'Shortest Paths',
-    problemsCount: 6,
-    dependsOnAr: 'رسوم أساسية',
-    dependsOnEn: 'Basic Graphs',
-    resources: [
-      { id: 'res-14', type: 'video', title: '[عنوان]', url: 'https://example.com', paid: true }
-    ],
-    problems: [
-      { id: 'tp-10', titleAr: 'أقصر طريق', titleEn: 'Shortest Path', solved: 11, failedOnly: 9 }
-    ]
-  },
-  {
-    id: 'top-l4-1',
-    level: 4,
-    order: 1,
-    nameAr: 'تدفق الشبكات',
-    nameEn: 'Network Flow',
-    problemsCount: 5,
-    dependsOnAr: 'أقصر المسارات',
-    dependsOnEn: 'Shortest Paths',
-    resources: [
-      { id: 'res-15', type: 'article', title: '[عنوان]', url: 'https://example.com', paid: false }
-    ],
-    problems: [
-      { id: 'tp-11', titleAr: 'التدفق الأعظم', titleEn: 'Max Flow', solved: 4, failedOnly: 6 }
-    ]
-  }
-];
+const DEFAULT_TOPICS = [];
 
-const DEFAULT_QUESTION_BANK = [
-  { id: 'qb-1', titleAr: 'ما ناتج الكود التالي؟', titleEn: 'What is the output of this code?', level: 2, topicAr: 'DP أساسي', topicEn: 'Basic DP', type: 'code', shownTo: 120, correctCount: 46, wrongCount: 74 },
-  { id: 'qb-2', titleAr: 'الصيغة تأخذ وقت O(n)؟', titleEn: 'Does this formula run in O(n)?', level: 1, topicAr: 'ترتيب وطمع', topicEn: 'Sorting & Greedy', type: 'tf', shownTo: 210, correctCount: 170, wrongCount: 40 },
-  { id: 'qb-3', titleAr: 'أكمل الفراغ في الحلقة', titleEn: 'Fill in the blank in the loop', level: 1, topicAr: 'رياضيات', topicEn: 'Math', type: 'fill', shownTo: 198, correctCount: 133, wrongCount: 65 },
-  { id: 'qb-4', titleAr: 'صحح الغلط في الدالة', titleEn: 'Fix the bug in the function', level: 2, topicAr: 'رسوم أساسية', topicEn: 'Basic Graphs', type: 'fix', shownTo: 96, correctCount: 28, wrongCount: 68 }
-];
+const DEFAULT_QUESTION_BANK = [];
 
 const DEFAULT_QUIZ_SETTINGS = {
   count: 12,
@@ -511,11 +165,7 @@ const DEFAULT_QUIZ_SETTINGS = {
   cooldownHours: 24
 };
 
-const DEFAULT_NOTIFICATIONS = [
-  { id: 'ntf-1', kind: 'auto', title: 'مسألة جديدة', message: 'تمت إضافة مسألة جديدة في المستوى 2', audience: 'المستوى 2', audienceEn: 'Level 2', timeAr: 'اليوم', timeEn: 'Today', status: 'sent' },
-  { id: 'ntf-2', kind: 'manual', title: 'تذكير', message: 'تذكير بالهاكاثون', audience: 'كل الطلبة', audienceEn: 'All Students', timeAr: 'أمس', timeEn: 'Yesterday', status: 'sent' },
-  { id: 'ntf-3', kind: 'auto', title: 'حجز المسابقة', message: 'فتح باب حجز المسابقة', audience: 'المستوى 2', audienceEn: 'Level 2', timeAr: 'من يومين', timeEn: '2 days ago', status: 'sent' }
-];
+const DEFAULT_NOTIFICATIONS = [];
 
 const DEFAULT_NOTIF_SETTINGS = {
   onNewProblem: true,
@@ -524,25 +174,20 @@ const DEFAULT_NOTIF_SETTINGS = {
 };
 
 const DEFAULT_ADMINS = [
-  { id: 'adm-1', name: '[ادمن 1]', email: 'omniaabden447@gmail.com', role: 'College Admin', scope: 'all', lastLoginAr: 'اليوم', lastLoginEn: 'Today', forceChange: false, permissions: ['all'] },
-  { id: 'adm-2', name: '[ادمن 2]', email: 'ta.cs3@batu.edu.eg', role: 'Sub Admin', scope: 'level-3', lastLoginAr: 'أمس', lastLoginEn: 'Yesterday', forceChange: true, permissions: ['contests'] },
-  { id: 'adm-3', name: '[ادمن 3]', email: 'ta.cs1@batu.edu.eg', role: 'Sub Admin', scope: 'level-1', lastLoginAr: 'من 4 أيام', lastLoginEn: '4 days ago', forceChange: true, permissions: ['problems', 'bank'] }
+  { id: 'usr-admin-1', name: 'مدير النظام', email: 'hsnyb2762@gmail.com', role: 'College Admin', scope: 'all', lastLoginAr: '—', lastLoginEn: '—', forceChange: false, permissions: ['all'] }
 ];
 
 const DEFAULT_COLLEGE_SETTINGS = {
-  logoName: '',
   languages: ['C', 'C++', 'Java', 'Python'],
   sessionMinutes: 60,
-  maxLoginAttempts: 5,
   verifyEmailOnSignup: true,
-  forceAdminPassChange: true,
   aiHintsEnabled: true,
   hintAfterAttempts: 3,
   maxHintsPerProblem: 3,
   disableHintsInContests: true
 };
 
-const DEFAULT_LEVEL_RATES = { 1: 92, 2: 64, 3: 38, 4: 15 };
+const DEFAULT_LEVEL_RATES = { 1: 0, 2: 0, 3: 0, 4: 0 };
 
 function readJsonStorage(key, fallback) {
   try {
@@ -956,7 +601,7 @@ function renderPage(pageKey) {
           </thead>
           <tbody id="studentsTableBody"></tbody>
         </table>
-        <div class="demo-data-note">${ar ? 'بيانات تجريبية.' : 'Demo data.'}</div>
+        <div class="demo-data-note">${ar ? 'بيانات حية من قاعدة البيانات.' : 'Live database records.'}</div>
       </div>
     `,
 
@@ -1986,7 +1631,7 @@ function renderPage(pageKey) {
         <form class="form-grid" id="adminAccountProfileForm">
           <div class="form-group">
             <label for="adminDisplayName">${ar ? 'الاسم الظاهر' : 'Display Name'}</label>
-            <input id="adminDisplayName" type="text" value="${escapeHtml(ar ? 'م / امنية عابدين على' : 'Omnia Abdeen')}" required />
+            <input id="adminDisplayName" type="text" value="${escapeHtml(ar ? 'مدير النظام' : 'System Admin')}" required />
           </div>
           <div class="form-group">
             <label for="adminNewPassword">${ar ? 'كلمة المرور الجديدة (اختياري)' : 'New Password (Optional)'}</label>
