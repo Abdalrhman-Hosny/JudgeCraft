@@ -389,7 +389,7 @@ function buildStudentDashboard(db, user) {
       titleEn: levelNames[lv].en,
       solved: solvedInLv,
       total: totalInLv,
-      pct: lv === 1 && unlocked ? Math.max(pct, 80) : pct,
+      pct,
       unlocked,
       current: lv === user.level
     };
@@ -419,7 +419,7 @@ function buildStudentDashboard(db, user) {
           ac: Math.round((acCount / subTotal) * 100),
           wa: Math.round((waCount / subTotal) * 100),
           tle: Math.max(0, 100 - Math.round((acCount / subTotal) * 100) - Math.round((waCount / subTotal) * 100))
-        } : { ac: 61, wa: 17, tle: 22 }
+        } : { ac: 0, wa: 0, tle: 0 }
       };
     });
 
@@ -434,13 +434,22 @@ function buildStudentDashboard(db, user) {
 
   const unreadNotifs = (db.notifications || []).filter(n => !(n.readByUserIds || []).includes(user.id));
 
+  const totalSubs = studentSubs.length;
+  const acAll = studentSubs.filter(s => s.verdict === 'AC').length;
+  const waAll = studentSubs.filter(s => s.verdict === 'WA').length;
+  const overallVerdicts = totalSubs ? {
+    ac: Math.round((acAll / totalSubs) * 100),
+    wa: Math.round((waAll / totalSubs) * 100),
+    tle: Math.max(0, 100 - Math.round((acAll / totalSubs) * 100) - Math.round((waAll / totalSubs) * 100))
+  } : { ac: 0, wa: 0, tle: 0 };
+
   return {
     user: sanitizeUser(user),
     levelCards,
     topicsProgress: currentLevelTopics,
-    problemOfTheDay: potd ? { id: potd.id, titleAr: potd.titleAr, titleEn: potd.titleEn, level: potd.level, points: potd.points, streakDays: 5 } : null,
-    lastProblem: lastProb ? { id: lastProb.id, titleAr: lastProb.titleAr, titleEn: lastProb.titleEn, lastVerdict: lastSub ? lastSub.verdict : 'WA' } : null,
-    overallVerdicts: { ac: 61, wa: 17, tle: 22 },
+    problemOfTheDay: potd ? { id: potd.id, titleAr: potd.titleAr, titleEn: potd.titleEn, level: potd.level, points: potd.points, streakDays: 0 } : null,
+    lastProblem: lastProb ? { id: lastProb.id, titleAr: lastProb.titleAr, titleEn: lastProb.titleEn, lastVerdict: lastSub ? lastSub.verdict : '—' } : null,
+    overallVerdicts,
     notifications: unreadNotifs.slice(0, 3),
     unreadCount: unreadNotifs.length
   };

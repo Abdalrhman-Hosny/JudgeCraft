@@ -47,6 +47,7 @@ services:
       AI_MODEL: ${AI_MODEL:-deepseek-v4.1-flash-abliterated}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - jcdata:/app/data
     restart: unless-stopped
 
   worker:
@@ -62,6 +63,7 @@ services:
       - "${DOCKER_GID:-999}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - jcdata:/app/data
     command: ["node", "server/worker.js"]
     restart: unless-stopped
 
@@ -89,3 +91,4 @@ services:
 
 volumes:
   pgdata:
+  jcdata:

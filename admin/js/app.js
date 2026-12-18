@@ -52,7 +52,7 @@ const i18n = {
 const moonSVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 const sunSVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
 
-let currentLang = localStorage.getItem('judge_lang') || 'ar';
+let currentLang = localStorage.getItem('judge_lang') || 'en';
 let currentDark = localStorage.getItem('judge_theme') === 'dark';
 const standalonePage = typeof window.__STANDALONE_PAGE__ === 'string' && window.__STANDALONE_PAGE__ ? window.__STANDALONE_PAGE__ : null;
 let currentPage = standalonePage || localStorage.getItem('judge_page') || 'stats';
@@ -366,7 +366,7 @@ window.addEventListener('storage', (event) => {
     event.key === 'judge_theme'
   ) {
     if (event.key === 'judge_lang') {
-      currentLang = localStorage.getItem('judge_lang') || 'ar';
+      currentLang = localStorage.getItem('judge_lang') || 'en';
       applyLanguage();
       return;
     }
@@ -490,19 +490,19 @@ function renderPage(pageKey) {
           <h3 class="rep-card-title">${ar ? 'ملخص النشاط في الفترة' : 'Period Activity Summary'}</h3>
           <p class="field-hint" id="repPeriodSubtitle" style="margin-bottom:10px;">${ar ? 'من 2026-12-11 إلى 2026-12-18' : 'From 2026-12-11 to 2026-12-18'}</p>
           <div class="rep-list-rows">
-            <div class="rep-kv-row"><span>${ar ? 'إجمالي تسليمات الأكواد' : 'Code Submissions'}</span><strong id="repPeriodAttempts">84</strong></div>
-            <div class="rep-kv-row"><span>${ar ? 'نسبة الحل الصحيح (AC)' : 'Success Rate (AC)'}</span><strong id="repPeriodSuccess">61%</strong></div>
-            <div class="rep-kv-row"><span>${ar ? 'طلبة تفاعلوا في الفترة' : 'Active Students'}</span><strong id="repPeriodActive">5</strong></div>
-            <div class="rep-kv-row"><span>${ar ? 'نسبة اجتياز الكويز' : 'Quiz Pass Rate'}</span><strong id="repPeriodQuiz">70%</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'إجمالي تسليمات الأكواد' : 'Code Submissions'}</span><strong id="repPeriodAttempts">0</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'نسبة الحل الصحيح (AC)' : 'Success Rate (AC)'}</span><strong id="repPeriodSuccess">0%</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'طلبة تفاعلوا في الفترة' : 'Active Students'}</span><strong id="repPeriodActive">0</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'نسبة اجتياز الكويز' : 'Quiz Pass Rate'}</span><strong id="repPeriodQuiz">0%</strong></div>
           </div>
         </div>
 
         <div class="panel rep-card" style="margin-bottom:0;">
           <h3 class="rep-card-title">${ar ? 'اللغات المستخدمة في الحلول' : 'Languages Used'}</h3>
           <div class="rep-lang-list">
-            <div class="rep-lang-row"><div class="rep-lang-meta"><span>C++</span><strong>68%</strong></div><div class="rep-lang-track"><div class="rep-lang-fill striped" style="width:68%;"></div></div></div>
-            <div class="rep-lang-row"><div class="rep-lang-meta"><span>Python</span><strong>52%</strong></div><div class="rep-lang-track"><div class="rep-lang-fill solid" style="width:52%;"></div></div></div>
-            <div class="rep-lang-row"><div class="rep-lang-meta"><span>Java</span><strong>24%</strong></div><div class="rep-lang-track"><div class="rep-lang-fill striped" style="width:24%;"></div></div></div>
+            <div class="rep-lang-row"><div class="rep-lang-meta"><span>C++</span><strong>0%</strong></div><div class="rep-lang-track"><div class="rep-lang-fill striped" style="width:0%;"></div></div></div>
+            <div class="rep-lang-row"><div class="rep-lang-meta"><span>Python</span><strong>0%</strong></div><div class="rep-lang-track"><div class="rep-lang-fill solid" style="width:0%;"></div></div></div>
+            <div class="rep-lang-row"><div class="rep-lang-meta"><span>Java</span><strong>0%</strong></div><div class="rep-lang-track"><div class="rep-lang-fill striped" style="width:0%;"></div></div></div>
           </div>
         </div>
       </div>
@@ -511,22 +511,19 @@ function renderPage(pageKey) {
         <div class="panel rep-card">
           <h3 class="rep-card-title">${ar ? 'طلبة منقطعون (+7 أيام)' : 'Inactive Students (>7 Days)'}</h3>
           <div class="rep-list-rows">
-            <div class="rep-kv-row"><strong>${ar ? 'طالب (8)' : 'Student (8)'}</strong><span class="rep-muted">${ar ? 'منذ 9 أيام' : '9 days ago'}</span></div>
-            <div class="rep-kv-row"><strong>${ar ? 'طالب (9)' : 'Student (9)'}</strong><span class="rep-muted">${ar ? 'منذ 12 يوم' : '12 days ago'}</span></div>
+            <p class="field-hint">${ar ? 'لا يوجد طلبة منقطعون حالياً.' : 'No inactive students yet.'}</p>
           </div>
         </div>
         <div class="panel rep-card">
           <h3 class="rep-card-title">${ar ? 'أكثر التوبيكس أخطاءً' : 'Topics with Most Errors'}</h3>
           <div class="rep-list-rows">
-            <div class="rep-kv-row"><strong>${ar ? 'DP أساسي' : 'Basic DP'}</strong><span class="rep-err">${ar ? '54% أخطاء' : '54% Error'}</span></div>
-            <div class="rep-kv-row"><strong>${ar ? 'رسوم أساسية' : 'Basic Graphs'}</strong><span class="rep-err">${ar ? '41% أخطاء' : '41% Error'}</span></div>
+            <p class="field-hint">${ar ? 'لا توجد أخطاء مسجلة بعد.' : 'No recorded topic errors yet.'}</p>
           </div>
         </div>
         <div class="panel rep-card">
           <h3 class="rep-card-title">${ar ? 'أصعب المسائل الحالية' : 'Hardest Problems'}</h3>
           <div class="rep-list-rows">
-            <div class="rep-kv-row"><div><strong>Number of Ways</strong> <span class="field-hint">${ar ? '(م2 • DP)' : '(L2 • DP)'}</span></div><span class="rep-muted">12% AC</span></div>
-            <div class="rep-kv-row"><div><strong>Shortest Path</strong> <span class="field-hint">${ar ? '(م3 • Graphs)' : '(L3 • Graphs)'}</span></div><span class="rep-muted">18% AC</span></div>
+            <p class="field-hint">${ar ? 'ستظهر هنا بعد وجود محاولات للطلبة.' : 'Will appear after student submissions.'}</p>
           </div>
         </div>
       </div>
@@ -3827,6 +3824,7 @@ function setActiveNav(pageKey) {
     item.classList.toggle('active', item.dataset.page === activeKey);
   });
   renderPage(pageKey);
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 if (themeToggle) {
@@ -4011,7 +4009,10 @@ function initAdminMobileNav() {
   document.body.appendChild(backdrop);
 
   backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) backdrop.classList.remove('open');
+    if (e.target === backdrop) {
+      backdrop.classList.remove('open');
+      document.body.classList.remove('sheet-open');
+    }
   });
 
   function renderAdminMobileNav() {
@@ -4082,6 +4083,7 @@ function initAdminMobileNav() {
       panel.querySelectorAll('.mobile-sheet-tile').forEach(tile => {
         tile.addEventListener('click', () => {
           backdrop.classList.remove('open');
+          document.body.classList.remove('sheet-open');
           if (standalonePage && tile.dataset.shref && !tile.dataset.shref.startsWith('#')) {
             window.location.href = tile.dataset.shref;
           } else if (tile.dataset.spage) {
@@ -4092,9 +4094,11 @@ function initAdminMobileNav() {
       });
 
       document.getElementById('mobileAdminLogoutBtn')?.addEventListener('click', () => {
+        document.body.classList.remove('sheet-open');
         document.getElementById('sidebarLogoutBtn')?.click();
       });
 
+      document.body.classList.add('sheet-open');
       backdrop.classList.add('open');
     });
   }

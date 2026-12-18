@@ -34,7 +34,7 @@ const studentI18n = {
 const moonSVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 const sunSVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
 
-let currentLang = localStorage.getItem('judge_lang') || 'ar';
+let currentLang = localStorage.getItem('judge_lang') || 'en';
 let currentDark = localStorage.getItem('judge_theme') === 'dark';
 let currentPage = localStorage.getItem('judge_student_page') || 'dashboard';
 
@@ -153,6 +153,7 @@ function navigate(pageKey) {
     item.classList.toggle('active', item.dataset.page === navHighlight);
   });
   renderStudentPage(pageKey);
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 function updateUserHeader(user, notifCount) {
@@ -1086,10 +1087,7 @@ async function renderStudentPage(pageKey) {
             <table class="data-table">
               <thead><tr><th>#</th><th>${ar ? 'الطالب' : 'Student'}</th><th>${ar ? 'حل' : 'Solved'}</th><th>${ar ? 'الوقت' : 'Time'}</th></tr></thead>
               <tbody>
-                <tr><td>1</td><td>${ar ? 'طالب (1)' : 'Student (1)'}</td><td>3</td><td>142</td></tr>
-                <tr><td>2</td><td>${ar ? 'طالب (2)' : 'Student (2)'}</td><td>3</td><td>171</td></tr>
-                <tr><td>3</td><td>${ar ? 'طالب (3)' : 'Student (3)'}</td><td>2</td><td>75</td></tr>
-                <tr class="selected-row"><td>5</td><td><strong>${ar ? '[أنت]' : '[You]'}</strong></td><td>2</td><td>142</td></tr>
+                <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">${ar ? 'ستظهر النتائج المباشرة مع تسليمات المسابقة.' : 'Live standings will appear as submissions arrive.'}</td></tr>
               </tbody>
             </table>
           </div>
@@ -1241,11 +1239,7 @@ async function renderStudentPage(pageKey) {
             <table class="data-table">
               <thead><tr><th>#</th><th>${ar ? 'الطالب' : 'Student'}</th><th>${ar ? 'حل' : 'Solved'}</th></tr></thead>
               <tbody>
-                <tr><td>1</td><td>${ar ? 'طالب (1)' : 'Student (1)'}</td><td>4</td></tr>
-                <tr><td>2</td><td>${ar ? 'طالب (2)' : 'Student (2)'}</td><td>3</td></tr>
-                <tr><td>3</td><td>${ar ? 'طالب (3)' : 'Student (3)'}</td><td>3</td></tr>
-                <tr><td>4</td><td>${ar ? 'طالب (4)' : 'Student (4)'}</td><td>2</td></tr>
-                <tr class="selected-row"><td>5</td><td><strong>${ar ? '[أنت]' : '[You]'}</strong></td><td>2</td></tr>
+                <tr><td colspan="3" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد نتائج مسجلة لهذه المسابقة.' : 'No recorded standings for this contest.'}</td></tr>
               </tbody>
             </table>
           </div>
@@ -1472,7 +1466,10 @@ function initStudentMobileNav() {
   document.body.appendChild(backdrop);
 
   backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) backdrop.classList.remove('open');
+    if (e.target === backdrop) {
+      backdrop.classList.remove('open');
+      document.body.classList.remove('sheet-open');
+    }
   });
 
   function renderStudentMobileNav() {
@@ -1538,15 +1535,18 @@ function initStudentMobileNav() {
       panel.querySelectorAll('.mobile-sheet-tile').forEach(tile => {
         tile.addEventListener('click', () => {
           backdrop.classList.remove('open');
+          document.body.classList.remove('sheet-open');
           navigate(tile.dataset.spage);
           renderStudentMobileNav();
         });
       });
 
       document.getElementById('mobileStuLogoutBtn')?.addEventListener('click', () => {
+        document.body.classList.remove('sheet-open');
         document.getElementById('studentLogoutBtn')?.click();
       });
 
+      document.body.classList.add('sheet-open');
       backdrop.classList.add('open');
     });
   }

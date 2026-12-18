@@ -2169,6 +2169,11 @@ textarea {
   transition: opacity 0.22s ease;
 }
 
+body.sheet-open {
+  overflow: hidden !important;
+  touch-action: none;
+}
+
 .mobile-sheet-backdrop.open {
   opacity: 1;
   pointer-events: auto;
@@ -2187,6 +2192,7 @@ textarea {
   padding: 12px 16px 24px;
   max-height: 82vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   transform: translateY(105%);
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }

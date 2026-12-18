@@ -99,6 +99,7 @@ const roleTabs = document.querySelectorAll('.role-tab');
 
 function applyLanguage(lang) {
   currentLang = lang;
+  localStorage.setItem('judge_lang', lang);
   const dict = translations[lang];
   const htmlEl = document.documentElement;
 
@@ -304,5 +305,6 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
 
 loadBotChallenge('login');
 loadBotChallenge('register');
+applyLanguage(localStorage.getItem('judge_lang') || 'en');
 
 applyLanguage('en');
