@@ -412,7 +412,7 @@ function buildStudentDashboard(db, user) {
         nameAr: t.nameAr,
         nameEn: t.nameEn,
         solved: tSolved,
-        total: tProbs.length || 1,
+        total: tProbs.length,
         pct: tProbs.length ? Math.round((tSolved / tProbs.length) * 100) : 0,
         resourcesCount: (t.resources || []).length,
         verdicts: subTotal ? {
@@ -557,7 +557,8 @@ const server = http.createServer(async (req, res) => {
       const name = String(body.name || '').trim();
       const email = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
-      const level = Math.max(1, Math.min(4, Number(body.level) || 1));
+      const requestedLevel = Math.max(1, Math.min(4, Number(body.level) || 1));
+      const initialLevel = 1;
 
       if (!name || !email || password.length < 6) {
         return sendJson(res, 400, { error: 'يرجى إدخال الاسم والبريد وكلمة مرور لا تقل عن 6 أحرف.' });
@@ -576,7 +577,8 @@ const server = http.createServer(async (req, res) => {
         email,
         passwordHash: hashPassword(password),
         role: 'student',
-        level,
+        level: initialLevel,
+        requestedLevel,
         points: 0,
         status: 'active',
         lastAr: 'الآن',
@@ -598,13 +600,18 @@ const server = http.createServer(async (req, res) => {
       });
       writeLocalDb(db);
 
+      const redirectUrl = requestedLevel > 1
+        ? `/student/index.html#placement-quiz-${requestedLevel}`
+        : '/student/index.html';
+
       return sendJson(
         res,
         201,
         {
           user: sanitizeUser(newUser),
           csrfToken,
-          redirectTo: '/student/index.html'
+          placementQuizLevel: requestedLevel > 1 ? requestedLevel : null,
+          redirectTo: redirectUrl
         },
         { 'Set-Cookie': `jc_session=${encodeURIComponent(rawToken)}; ${cookieFlags(req)}` }
       );
@@ -752,14 +759,23 @@ const server = http.createServer(async (req, res) => {
         });
 
       const prereqs = (db.topics || [])
-        .filter(t => Number(t.level) <= Number(topic.level) && t.id !== topic.id)
-        .slice(0, 3)
-        .map((t, idx) => ({
-          id: t.id,
-          nameAr: t.nameAr,
-          nameEn: t.nameEn,
-          done: idx < 2 || topic.dependsOnAr === t.nameAr
-        }));
+        .filter(t => Number(t.level) === Number(topic.level) && t.id !== topic.id)
+        .sort((a, b) => (a.order || 0) - (b.order || 0))
+        .map(t => {
+          const tProbs = (db.problems || []).filter(p => p.status === 'published' && (p.topicId === t.id || p.topicAr === t.nameAr));
+          const tSolved = tProbs.filter(p => solvedSet.has(p.id)).length;
+          const tTotal = tProbs.length;
+          const pct = tTotal ? Math.round((tSolved / tTotal) * 100) : 0;
+          return {
+            id: t.id,
+            nameAr: t.nameAr,
+            nameEn: t.nameEn,
+            solved: tSolved,
+            total: tTotal,
+            pct,
+            done: tTotal > 0 && tSolved === tTotal
+          };
+        });
 
       return sendJson(res, 200, {
         topic,

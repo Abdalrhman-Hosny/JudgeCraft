@@ -136,7 +136,13 @@ function applyLanguage() {
   renderStudentPage(currentPage);
 }
 
-function navigate(pageKey) {
+function navigate(pageKey, opts = {}) {
+  const pushHist = opts.pushHistory !== false;
+  if (pushHist && currentPage !== pageKey) {
+    try { history.pushState({ page: pageKey }, '', `#${pageKey}`); } catch (_) {}
+  } else if (!window.location.hash) {
+    try { history.replaceState({ page: pageKey }, '', `#${pageKey}`); } catch (_) {}
+  }
   currentPage = pageKey;
   localStorage.setItem('judge_student_page', pageKey);
   const navHighlight = {
@@ -153,6 +159,7 @@ function navigate(pageKey) {
     item.classList.toggle('active', item.dataset.page === navHighlight);
   });
   renderStudentPage(pageKey);
+  if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
@@ -376,7 +383,10 @@ async function renderStudentPage(pageKey) {
             </div>
             <p class="page-subtitle">${data.totalSolved} ${ar ? 'من' : 'of'} ${data.totalProblems} ${ar ? 'مسألة' : 'problems'}</p>
           </div>
-          <button type="button" class="btn-outline" id="takeLevelQuizBtn">${data.level < 4 ? (ar ? `اختبار الانتقال للمستوى ${data.level + 1}` : `Level ${data.level + 1} Promotion Quiz`) : (ar ? `كويز المستوى ${data.level}` : `Level ${data.level} Quiz`)}</button>
+          ${(data.totalProblems > 0 && (data.totalSolved / data.totalProblems) >= 0.5 && data.level < 4)
+            ? `<button type="button" class="btn-outline" id="takeLevelQuizBtn">${ar ? `اختبار الانتقال للمستوى ${data.level + 1}` : `Level ${data.level + 1} Promotion Quiz`}</button>`
+            : ''
+          }
         </div>
 
         <div class="panel">
@@ -489,13 +499,13 @@ async function renderStudentPage(pageKey) {
             </div>
 
             <div class="panel">
-              <h3 class="settings-card-title">${ar ? 'قبل ما تبدأ' : 'Prerequisites'}</h3>
-              ${data.prerequisites.map(pr => `
+              <h3 class="settings-card-title">${ar ? 'المتطلبات / توبيكس المستوى' : 'Prerequisites (Same Level)'}</h3>
+              ${data.prerequisites.length ? data.prerequisites.map(pr => `
                 <div class="resource-row">
                   <span>${escapeHtml(ar ? pr.nameAr : pr.nameEn)}</span>
-                  <span class="${pr.done ? 'pill-ok' : 'pill-warn'}">${pr.done ? (ar ? 'خلّصته' : 'Done') : (ar ? 'لسه' : 'Pending')}</span>
+                  <span class="${pr.pct === 100 ? 'pill-ok' : pr.pct > 0 ? 'pill-warn' : 'pill-neutral'}">${pr.total > 0 ? `${pr.pct}% (${pr.solved}/${pr.total})` : (ar ? '0% (لا توجد مسائل)' : '0% (No problems)')}</span>
                 </div>
-              `).join('')}
+              `).join('') : `<p class="field-hint">${ar ? 'لا توجد توبيكس أخرى في هذا المستوى.' : 'No other topics in this level.'}</p>`}
             </div>
           </div>
         </div>
@@ -1467,7 +1477,26 @@ try {
 applyTheme();
 applyLanguage();
 syncStudentHeader();
-navigate(currentPage);
+
+window.addEventListener('popstate', (e) => {
+  const target = e.state?.page || window.location.hash.replace('#', '') || 'dashboard';
+  if (!target.startsWith('placement-quiz-')) {
+    navigate(target, { pushHistory: false });
+  }
+});
+
+const initialHash = window.location.hash.replace('#', '');
+const placementMatch = initialHash.match(/^placement-quiz-(\d+)$/);
+if (placementMatch) {
+  state.quizLevel = Math.max(2, Math.min(4, Number(placementMatch[1])));
+  state.quizType = 'placement';
+  state.quizQuestions = [];
+  navigate('quiz', { pushHistory: false });
+} else if (initialHash && ['dashboard', 'level-map', 'topic-detail', 'problem-solve', 'contests', 'contest-live', 'contest-past', 'leaderboard', 'notifications', 'account-settings'].includes(initialHash)) {
+  navigate(initialHash, { pushHistory: false });
+} else {
+  navigate(currentPage, { pushHistory: false });
+}
 
 function initStudentMobileNav() {
   if (document.getElementById('stuMobileBottomBar')) return;

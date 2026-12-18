@@ -3820,7 +3820,13 @@ function applyLanguage() {
   localStorage.setItem('judge_lang', currentLang);
 }
 
-function setActiveNav(pageKey) {
+function setActiveNav(pageKey, opts = {}) {
+  const pushHist = opts.pushHistory !== false;
+  if (!standalonePage && pushHist && currentPage !== pageKey) {
+    try { history.pushState({ page: pageKey }, '', `#${pageKey}`); } catch (_) {}
+  } else if (!standalonePage && !window.location.hash) {
+    try { history.replaceState({ page: pageKey }, '', `#${pageKey}`); } catch (_) {}
+  }
   currentPage = pageKey;
   if (!standalonePage) {
     localStorage.setItem('judge_page', pageKey);
@@ -3864,7 +3870,17 @@ navItems.forEach(item => {
 
 applyTheme();
 applyLanguage();
-setActiveNav(currentPage);
+
+if (!standalonePage) {
+  window.addEventListener('popstate', (e) => {
+    const target = e.state?.page || window.location.hash.replace('#', '') || 'stats';
+    setActiveNav(target, { pushHistory: false });
+  });
+  const initHash = window.location.hash.replace('#', '');
+  setActiveNav(initHash || currentPage, { pushHistory: false });
+} else {
+  setActiveNav(currentPage, { pushHistory: false });
+}
 
 let __hydratingFromServer = false;
 let __lastServerSnapshot = {
