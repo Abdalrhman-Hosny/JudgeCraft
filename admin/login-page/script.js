@@ -5,8 +5,9 @@ const translations = {
     loginTitle: 'Login',
     roleStudent: 'Student',
     roleMembers: 'University Members',
-    roleMembersSub: 'Admin / Academic',
+    roleMembersSub: 'Admin',
     loginUserPh: 'Academic Number or Email',
+    loginAdminUserPh: 'Email Address',
     loginPassPh: 'Password',
     forgotPass: 'Forgot password?',
     loginBtn: 'Login',
@@ -49,8 +50,9 @@ const translations = {
     loginTitle: 'تسجيل الدخول',
     roleStudent: 'طالب',
     roleMembers: 'أعضاء الجامعة',
-    roleMembersSub: 'إداري / أكاديمي',
+    roleMembersSub: 'أدمن',
     loginUserPh: 'الرقم الأكاديمي أو البريد الإلكتروني',
+    loginAdminUserPh: 'البريد الإلكتروني',
     loginPassPh: 'كلمة المرور',
     forgotPass: 'نسيت كلمة المرور؟',
     loginBtn: 'تسجيل الدخول',
@@ -125,6 +127,15 @@ function applyLanguage(lang) {
       el.placeholder = dict[key];
     }
   });
+  updateLoginPlaceholder();
+}
+
+function updateLoginPlaceholder() {
+  const dict = translations[currentLang] || translations.en;
+  const loginUserEl = document.getElementById('loginUsername');
+  if (loginUserEl) {
+    loginUserEl.placeholder = selectedRole === 'members' ? dict.loginAdminUserPh : dict.loginUserPh;
+  }
 }
 
 roleTabs.forEach((tab) => {
@@ -136,6 +147,7 @@ roleTabs.forEach((tab) => {
     tab.classList.add('active');
     tab.setAttribute('aria-selected', 'true');
     selectedRole = tab.getAttribute('data-role');
+    updateLoginPlaceholder();
   });
 });
 
