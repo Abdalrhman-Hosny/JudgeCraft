@@ -79,9 +79,16 @@
         </div>
 
         <div class="input-box">
-          <input type="email" id="regEmail" data-i18n-placeholder="regEmailPh" placeholder="Email Address" required />
-          <i class='bx bxs-envelope'></i>
-          <div class="field-error-msg" id="errRegEmail"></div>
+          <input type="text" id="regAcademicNumber" data-i18n-placeholder="regAcadPh" placeholder="Academic Number (e.g. 2320324)" required />
+          <i class='bx bxs-id-card'></i>
+          <div class="field-error-msg" id="errRegAcademicNumber"></div>
+          <div id="regEmailPreview" style="font-size:0.78rem; color:#15803d; margin-top:4px; font-weight:600;"></div>
+        </div>
+
+        <div class="input-box">
+          <input type="tel" id="regPhone" data-i18n-placeholder="regPhonePh" placeholder="Phone Number" required />
+          <i class='bx bxs-phone'></i>
+          <div class="field-error-msg" id="errRegPhone"></div>
         </div>
 
         <div class="input-box select-input-box">

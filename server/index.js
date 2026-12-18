@@ -219,12 +219,23 @@ function addAudit(db, actorEmail, actionAr, actionEn) {
   });
 }
 
+function getCollegeAbbr(db) {
+  const raw = String(db?.collegeSettings?.collegeAbbr || 'batechu').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  return raw || 'batechu';
+}
+
+function getStudentDomain(db) {
+  return `judgecraft${getCollegeAbbr(db)}.com`;
+}
+
 function sanitizeUser(u) {
   return {
     id: u.id,
     name: u.name,
     nameEn: u.nameEn || u.name,
     email: u.email,
+    academicNumber: u.academicNumber || '',
+    phone: u.phone || '',
     role: u.role,
     roleLabel: u.roleLabel || (u.role === 'college_admin' ? 'College Admin' : u.role === 'sub_admin' ? 'Sub Admin' : 'Student'),
     scope: u.scope || 'all',
@@ -493,6 +504,13 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { csrfToken: token });
     }
 
+    if (pathname === '/api/v1/public/config' && req.method === 'GET') {
+      return sendJson(res, 200, {
+        collegeAbbr: getCollegeAbbr(db),
+        studentEmailDomain: getStudentDomain(db)
+      });
+    }
+
     if (pathname === '/api/v1/auth/challenge' && req.method === 'GET') {
       return sendJson(res, 200, createBotChallenge());
     }
@@ -506,13 +524,20 @@ const server = http.createServer(async (req, res) => {
       if (!verifyBotChallenge(body.challengeToken, body.challengeAnswer)) {
         return sendJson(res, 400, { field: 'challenge', error: 'إجابة التحقق البشري غير صحيحة.' });
       }
-      const email = String(body.email || '').trim().toLowerCase();
+      const identifier = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
       const roleHint = String(body.role || 'student');
+      const studentDomain = getStudentDomain(db);
 
-      const user = (db.users || []).find(u =>
-        u.email.toLowerCase() === email || u.name.toLowerCase() === email
-      );
+      const user = (db.users || []).find(u => {
+        const uEmail = String(u.email || '').toLowerCase();
+        const uName = String(u.name || '').toLowerCase();
+        const uAcad = String(u.academicNumber || '').toLowerCase();
+        return uEmail === identifier
+          || uName === identifier
+          || (uAcad && uAcad === identifier)
+          || (uAcad && `${uAcad}@${studentDomain}` === identifier);
+      });
 
       if (!user || !verifyPassword(password, user.passwordHash)) {
         return sendJson(res, 401, { error: 'بيانات الدخول غير صحيحة.' });
@@ -557,19 +582,33 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { field: 'challenge', error: 'إجابة التحقق البشري غير صحيحة.' });
       }
       const name = String(body.name || '').trim();
-      const email = String(body.email || '').trim().toLowerCase();
+      const academicNumber = String(body.academicNumber || '').trim();
+      const phone = String(body.phone || '').trim();
+      const studentDomain = getStudentDomain(db);
+      const email = academicNumber
+        ? `${academicNumber.toLowerCase()}@${studentDomain}`
+        : String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
       const requestedLevel = Math.max(1, Math.min(4, Number(body.level) || 1));
       const initialLevel = 1;
 
-      if (!name || !email || password.length < 6) {
-        return sendJson(res, 400, { error: 'يرجى إدخال الاسم والبريد وكلمة مرور لا تقل عن 6 أحرف.' });
+      if (!name || !academicNumber || !phone || password.length < 6) {
+        return sendJson(res, 400, { error: 'يرجى إدخال الاسم والرقم الأكاديمي ورقم التليفون وكلمة مرور لا تقل عن 6 أحرف.' });
       }
       if (!/^[A-Za-z\s.'-]+$/.test(name)) {
         return sendJson(res, 400, { field: 'name', error: 'يرجى كتابة الاسم بالإنجليزية فقط.' });
       }
-      if ((db.users || []).some(u => u.email.toLowerCase() === email)) {
-        return sendJson(res, 409, { field: 'email', error: 'هذا البريد مسجل بالفعل.' });
+      if (!/^[A-Za-z0-9_-]{3,32}$/.test(academicNumber)) {
+        return sendJson(res, 400, { field: 'academicNumber', error: 'الرقم الأكاديمي غير صالح.' });
+      }
+      if (!/^[0-9+\-\s]{7,20}$/.test(phone)) {
+        return sendJson(res, 400, { field: 'phone', error: 'رقم التليفون غير صالح.' });
+      }
+      if ((db.users || []).some(u =>
+        u.email.toLowerCase() === email
+        || (u.academicNumber && u.academicNumber.toLowerCase() === academicNumber.toLowerCase())
+      )) {
+        return sendJson(res, 409, { field: 'academicNumber', error: 'الرقم الأكاديمي مسجل بالفعل.' });
       }
 
       const newUser = {
@@ -577,6 +616,9 @@ const server = http.createServer(async (req, res) => {
         name,
         nameEn: name,
         email,
+        academicNumber,
+        phone,
+        university: String(body.university || getCollegeAbbr(db)).trim(),
         passwordHash: hashPassword(password),
         role: 'student',
         level: initialLevel,
@@ -677,6 +719,13 @@ const server = http.createServer(async (req, res) => {
       if (newName) {
         targetUser.name = newName;
         targetUser.nameEn = newName;
+      }
+      if (body.phone !== undefined) {
+        const newPhone = String(body.phone || '').trim();
+        if (newPhone && !/^[0-9+\-\s]{7,20}$/.test(newPhone)) {
+          return sendJson(res, 400, { error: 'رقم التليفون غير صالح.' });
+        }
+        targetUser.phone = newPhone;
       }
       if (body.newPassword) {
         const newPass = String(body.newPassword);
@@ -1410,10 +1459,44 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/v1/admin/settings' && req.method === 'PUT') {
       const body = await readBody(req);
+      if (body.collegeAbbr !== undefined) {
+        body.collegeAbbr = String(body.collegeAbbr || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '') || 'batechu';
+      }
       db.collegeSettings = { ...(db.collegeSettings || {}), ...body };
-      addAudit(db, activeAdmin?.email, 'تحديث إعدادات الكلية');
+      addAudit(db, activeAdmin?.email, 'تحديث إعدادات الكلية', 'Updated college settings');
       writeLocalDb(db);
       return sendJson(res, 200, { collegeSettings: db.collegeSettings });
+    }
+
+    const adminStuPatchMatch = pathname.match(/^\/api\/v1\/admin\/students\/([^/]+)$/);
+    if (adminStuPatchMatch && req.method === 'PATCH') {
+      const stuId = decodeURIComponent(adminStuPatchMatch[1]);
+      const stu = (db.users || []).find(u => u.id === stuId && u.role === 'student');
+      if (!stu) return sendJson(res, 404, { error: 'Student not found' });
+      const body = await readBody(req);
+      if (body.email !== undefined) {
+        const nextEmail = String(body.email || '').trim().toLowerCase();
+        if (!nextEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+          return sendJson(res, 400, { error: 'البريد الإلكتروني غير صالح.' });
+        }
+        if ((db.users || []).some(u => u.id !== stu.id && u.email.toLowerCase() === nextEmail)) {
+          return sendJson(res, 409, { error: 'هذا البريد مسجل بالفعل لحساب آخر.' });
+        }
+        stu.email = nextEmail;
+      }
+      if (body.academicNumber !== undefined) {
+        const nextAcad = String(body.academicNumber || '').trim();
+        if (nextAcad && (db.users || []).some(u => u.id !== stu.id && u.academicNumber && u.academicNumber.toLowerCase() === nextAcad.toLowerCase())) {
+          return sendJson(res, 409, { error: 'الرقم الأكاديمي مسجل بالفعل لحساب آخر.' });
+        }
+        stu.academicNumber = nextAcad;
+      }
+      if (body.phone !== undefined) stu.phone = String(body.phone || '').trim();
+      if (body.level !== undefined) stu.level = Math.max(1, Math.min(4, Number(body.level) || 1));
+      if (body.status === 'active' || body.status === 'disabled') stu.status = body.status;
+      addAudit(db, activeAdmin?.email, `تحديث بيانات الطالب: ${stu.email}`, `Updated student profile: ${stu.email}`);
+      writeLocalDb(db);
+      return sendJson(res, 200, { student: sanitizeUser(stu) });
     }
 
     if (pathname === '/api/v1/admin/admins' && req.method === 'POST') {

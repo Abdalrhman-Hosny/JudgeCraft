@@ -6,15 +6,16 @@ const translations = {
     roleStudent: 'Student',
     roleMembers: 'University Members',
     roleMembersSub: 'Admin / Academic',
-    loginUserPh: 'Username or Email',
+    loginUserPh: 'Academic Number or Email',
     loginPassPh: 'Password',
     forgotPass: 'Forgot password?',
     loginBtn: 'Login',
     orLoginWith: 'Or login with',
     registerTitle: 'Sign Up',
     studentAccountsOnly: 'Student accounts only',
-    regUserPh: 'Full Name / Username',
-    regEmailPh: 'Email Address',
+    regUserPh: 'Full Name (English)',
+    regAcadPh: 'Academic Number (e.g. 2320324)',
+    regPhonePh: 'Phone Number',
     universityLabel: 'University',
     universityPh: 'Select your university',
     uniBatu: 'Borg Al Arab Technological University',
@@ -49,15 +50,16 @@ const translations = {
     roleStudent: 'طالب',
     roleMembers: 'أعضاء الجامعة',
     roleMembersSub: 'إداري / أكاديمي',
-    loginUserPh: 'اسم المستخدم أو البريد الإلكتروني',
+    loginUserPh: 'الرقم الأكاديمي أو البريد الإلكتروني',
     loginPassPh: 'كلمة المرور',
     forgotPass: 'نسيت كلمة المرور؟',
     loginBtn: 'تسجيل الدخول',
     orLoginWith: 'أو تسجيل الدخول عبر',
     registerTitle: 'إنشاء حساب',
     studentAccountsOnly: 'حسابات الطلاب فقط',
-    regUserPh: 'الاسم بالكامل / اسم المستخدم',
-    regEmailPh: 'البريد الإلكتروني',
+    regUserPh: 'الاسم بالكامل (بالإنجليزية)',
+    regAcadPh: 'الرقم الأكاديمي (مثال: 2320324)',
+    regPhonePh: 'رقم التليفون',
     universityLabel: 'الجامعة',
     universityPh: 'اختر جامعتك',
     uniBatu: 'جامعة برج العرب التكنولوجية',
@@ -240,19 +242,47 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   }
 });
 
+let studentEmailDomain = 'judgecraftbatechu.com';
+
+async function loadPublicConfig() {
+  try {
+    const res = await fetch('/api/v1/public/config');
+    if (res.ok) {
+      const data = await res.json();
+      if (data.studentEmailDomain) studentEmailDomain = data.studentEmailDomain;
+      updateRegEmailPreview();
+    }
+  } catch (_) {}
+}
+
+function updateRegEmailPreview() {
+  const previewEl = document.getElementById('regEmailPreview');
+  const acadEl = document.getElementById('regAcademicNumber');
+  if (!previewEl || !acadEl) return;
+  const val = acadEl.value.trim().toLowerCase();
+  const ar = currentLang === 'ar';
+  previewEl.textContent = val
+    ? (ar ? `بريدك الجامعي: ${val}@${studentEmailDomain}` : `Your account email: ${val}@${studentEmailDomain}`)
+    : (ar ? `سيتم إنشاء إيميلك تلقائياً بصيغة: الرقم@${studentEmailDomain}` : `Email will be: <academic_id>@${studentEmailDomain}`);
+}
+
+document.getElementById('regAcademicNumber')?.addEventListener('input', updateRegEmailPreview);
+
 document.getElementById('registerForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   clearFormErrors('Reg');
   const ar = currentLang === 'ar';
   const nameEl = document.getElementById('regUsername');
-  const emailEl = document.getElementById('regEmail');
+  const acadEl = document.getElementById('regAcademicNumber');
+  const phoneEl = document.getElementById('regPhone');
   const uniEl = document.getElementById('universitySelect');
   const levelEl = document.getElementById('initialLevel');
   const passEl = document.getElementById('regPassword');
   const ansEl = document.getElementById('regChallengeAns');
 
   const name = nameEl.value.trim();
-  const email = emailEl.value.trim();
+  const academicNumber = acadEl ? acadEl.value.trim() : '';
+  const phone = phoneEl ? phoneEl.value.trim() : '';
   const university = uniEl ? uniEl.value : '';
   const level = levelEl ? Number(levelEl.value) : 1;
   const password = passEl.value;
@@ -266,8 +296,12 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
     setFieldError('errRegUsername', ar ? 'يرجى كتابة الاسم بالإنجليزية فقط.' : 'Please enter your name in English letters only.', nameEl);
     hasErr = true;
   }
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    setFieldError('errRegEmail', ar ? 'برجاء إدخال بريد إلكتروني صحيح.' : 'Please enter a valid email address.', emailEl);
+  if (!academicNumber || !/^[A-Za-z0-9_-]{3,32}$/.test(academicNumber)) {
+    setFieldError('errRegAcademicNumber', ar ? 'برجاء إدخال الرقم الأكاديمي بشكل صحيح.' : 'Please enter a valid academic number.', acadEl);
+    hasErr = true;
+  }
+  if (!phone || !/^[0-9+\-\s]{7,20}$/.test(phone)) {
+    setFieldError('errRegPhone', ar ? 'برجاء إدخال رقم تليفون صحيح.' : 'Please enter a valid phone number.', phoneEl);
     hasErr = true;
   }
   if (!university) {
@@ -288,15 +322,17 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
     const res = await fetch('/api/v1/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, password, university, level, challengeToken: regChallengeToken, challengeAnswer })
+      body: JSON.stringify({ name, academicNumber, phone, password, university, level, challengeToken: regChallengeToken, challengeAnswer })
     });
     const data = await res.json();
     if (!res.ok) {
       if (data.field === 'challenge') {
         setFieldError('errRegChallenge', data.error, null);
         loadBotChallenge('register');
-      } else if (data.field === 'email') {
-        setFieldError('errRegEmail', data.error, emailEl);
+      } else if (data.field === 'academicNumber' || data.field === 'email') {
+        setFieldError('errRegAcademicNumber', data.error, acadEl);
+      } else if (data.field === 'phone') {
+        setFieldError('errRegPhone', data.error, phoneEl);
       } else {
         setFieldError('errRegGeneral', data.error || (ar ? 'فشل إنشاء الحساب' : 'Registration failed'), null);
       }
@@ -309,8 +345,8 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
   }
 });
 
+loadPublicConfig();
 loadBotChallenge('login');
 loadBotChallenge('register');
 applyLanguage(localStorage.getItem('judge_lang') || 'en');
-
-applyLanguage('en');
+updateRegEmailPreview();

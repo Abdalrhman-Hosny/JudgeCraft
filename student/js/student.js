@@ -1413,6 +1413,20 @@ async function renderStudentPage(pageKey) {
               <input id="stuAccName" type="text" value="${escapeHtml(u.name || '')}" required />
             </div>
             <div class="form-group">
+              <label for="stuAccPhone">${ar ? 'رقم التليفون' : 'Phone Number'}</label>
+              <input id="stuAccPhone" type="tel" value="${escapeHtml(u.phone || '')}" placeholder="010xxxxxxxx" />
+            </div>
+            <div class="form-group">
+              <label for="stuAccAcademic">${ar ? 'الرقم الأكاديمي' : 'Academic Number'}</label>
+              <input id="stuAccAcademic" type="text" value="${escapeHtml(u.academicNumber || '—')}" disabled readonly style="opacity:0.75; cursor:not-allowed;" />
+              <small class="field-hint">${ar ? 'لا يمكن تعديل الرقم الأكاديمي. تواصل مع الإدارة عند الحاجة.' : 'Academic number cannot be changed. Contact admin if needed.'}</small>
+            </div>
+            <div class="form-group">
+              <label for="stuAccEmail">${ar ? 'البريد الجامعي' : 'University Email'}</label>
+              <input id="stuAccEmail" type="email" value="${escapeHtml(u.email || '')}" disabled readonly style="opacity:0.75; cursor:not-allowed;" />
+              <small class="field-hint">${ar ? 'لا يمكن تعديله من حساب الطالب.' : 'Cannot be edited by student.'}</small>
+            </div>
+            <div class="form-group">
               <label for="stuAccNewPass">${ar ? 'كلمة المرور الجديدة (اختياري)' : 'New Password (Optional)'}</label>
               <input id="stuAccNewPass" type="password" placeholder="••••••" />
             </div>
@@ -1426,18 +1440,26 @@ async function renderStudentPage(pageKey) {
       document.getElementById('studentAccountForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = document.getElementById('stuAccName').value.trim();
+        const phone = document.getElementById('stuAccPhone').value.trim();
         const newPassword = document.getElementById('stuAccNewPass').value;
-        const res = await apiFetch('/api/v1/account/profile', {
-          method: 'PATCH',
-          body: JSON.stringify({ scope: 'student', name, newPassword: newPassword || undefined })
-        });
-        if (res.user) {
-          const sbName = document.getElementById('stuSidebarName');
-          const tbName = document.getElementById('stuTopbarName');
-          if (sbName) sbName.textContent = res.user.name;
-          if (tbName) tbName.textContent = res.user.name;
-          document.getElementById('stuAccNewPass').value = '';
-          document.getElementById('stuAccMsg').textContent = ar ? 'تم تحديث بيانات الحساب بنجاح.' : 'Account updated successfully.';
+        const msgEl = document.getElementById('stuAccMsg');
+        try {
+          const res = await apiFetch('/api/v1/account/profile', {
+            method: 'PATCH',
+            body: JSON.stringify({ scope: 'student', name, phone, newPassword: newPassword || undefined })
+          });
+          if (res.user) {
+            const sbName = document.getElementById('stuSidebarName');
+            const tbName = document.getElementById('stuTopbarName');
+            if (sbName) sbName.textContent = res.user.name;
+            if (tbName) tbName.textContent = res.user.name;
+            document.getElementById('stuAccNewPass').value = '';
+            msgEl.style.color = 'var(--primary)';
+            msgEl.textContent = ar ? 'تم تحديث بيانات الحساب بنجاح.' : 'Account updated successfully.';
+          }
+        } catch (err) {
+          msgEl.style.color = '#dc2626';
+          msgEl.textContent = err.message || (ar ? 'تعذر التحديث.' : 'Update failed.');
         }
       });
     }

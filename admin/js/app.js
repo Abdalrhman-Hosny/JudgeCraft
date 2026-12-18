@@ -1591,8 +1591,13 @@ function renderPage(pageKey) {
           </div>
 
           <div class="panel">
-            <h3 class="settings-card-title">${ar ? 'الأمان' : 'Security'}</h3>
+            <h3 class="settings-card-title">${ar ? 'الأمان والجامعة' : 'Security & University'}</h3>
             <div class="form-grid">
+              <div class="form-group">
+                <label for="collegeAbbrInput">${ar ? 'اختصار الجامعة (لنطاق إيميل الطلبة)' : 'University Abbreviation (Student Email Domain)'}</label>
+                <input id="collegeAbbrInput" type="text" placeholder="batechu" value="batechu" />
+                <small id="collegeAbbrPreview" class="field-hint">${ar ? 'نطاق الإيميل: @judgecraftbatechu.com' : 'Email domain: @judgecraftbatechu.com'}</small>
+              </div>
               <div class="form-group">
                 <label for="secSessionMins">${ar ? 'مدة الجلسة لكل الحسابات (دقيقة)' : 'Session Duration for All Accounts (mins)'}</label>
                 <input id="secSessionMins" type="number" min="5" value="60" />
@@ -1851,7 +1856,7 @@ function bindPageEvents(pageKey) {
               <div class="student-big-avatar">${escapeHtml(name.slice(0, 1))}</div>
               <div>
                 <h2 style="font-size:1.35rem; font-weight:800;">${escapeHtml(name)}</h2>
-                <p class="page-subtitle">${escapeHtml(stu.email || 'student@batu.edu.eg')} • ${ar ? `الرانك ${stu.rank}` : `Rank ${stu.rank}`} • ${Number(stu.points).toLocaleString()} ${ar ? 'نقطة' : 'pts'}</p>
+                <p class="page-subtitle">${escapeHtml(stu.email || '—')}${stu.academicNumber ? ` • ${ar ? 'الرقم الأكاديمي' : 'ID'}: ${escapeHtml(stu.academicNumber)}` : ''}${stu.phone ? ` • ${escapeHtml(stu.phone)}` : ''} • ${ar ? `الرانك ${stu.rank}` : `Rank ${stu.rank}`} • ${Number(stu.points).toLocaleString()} ${ar ? 'نقطة' : 'pts'}</p>
               </div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
@@ -1862,6 +1867,28 @@ function bindPageEvents(pageKey) {
             </div>
           </div>
           <div id="studentActionFeedback" class="field-hint" style="margin-top:10px; color:var(--primary); font-weight:700;"></div>
+        </div>
+
+        <div class="panel">
+          <h3 class="settings-card-title">${ar ? 'تعديل بيانات الطالب' : 'Edit Student Info'}</h3>
+          <form id="adminEditStudentForm" class="form-grid">
+            <div class="form-group">
+              <label for="editStuEmail">${ar ? 'البريد الإلكتروني' : 'Email'}</label>
+              <input id="editStuEmail" type="email" value="${escapeHtml(stu.email || '')}" required />
+            </div>
+            <div class="form-group">
+              <label for="editStuAcademic">${ar ? 'الرقم الأكاديمي' : 'Academic Number'}</label>
+              <input id="editStuAcademic" type="text" value="${escapeHtml(stu.academicNumber || '')}" />
+            </div>
+            <div class="form-group">
+              <label for="editStuPhone">${ar ? 'رقم التليفون' : 'Phone Number'}</label>
+              <input id="editStuPhone" type="tel" value="${escapeHtml(stu.phone || '')}" />
+            </div>
+            <div class="form-group full" style="flex-direction:row; align-items:center; gap:12px;">
+              <button type="submit" class="btn-primary">${ar ? 'حفظ التعديلات' : 'Save Changes'}</button>
+              <span id="adminEditStuMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
+            </div>
+          </form>
         </div>
 
         ${(() => {
@@ -1958,12 +1985,42 @@ function bindPageEvents(pageKey) {
       const moveBtn = document.getElementById('moveStudentLevelBtn');
       const resetBtn = document.getElementById('resetStudentPassBtn');
       const disableBtn = document.getElementById('toggleDisableStudentBtn');
+      const editStuForm = document.getElementById('adminEditStudentForm');
+
+      if (editStuForm) {
+        editStuForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const email = document.getElementById('editStuEmail').value.trim().toLowerCase();
+          const academicNumber = document.getElementById('editStuAcademic').value.trim();
+          const phone = document.getElementById('editStuPhone').value.trim();
+          const msgEl = document.getElementById('adminEditStuMsg');
+          const res = await apiJson(`/api/v1/admin/students/${encodeURIComponent(stu.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ email, academicNumber, phone })
+          });
+          if (res && res.student) {
+            stu = { ...stu, ...res.student };
+            students = students.map(s => (s.id === stu.id || Number(s.rank) === Number(stu.rank)) ? stu : s);
+            setStudentsStore(students);
+            renderStudentProfile();
+            const m2 = document.getElementById('adminEditStuMsg');
+            if (m2) m2.textContent = ar ? 'تم تحديث بيانات الطالب بنجاح.' : 'Student info updated successfully.';
+          } else if (msgEl) {
+            msgEl.style.color = '#dc2626';
+            msgEl.textContent = (res && res.error) ? res.error : (ar ? 'تعذر التحديث.' : 'Update failed.');
+          }
+        });
+      }
 
       if (moveBtn) {
-        moveBtn.addEventListener('click', () => {
+        moveBtn.addEventListener('click', async () => {
           const nextLv = prompt(ar ? 'أدخل رقم المستوى الجديد (1 إلى 4):' : 'Enter new level (1-4):', String(stu.level));
           const num = Number(nextLv);
           if (!num || num < 1 || num > 4) return;
+          await apiJson(`/api/v1/admin/students/${encodeURIComponent(stu.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ level: num })
+          });
           stu.level = num;
           students = students.map(s => Number(s.rank) === Number(stu.rank) ? stu : s);
           setStudentsStore(students);
@@ -1982,8 +2039,13 @@ function bindPageEvents(pageKey) {
       }
 
       if (disableBtn) {
-        disableBtn.addEventListener('click', () => {
-          stu.status = stu.status === 'disabled' ? 'active' : 'disabled';
+        disableBtn.addEventListener('click', async () => {
+          const nextStatus = stu.status === 'disabled' ? 'active' : 'disabled';
+          await apiJson(`/api/v1/admin/students/${encodeURIComponent(stu.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: nextStatus })
+          });
+          stu.status = nextStatus;
           students = students.map(s => Number(s.rank) === Number(stu.rank) ? stu : s);
           setStudentsStore(students);
           renderStudentProfile();
@@ -3795,12 +3857,24 @@ function bindPageEvents(pageKey) {
       `).join('');
     }
 
+    const abbrInput = document.getElementById('collegeAbbrInput');
+    const abbrPreview = document.getElementById('collegeAbbrPreview');
     const secSess = document.getElementById('secSessionMins');
     const aiEn = document.getElementById('aiHintsEnabled');
     const aiAfter = document.getElementById('aiHintAfter');
     const aiMax = document.getElementById('aiMaxHints');
     const aiDis = document.getElementById('aiDisableInContests');
 
+    const updateAbbrPreview = () => {
+      if (!abbrInput || !abbrPreview) return;
+      const clean = abbrInput.value.trim().toLowerCase().replace(/[^a-z0-9]/g, '') || 'batechu';
+      abbrPreview.textContent = ar ? `نطاق الإيميل: @judgecraft${clean}.com` : `Email domain: @judgecraft${clean}.com`;
+    };
+    if (abbrInput) {
+      abbrInput.value = settings.collegeAbbr || 'batechu';
+      updateAbbrPreview();
+      abbrInput.addEventListener('input', updateAbbrPreview);
+    }
     if (secSess) secSess.value = String(settings.sessionMinutes ?? 60);
     if (aiEn) aiEn.checked = !!settings.aiHintsEnabled;
     if (aiAfter) aiAfter.value = String(settings.hintAfterAttempts ?? 3);
@@ -3810,9 +3884,13 @@ function bindPageEvents(pageKey) {
     const form = document.getElementById('collegeSettingsForm');
     const msg = document.getElementById('collegeSettingsMsg');
     if (form) {
-      form.addEventListener('submit', (e) => {
+      form.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const cleanAbbr = (abbrInput ? abbrInput.value : 'batechu').trim().toLowerCase().replace(/[^a-z0-9]/g, '') || 'batechu';
+        if (abbrInput) abbrInput.value = cleanAbbr;
+        updateAbbrPreview();
         settings = {
+          collegeAbbr: cleanAbbr,
           languages: Array.from(document.querySelectorAll('input[name="allowedLang"]:checked')).map(cb => cb.value),
           sessionMinutes: Number(secSess ? secSess.value : 60) || 60,
           aiHintsEnabled: aiEn ? aiEn.checked : true,
@@ -3821,6 +3899,7 @@ function bindPageEvents(pageKey) {
           disableHintsInContests: aiDis ? aiDis.checked : true
         };
         writeJsonStorage(STORAGE_KEYS.collegeSettings, settings);
+        await apiJson('/api/v1/admin/settings', { method: 'PUT', body: JSON.stringify(settings) });
         if (msg) msg.textContent = ar ? 'تم حفظ إعدادات الكلية بنجاح.' : 'College settings saved successfully.';
       });
     }
