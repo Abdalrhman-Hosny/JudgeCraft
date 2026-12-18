@@ -3922,7 +3922,16 @@ function bindPageEvents(pageKey) {
           body: JSON.stringify({ scope: 'admin', name, newPassword: newPassword || undefined })
         });
         if (res && res.user) {
+          window.__currentAdmin = res.user;
           document.querySelectorAll('.ta-profile-name, .greeting-name').forEach(el => { el.textContent = res.user.name; });
+          const adminsList = readJsonStorage(STORAGE_KEYS.admins, []);
+          const updatedAdmins = adminsList.map(a =>
+            (a.id === res.user.id || String(a.email || '').toLowerCase() === String(res.user.email || '').toLowerCase())
+              ? { ...a, name: res.user.name, nameEn: res.user.name }
+              : a
+          );
+          writeJsonStorage(STORAGE_KEYS.admins, updatedAdmins);
+          if (typeof window.__renderAdminMobileNav === 'function') window.__renderAdminMobileNav();
           document.getElementById('adminNewPassword').value = '';
           if (adminAccMsg) adminAccMsg.textContent = ar ? 'تم تحديث بيانات حساب الأدمن بنجاح.' : 'Admin account updated successfully.';
         } else if (adminAccMsg) {
