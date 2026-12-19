@@ -161,7 +161,7 @@ function checkAndNotifyStartedContests(db, tgSender) {
         } else {
           const token = String(process.env.TELEGRAM_BOT_TOKEN || db?.collegeSettings?.telegramBotToken || '').trim();
           if (token) {
-            const text = `🔔 ${startNtf.title}\n\n${startNtf.message}`;
+            const text = `🔔 ${startNtf.titleEn || startNtf.title}\n\n${startNtf.messageEn || startNtf.message}`;
             for (const stu of (db.users || [])) {
               if (stu.role === 'student' && stu.telegramLinked && stu.telegramChatId && stu.status !== 'disabled') {
                 fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -183,7 +183,7 @@ function checkAndNotifyStartedContests(db, tgSender) {
         const token = String(process.env.TELEGRAM_BOT_TOKEN || db?.collegeSettings?.telegramBotToken || '').trim();
         const regIds = new Set(c.registeredUserIds || []);
         if (token && regIds.size) {
-          const tgText = `🔒 بدأت فترة التجميد (Blind Mode) في مسابقة: ${c.title}\n\nتم تثبيت لوحة النتائج المباشرة عند آخر ترتيب قبل التجميد حتى نهاية المسابقة.`;
+          const tgText = `🔒 Blind Mode Started\nContest: ${c.title}\n\nThe live scoreboard is now frozen at its last snapshot until the contest ends.`;
           for (const stu of (db.users || [])) {
             if (stu.role === 'student' && regIds.has(stu.id) && stu.telegramLinked && stu.telegramChatId && stu.status !== 'disabled') {
               fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -715,7 +715,7 @@ async function pollTelegramUpdates(db) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             chat_id: msg.chat.id,
-            text: `✅ تم ربط حسابك في JudgeCraft بنجاح!\nالاسم: ${targetUser.name}\nالرقم الأكاديمي: ${targetUser.academicNumber || '—'}\n\nيمكنك الآن العودة للموقع والبدء.`
+            text: `✅ Your JudgeCraft account has been linked successfully!\nName: ${targetUser.nameEn || targetUser.name}\nAcademic ID: ${targetUser.academicNumber || '—'}\n\nYou can now return to the portal and get started.`
           })
         });
       } catch (_) {}
@@ -746,7 +746,9 @@ async function sendTelegramNotification(db, ntf) {
     && (!targetLevel || Number(u.level) === targetLevel)
   );
   if (!recipients.length) return;
-  const text = `🔔 ${ntf.title || 'إشعار جديد'}\n\n${ntf.message || ''}`.trim();
+  const tgTitle = ntf.titleEn || ntf.title || 'New Notification';
+  const tgBody = ntf.telegramText || ntf.messageEn || ntf.message || '';
+  const text = ntf.telegramText ? tgBody.trim() : `🔔 ${tgTitle}\n\n${tgBody}`.trim();
   for (const stu of recipients) {
     fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
@@ -1926,6 +1928,8 @@ function buildContestStandings(db, contest) {
       else db.problems.unshift(prob);
       addAudit(db, activeAdmin?.email, `حفظ/نشر المسألة: ${prob.titleAr}`);
       if (prob.status === 'published' && db.notifSettings?.onNewProblem) {
+        const probName = prob.titleEn || prob.titleAr || 'New Problem';
+        const topicEn = prob.topicEn || prob.topicAr || 'General';
         const autoNtf = {
           id: 'ntf-' + Date.now(),
           kind: 'auto',
@@ -1933,8 +1937,9 @@ function buildContestStandings(db, contest) {
           senderName: activeAdmin?.name || '',
           title: 'مسألة جديدة',
           titleEn: 'New Problem',
-          message: `تمت إضافة مسألة جديدة في المستوى ${prob.level}: ${prob.titleAr}`,
-          messageEn: `A new problem was added in Level ${prob.level}: ${prob.titleEn || prob.titleAr}`,
+          message: `تمت إضافة مسألة جديدة في المستوى ${prob.level} (${topicEn}): ${probName}`,
+          messageEn: `New problem added:\nProblem: ${probName}\nLevel: Level ${prob.level}\nTopic: ${topicEn}`,
+          telegramText: `📌 New Problem Published\n\nProblem: ${probName}\nLevel: Level ${prob.level}\nTopic: ${topicEn}`,
           audience: `المستوى ${prob.level}`,
           audienceEn: `Level ${prob.level}`,
           timeAr: 'الآن',
@@ -2067,8 +2072,8 @@ function buildContestStandings(db, contest) {
           if (!u || !u.telegramLinked || !u.telegramChatId) continue;
           const r = rowByUid.get(uid);
           const tgText = r
-            ? `🏆 نتائج مسابقة: ${contest.title}\n\nترتيبك: #${r.rank}\nعدد المسائل المحلولة: ${r.solved}\nالوقت/الـ Penalty: ${r.penalty} دقيقة\n\n${topLines}`
-            : `🏆 نتائج مسابقة: ${contest.title}\n\n${topLines || 'تم اعتماد نتائج المسابقة.'}`;
+            ? `🏆 Contest Results: ${contest.title}\n\nYour Rank: #${r.rank}\nSolved: ${r.solved}\nTime / Penalty: ${r.penalty} min\n\n${topLines}`
+            : `🏆 Contest Results: ${contest.title}\n\n${topLines || 'Final contest results have been published.'}`;
           fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

@@ -76,29 +76,96 @@ function evaluateNatively(problem, language, sourceCode) {
 
     const cases = [];
     let maxMs = 0;
+    let maxMemMb = 0;
     const timeLimit = Number(problem.timeLimit) || 1000;
     const memMb = Number(problem.memoryLimit) || 256;
 
     for (const tc of tests) {
-      const start = Date.now();
       const runBin = language === 'Python' ? 'python3' : language === 'Java' ? 'java' : binPath;
       const runArgs = language === 'Python' ? [srcPath] : language === 'Java' ? ['-cp', tmpDir, 'Main'] : [];
-      const run = spawnSync(runBin, runArgs, {
-        input: tc.input || '',
-        encoding: 'utf8',
-        timeout: timeLimit,
-        cwd: tmpDir,
-        env: { PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', HOME: tmpDir }
-      });
-      const elapsed = Math.max(8, Date.now() - start);
-      maxMs = Math.max(maxMs, elapsed);
+      const cleanEnv = { PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', HOME: tmpDir };
 
-      if (run.error && run.error.code === 'ETIMEDOUT') {
-        cases.push({ index: tc.index, verdict: 'TLE', runtimeMs: timeLimit, memoryMb: 3 });
+      let timedOut = false;
+      let exitCode = 0;
+      let stdoutStr = '';
+      let stderrStr = '';
+      let elapsed = 0;
+      let memUsedMb = 0;
+
+      if (process.platform === 'linux') {
+        const pyRunner = [
+          'import json, resource, subprocess, sys, time',
+          'cmd = json.loads(sys.argv[1])',
+          'tlim = float(sys.argv[2]) / 1000.0',
+          'mlim_bytes = int(sys.argv[3]) * 1024 * 1024',
+          'lang = sys.argv[4]',
+          'stdin_data = sys.stdin.read()',
+          'def limit_mem():',
+          '  if lang in ("C", "C++", "Python"):',
+          '    try: resource.setrlimit(resource.RLIMIT_AS, (mlim_bytes, mlim_bytes))',
+          '    except Exception: pass',
+          't0 = time.perf_counter()',
+          'try:',
+          '  p = subprocess.run(cmd, input=stdin_data, text=True, capture_output=True, timeout=tlim, preexec_fn=limit_mem)',
+          '  dt = max(1, int(round((time.perf_counter() - t0) * 1000)))',
+          '  ru = resource.getrusage(resource.RUSAGE_CHILDREN)',
+          '  mb = max(1, int(round(ru.ru_maxrss / 1024.0)))',
+          '  print(json.dumps({"code": p.returncode, "to": False, "out": p.stdout, "err": p.stderr[:400], "ms": dt, "mb": mb}))',
+          'except subprocess.TimeoutExpired:',
+          '  ru = resource.getrusage(resource.RUSAGE_CHILDREN)',
+          '  mb = max(1, int(round(ru.ru_maxrss / 1024.0)))',
+          '  print(json.dumps({"code": -1, "to": True, "out": "", "err": "", "ms": int(sys.argv[2]), "mb": mb}))'
+        ].join('\n');
+
+        const wrap = spawnSync('python3', ['-c', pyRunner, JSON.stringify([runBin, ...runArgs]), String(timeLimit), String(memMb), language], {
+          input: tc.input || '',
+          encoding: 'utf8',
+          timeout: timeLimit + 2000,
+          cwd: tmpDir,
+          env: cleanEnv
+        });
+        try {
+          const parsed = JSON.parse((wrap.stdout || '').trim().split('\n').pop() || '{}');
+          timedOut = !!parsed.to;
+          exitCode = Number.isInteger(parsed.code) ? parsed.code : (wrap.status ?? 1);
+          stdoutStr = String(parsed.out || '');
+          stderrStr = String(parsed.err || '');
+          elapsed = Number(parsed.ms) || 1;
+          memUsedMb = Number(parsed.mb) || 1;
+        } catch (_) {
+          timedOut = Boolean(wrap.error && wrap.error.code === 'ETIMEDOUT');
+          exitCode = wrap.status ?? 1;
+          stdoutStr = wrap.stdout || '';
+          stderrStr = wrap.stderr || '';
+          elapsed = timeLimit;
+          memUsedMb = 1;
+        }
+      } else {
+        const t0 = process.hrtime.bigint();
+        const run = spawnSync(runBin, runArgs, {
+          input: tc.input || '',
+          encoding: 'utf8',
+          timeout: timeLimit,
+          cwd: tmpDir,
+          env: cleanEnv
+        });
+        elapsed = Math.max(1, Math.round(Number(process.hrtime.bigint() - t0) / 1e6));
+        timedOut = Boolean(run.error && run.error.code === 'ETIMEDOUT');
+        exitCode = (run.error || run.status !== 0) ? (run.status || 1) : 0;
+        stdoutStr = run.stdout || '';
+        stderrStr = run.stderr || run.error?.message || '';
+        memUsedMb = 0;
+      }
+
+      maxMs = Math.max(maxMs, elapsed);
+      maxMemMb = Math.max(maxMemMb, memUsedMb);
+
+      if (timedOut) {
+        cases.push({ index: tc.index, verdict: 'TLE', runtimeMs: timeLimit, memoryMb: memUsedMb });
         return {
           verdict: 'TLE',
           runtimeMs: timeLimit,
-          memoryMb: 3,
+          memoryMb: memUsedMb,
           failedTest: tc.index,
           failedLabel: tc.label || 'تجاوز الوقت المسموح',
           actualOutput: '',
@@ -108,46 +175,46 @@ function evaluateNatively(problem, language, sourceCode) {
         };
       }
 
-      if (run.error || run.status !== 0) {
-        const verdict = run.status === 137 ? 'MLE' : 'RE';
-        cases.push({ index: tc.index, verdict, runtimeMs: elapsed, memoryMb: verdict === 'MLE' ? memMb : 4 });
+      if (exitCode !== 0) {
+        const verdict = (exitCode === 137 || memUsedMb > memMb) ? 'MLE' : 'RE';
+        cases.push({ index: tc.index, verdict, runtimeMs: elapsed, memoryMb: memUsedMb });
         return {
           verdict,
           runtimeMs: elapsed,
-          memoryMb: verdict === 'MLE' ? memMb : 4,
+          memoryMb: memUsedMb,
           failedTest: tc.index,
           failedLabel: verdict === 'MLE' ? 'تجاوز الذاكرة' : 'خطأ أثناء التشغيل (Runtime Error)',
-          actualOutput: (run.stderr || run.error?.message || '').slice(0, 300),
+          actualOutput: stderrStr.slice(0, 300),
           expectedOutput: tc.visible ? (tc.expected || '') : '',
           failedInput: tc.visible ? (tc.input || '') : '',
           cases
         };
       }
 
-      const normActual = normalizeOutput(run.stdout || '', problem.compareMode || 'trim');
+      const normActual = normalizeOutput(stdoutStr, problem.compareMode || 'trim');
       const normExpected = normalizeOutput(tc.expected || '', problem.compareMode || 'trim');
       if (normActual !== normExpected) {
-        cases.push({ index: tc.index, verdict: 'WA', runtimeMs: elapsed, memoryMb: 3 });
+        cases.push({ index: tc.index, verdict: 'WA', runtimeMs: elapsed, memoryMb: memUsedMb });
         return {
           verdict: 'WA',
           runtimeMs: elapsed,
-          memoryMb: 3,
+          memoryMb: memUsedMb,
           failedTest: tc.index,
           failedLabel: tc.visible ? 'مثال ظاهر' : (tc.label || 'اختبار مخفي'),
-          actualOutput: tc.visible ? (run.stdout || '').trim() : '',
+          actualOutput: tc.visible ? stdoutStr.trim() : '',
           expectedOutput: tc.visible ? (tc.expected || '').trim() : '',
           failedInput: tc.visible ? (tc.input || '') : '',
           cases
         };
       }
 
-      cases.push({ index: tc.index, verdict: 'AC', runtimeMs: elapsed, memoryMb: 3 });
+      cases.push({ index: tc.index, verdict: 'AC', runtimeMs: elapsed, memoryMb: memUsedMb });
     }
 
     return {
       verdict: 'AC',
       runtimeMs: maxMs,
-      memoryMb: 3,
+      memoryMb: maxMemMb,
       failedTest: null,
       failedLabel: '',
       actualOutput: '',

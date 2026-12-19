@@ -2675,11 +2675,14 @@ function bindPageEvents(pageKey) {
           : (ar ? 'مسودة' : 'Draft');
         statusPill.className = (existingProb && statusVal === 'published') ? 'pill-ok' : 'pill-neutral';
       }
+      if (statusVal === 'published') {
+        editingProblemId = null;
+        setActiveNav('problems');
+        return;
+      }
       const msg = document.getElementById('problemSavedMsg');
       if (msg) {
-        msg.textContent = statusVal === 'published'
-          ? (ar ? `تم نشر المسألة "${title}" بنجاح.` : `Published problem "${title}".`)
-          : (ar ? `تم حفظ "${title}" كمسودة.` : `Saved "${title}" as draft.`);
+        msg.textContent = ar ? `تم حفظ "${title}" كمسودة.` : `Saved "${title}" as draft.`;
       }
     }
 
