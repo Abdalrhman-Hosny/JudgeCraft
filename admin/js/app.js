@@ -506,11 +506,11 @@ function renderPage(pageKey) {
         <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'المستوى 4' : 'Level 4'}</span><strong class="student-kpi-val" id="repLv4Students">0</strong></div>
       </div>
 
-      <div class="two-col-equal" style="margin-bottom:16px;">
-        <div class="panel rep-card" style="margin-bottom:0;">
+      <div class="two-col-equal" style="margin-bottom:16px; align-items:stretch;">
+        <div class="panel rep-card" style="margin-bottom:0; height:100%; justify-content:flex-start;">
           <h3 class="rep-card-title">${ar ? 'ملخص النشاط في الفترة' : 'Period Activity Summary'}</h3>
           <p class="field-hint" id="repPeriodSubtitle" style="margin-bottom:10px;"></p>
-          <div class="rep-list-rows">
+          <div class="rep-list-rows" style="flex:1; justify-content:space-between;">
             <div class="rep-kv-row"><span>${ar ? 'إجمالي تسليمات الأكواد' : 'Total Code Submissions'}</span><strong id="repPeriodAttempts">0</strong></div>
             <div class="rep-kv-row"><span>${ar ? 'نسبة القبول (AC)' : 'Acceptance Rate (AC)'}</span><strong id="repPeriodAcRate">0%</strong></div>
             <div class="rep-kv-row" id="repZeroSubsRow" role="button" tabindex="0" style="cursor:pointer;" title="${ar ? 'اضغط لعرض الطلبة' : 'Click to view students'}">
@@ -520,9 +520,9 @@ function renderPage(pageKey) {
           </div>
         </div>
 
-        <div class="panel rep-card" style="margin-bottom:0;">
+        <div class="panel rep-card" style="margin-bottom:0; height:100%; justify-content:flex-start;">
           <h3 class="rep-card-title">${ar ? 'اللغات المستخدمة في الحلول الناجحة (AC)' : 'Languages in Accepted Solutions'}</h3>
-          <div class="rep-lang-list" id="repLanguagesList"></div>
+          <div class="rep-lang-list" id="repLanguagesList" style="flex:1;"></div>
         </div>
       </div>
 
