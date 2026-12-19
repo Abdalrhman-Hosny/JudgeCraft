@@ -1335,6 +1335,14 @@ async function renderStudentPage(pageKey) {
       function buildScoreboardHtml(sb) {
         const sbProbs = (sb && sb.problems && sb.problems.length) ? sb.problems : probs;
         const rows = (sb && sb.rows) || [];
+        if (sb && sb.frozen) {
+          return `
+            <div class="panel" style="margin-bottom:0; text-align:center; padding:24px;">
+              <h3 class="settings-card-title" style="margin-bottom:8px;">${ar ? 'لوحة النتائج مجمدة حالياً' : 'Scoreboard Currently Frozen'}</h3>
+              <p class="page-subtitle" style="margin:0;">${ar ? 'تم إخفاء الترتيب مؤقتاً حسب توقيت التجميد المحدد من إدارة المسابقة.' : 'Standings are hidden according to the contest freeze schedule.'}</p>
+            </div>
+          `;
+        }
         return `
           <div class="panel" style="margin-bottom:0; overflow-x:auto;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
@@ -1388,11 +1396,10 @@ async function renderStudentPage(pageKey) {
           <div>
             <button type="button" class="back-link-btn" id="backToContestsBtn">${ar ? '← المسابقات' : '← Contests'}</button>
             <h1 class="page-title">${escapeHtml(ar ? contest.title : (contest.titleEn || contest.title))}</h1>
-            <p class="page-subtitle">${escapeHtml(formatContestLevel(contest.level, ar))} • ${ar ? `الـ Penalty ${contest.penalty || 20} دقيقة` : `Penalty ${contest.penalty || 20} mins`}</p>
+            <p class="page-subtitle">${escapeHtml(formatContestLevel(contest.level, ar))}</p>
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             ${(activeProb || state.contestScoreboardView) ? `<button type="button" class="btn-outline" id="toggleContestScoreboardBtn">${state.contestScoreboardView ? (ar ? '← العودة للمسائل' : '← Back to Problems') : (ar ? 'عرض لوحة النتائج' : 'View Scoreboard')}</button>` : ''}
-            <span class="pill-warn">${escapeHtml(liveLeftTxt)}</span>
           </div>
         </div>
 
@@ -1482,30 +1489,32 @@ async function renderStudentPage(pageKey) {
           </div>
         `}
 
-        <div class="panel">
-          <h3 class="settings-card-title">${ar ? 'اسأل الحكم' : 'Ask the Judge'}</h3>
-          <form id="askJudgeForm" class="settings-stack" style="margin-bottom:16px;">
-            <div class="form-group">
-              <label for="askProbCode">${ar ? 'المسألة' : 'Problem'}</label>
-              <select id="askProbCode">
-                ${probs.map(pr => `<option value="${escapeHtml(pr.code)}" ${activeProb && activeProb.code === pr.code ? 'selected' : ''}>${escapeHtml(pr.code)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="askQuestionText">${ar ? 'سؤالك' : 'Your Question'}</label>
-              <textarea id="askQuestionText" rows="3" required placeholder="${ar ? 'اكتب سؤالك عن المسألة' : 'Write your question about the problem'}"></textarea>
-            </div>
-            <button type="submit" class="btn-primary" style="align-self:flex-start;">${ar ? 'إرسال السؤال' : 'Send Question'}</button>
-          </form>
+        ${(activeProb && !state.contestScoreboardView) ? `
+          <div class="panel">
+            <h3 class="settings-card-title">${ar ? 'اسأل الحكم' : 'Ask the Judge'}</h3>
+            <form id="askJudgeForm" class="settings-stack" style="margin-bottom:16px;">
+              <div class="form-group">
+                <label for="askProbCode">${ar ? 'المسألة' : 'Problem'}</label>
+                <select id="askProbCode">
+                  ${probs.map(pr => `<option value="${escapeHtml(pr.code)}" ${activeProb && activeProb.code === pr.code ? 'selected' : ''}>${escapeHtml(pr.code)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="askQuestionText">${ar ? 'سؤالك' : 'Your Question'}</label>
+                <textarea id="askQuestionText" rows="3" required placeholder="${ar ? 'اكتب سؤالك عن المسألة' : 'Write your question about the problem'}"></textarea>
+              </div>
+              <button type="submit" class="btn-primary" style="align-self:flex-start;">${ar ? 'إرسال السؤال' : 'Send Question'}</button>
+            </form>
 
-          <h4 style="margin-bottom:8px;">${ar ? 'ردود الحكم' : 'Judge Replies'}</h4>
-          ${(contest.questions || []).map(q => `
-            <div class="resource-row">
-              <span><strong>${escapeHtml(q.problem)}:</strong> ${escapeHtml(q.question)}</span>
-              <span class="${q.answered ? 'pill-ok' : 'pill-warn'}">${q.answered ? `${ar ? 'الرد:' : 'Reply:'} ${escapeHtml(q.reply)}` : (ar ? 'بانتظار الرد' : 'Pending')}</span>
-            </div>
-          `).join('') || `<p class="field-hint">${ar ? 'لا توجد أسئلة بعد.' : 'No questions yet.'}</p>`}
-        </div>
+            <h4 style="margin-bottom:8px;">${ar ? 'ردود الحكم' : 'Judge Replies'}</h4>
+            ${(contest.questions || []).map(q => `
+              <div class="resource-row">
+                <span><strong>${escapeHtml(q.problem)}:</strong> ${escapeHtml(q.question)}</span>
+                <span class="${q.answered ? 'pill-ok' : 'pill-warn'}">${q.answered ? `${ar ? 'الرد:' : 'Reply:'} ${escapeHtml(q.reply)}` : (ar ? 'بانتظار الرد' : 'Pending')}</span>
+              </div>
+            `).join('') || `<p class="field-hint">${ar ? 'لا توجد أسئلة بعد.' : 'No questions yet.'}</p>`}
+          </div>
+        ` : ''}
       `;
 
       window.__refreshLiveStandings = async () => {
@@ -1525,7 +1534,12 @@ async function renderStudentPage(pageKey) {
       }, 5000);
 
       document.getElementById('toggleContestScoreboardBtn')?.addEventListener('click', () => {
-        state.contestScoreboardView = !state.contestScoreboardView;
+        if (state.contestScoreboardView) {
+          state.contestScoreboardView = false;
+          state.contestProblemCode = null;
+        } else {
+          state.contestScoreboardView = true;
+        }
         renderStudentPage('contest-live');
       });
       document.getElementById('backToContestsBtn')?.addEventListener('click', () => {

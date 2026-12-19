@@ -1123,13 +1123,20 @@ function buildContestStandings(db, contest) {
   }).sort((a, b) => (b.solved - a.solved) || (a.penalty - b.penalty) || a.name.localeCompare(b.name));
 
   rows.forEach((r, idx) => { r.rank = idx + 1; });
+  const freezeDate = contest.endDate || contest.date || contest.startDate;
+  const freezeMs = (freezeDate && contest.freezeTime) ? Date.parse(`${freezeDate}T${contest.freezeTime}:00`) : NaN;
+  const isEnded = contest.status === 'ended' || (!Number.isNaN(Date.parse(`${freezeDate}T${contest.endTime || ''}:00`)) && Date.now() >= Date.parse(`${freezeDate}T${contest.endTime || ''}:00`));
+  const isFrozen = !isEnded && !Number.isNaN(freezeMs) && Date.now() >= freezeMs;
+
   return {
     contestId: contest.id,
     title: contest.title,
     penaltyPerWrong,
+    frozen: isFrozen,
+    freezeTime: contest.freezeTime || '',
     problems: probs.map(p => ({ code: p.code, title: p.title })),
     firstSolveByCode,
-    rows
+    rows: isFrozen ? [] : rows
   };
 }
 
