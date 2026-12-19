@@ -944,6 +944,10 @@ function renderPage(pageKey) {
             <label for="topicDependsInput">${ar ? 'يعتمد على' : 'Depends On'}</label>
             <input id="topicDependsInput" type="text" placeholder="${ar ? 'مثال: رياضيات ومحاكاة أو —' : 'e.g., Math & Simulation or —'}" />
           </div>
+          <div class="form-group full">
+            <label for="topicOutcomeInput">${ar ? 'ماذا سيتعلم الطالب بعد هذا التوبيك؟' : 'What will the student learn after this topic?'}</label>
+            <textarea id="topicOutcomeInput" rows="2" placeholder="${ar ? 'وصف المهارات اللي هيكتسبها الطالب بعد إتمام التوبيك...' : 'Describe what the student will be able to do after finishing this topic...'}"></textarea>
+          </div>
           <div class="form-group full" style="flex-direction:row; gap:10px; align-items:center;">
             <button type="submit" class="btn-primary">${ar ? 'حفظ التوبيك' : 'Save Topic'}</button>
             <button type="button" class="btn-outline" id="cancelTopicFormBtn">${ar ? 'إلغاء' : 'Cancel'}</button>
@@ -1012,6 +1016,10 @@ function renderPage(pageKey) {
             <div class="form-group">
               <label for="resUrlInput">${ar ? 'الرابط' : 'Link'}</label>
               <input id="resUrlInput" type="url" required placeholder="https://" />
+            </div>
+            <div class="form-group">
+              <label for="resDescInput">${ar ? 'وصف المصدر (اختياري)' : 'Description (Optional)'}</label>
+              <input id="resDescInput" type="text" placeholder="${ar ? 'نبذة مختصرة عما يشرحه المصدر...' : 'Brief description of what this resource covers...'}" />
             </div>
             <div class="form-group">
               <label for="resTypeSelect">${ar ? 'النوع' : 'Type'}</label>
@@ -2651,6 +2659,8 @@ function bindPageEvents(pageKey) {
         document.getElementById('topicNameInput').value = '';
         document.getElementById('topicLevelInput').value = String(selectedTopicsLevel);
         document.getElementById('topicDependsInput').value = '';
+        const outInp = document.getElementById('topicOutcomeInput');
+        if (outInp) outInp.value = '';
         newPanel.style.display = newPanel.style.display === 'none' ? 'block' : 'none';
       });
     }
@@ -2698,6 +2708,8 @@ function bindPageEvents(pageKey) {
               document.getElementById('topicNameInput').value = target.nameAr;
               document.getElementById('topicLevelInput').value = String(target.level);
               document.getElementById('topicDependsInput').value = target.dependsOnAr === '—' ? '' : target.dependsOnAr;
+              const outInp = document.getElementById('topicOutcomeInput');
+              if (outInp) outInp.value = ar ? (target.outcomeAr || target.outcomeEn || '') : (target.outcomeEn || target.outcomeAr || '');
               newPanel.style.display = 'block';
             });
           });
@@ -2729,20 +2741,32 @@ function bindPageEvents(pageKey) {
 
       if (resList) {
         const resArr = activeTopic.resources || [];
-        resList.innerHTML = resArr.length
-          ? resArr.map(r => `
-            <div class="resource-row">
-              <div>
-                <strong>${typeMap[r.type] || r.type}:</strong>
-                <a href="${escapeHtml(r.url || '#')}" target="_blank" rel="noopener" style="color:var(--primary); text-decoration:none; font-weight:700;">${escapeHtml(r.title)}</a>
+        const outcomeTxt = ar ? (activeTopic.outcomeAr || activeTopic.outcomeEn || '') : (activeTopic.outcomeEn || activeTopic.outcomeAr || '');
+        const outcomeBanner = outcomeTxt
+          ? `<div style="padding:10px 12px; border-radius:10px; background:var(--surface-soft); border:1px solid var(--border); margin-bottom:12px;">
+               <div style="font-size:0.78rem; font-weight:800; color:var(--primary); margin-bottom:4px;">${ar ? 'ماذا سيتعلم الطالب:' : 'Learning Outcome:'}</div>
+               <div style="font-size:0.86rem; line-height:1.6;">${escapeHtml(outcomeTxt)}</div>
+             </div>`
+          : '';
+        resList.innerHTML = outcomeBanner + (resArr.length
+          ? resArr.map(r => {
+              const rDesc = ar ? (r.descAr || r.descEn || r.desc || '') : (r.descEn || r.descAr || r.desc || '');
+              return `
+            <div class="resource-row" style="align-items:flex-start;">
+              <div style="flex:1; min-width:0;">
+                <div>
+                  <strong>${typeMap[r.type] || r.type}:</strong>
+                  <a href="${escapeHtml(r.url || '#')}" target="_blank" rel="noopener" style="color:var(--primary); text-decoration:none; font-weight:700;">${escapeHtml(r.title)}</a>
+                </div>
+                ${rDesc ? `<div class="field-hint" style="margin-top:3px;">${escapeHtml(rDesc)}</div>` : ''}
               </div>
-              <div style="display:flex; align-items:center; gap:8px;">
+              <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                 <span class="${r.paid ? 'pill-warn' : 'pill-ok'}">${r.paid ? (ar ? 'مدفوع' : 'Paid') : (ar ? 'مجاني' : 'Free')}</span>
                 <button type="button" class="prob-action-link delete del-res-btn" data-res-id="${r.id}">×</button>
               </div>
-            </div>
-          `).join('')
-          : `<p class="field-hint">${ar ? 'لا توجد مصادر مضافة بعد.' : 'No resources added yet.'}</p>`;
+            </div>`;
+            }).join('')
+          : `<p class="field-hint">${ar ? 'لا توجد مصادر مضافة بعد.' : 'No resources added yet.'}</p>`);
 
         resList.querySelectorAll('.del-res-btn').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -2798,10 +2822,20 @@ function bindPageEvents(pageKey) {
         const name = document.getElementById('topicNameInput').value.trim();
         const lv = Number(document.getElementById('topicLevelInput').value) || 2;
         const dep = document.getElementById('topicDependsInput').value.trim() || '—';
+        const outcome = (document.getElementById('topicOutcomeInput')?.value || '').trim();
         if (!name) return;
 
         if (editingTopicId) {
-          topicsStore = topicsStore.map(t => t.id === editingTopicId ? { ...t, nameAr: name, nameEn: name, level: lv, dependsOnAr: dep, dependsOnEn: dep } : t);
+          topicsStore = topicsStore.map(t => t.id === editingTopicId ? {
+            ...t,
+            nameAr: name,
+            nameEn: name,
+            level: lv,
+            dependsOnAr: dep,
+            dependsOnEn: dep,
+            outcomeAr: outcome || t.outcomeAr || '',
+            outcomeEn: outcome || t.outcomeEn || ''
+          } : t);
         } else {
           const sameLvCount = topicsStore.filter(t => Number(t.level) === lv).length;
           const newTop = {
@@ -2813,6 +2847,8 @@ function bindPageEvents(pageKey) {
             problemsCount: 0,
             dependsOnAr: dep,
             dependsOnEn: dep,
+            outcomeAr: outcome,
+            outcomeEn: outcome,
             resources: [],
             problems: []
           };
@@ -2835,10 +2871,11 @@ function bindPageEvents(pageKey) {
         if (!activeTopic) return;
         const title = document.getElementById('resTitleInput').value.trim();
         const url = document.getElementById('resUrlInput').value.trim();
+        const desc = (document.getElementById('resDescInput')?.value || '').trim();
         const type = document.getElementById('resTypeSelect').value;
         const paid = document.getElementById('resPaidCheck').checked;
         activeTopic.resources = activeTopic.resources || [];
-        activeTopic.resources.push({ id: 'res-' + Date.now(), type, title, url, paid });
+        activeTopic.resources.push({ id: 'res-' + Date.now(), type, title, url, descAr: desc, descEn: desc, paid });
         saveTopics();
         resForm.reset();
         renderTopicsView();

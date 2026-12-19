@@ -566,17 +566,20 @@ async function renderStudentPage(pageKey) {
         </div>
 
         <div class="form-grid" style="margin-bottom:16px;">
-          ${data.topics.length ? data.topics.map(t => `
+          ${data.topics.length ? data.topics.map(t => {
+            const outTxt = ar ? (t.outcomeAr || t.outcomeEn || '') : (t.outcomeEn || t.outcomeAr || '');
+            return `
             <div class="panel" style="margin-bottom:0;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                 <h3 class="settings-card-title" style="margin:0;">${escapeHtml(ar ? t.nameAr : t.nameEn)}</h3>
                 <span class="${t.pct >= 50 ? 'pill-ok' : t.pct > 0 ? 'pill-warn' : 'pill-neutral'}">${t.pct}%</span>
               </div>
               <div class="progress-track" style="margin-bottom:10px;"><div class="progress-fill" style="width:${t.pct}%;"></div></div>
+              ${outTxt ? `<p class="page-subtitle" style="font-size:0.82rem; line-height:1.55; margin-bottom:10px;">${escapeHtml(outTxt)}</p>` : ''}
               <p class="field-hint" style="margin-bottom:12px;">${ar ? `مسائل: ${t.solved} / ${t.total} • مصادر: ${t.resourcesCount}` : `Problems: ${t.solved} / ${t.total} • Resources: ${t.resourcesCount}`}</p>
               <button type="button" class="btn-outline enter-topic-btn" data-tid="${t.id}" style="width:100%;">${ar ? 'ادخل التوبيك' : 'Enter Topic'}</button>
-            </div>
-          `).join('') : ''}
+            </div>`;
+          }).join('') : ''}
         </div>
 
         <div class="panel" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
@@ -647,19 +650,30 @@ async function renderStudentPage(pageKey) {
           </div>
 
           <div>
+            ${(t.outcomeAr || t.outcomeEn) ? `
+              <div class="panel" style="border-inline-start:4px solid var(--primary);">
+                <h3 class="settings-card-title" style="margin-bottom:6px;">${ar ? 'ماذا ستتعلم بعد هذا التوبيك؟' : 'What You Will Learn'}</h3>
+                <p class="page-subtitle" style="line-height:1.7; margin:0;">${escapeHtml(ar ? (t.outcomeAr || t.outcomeEn) : (t.outcomeEn || t.outcomeAr))}</p>
+              </div>
+            ` : ''}
             <div class="panel">
               <h3 class="settings-card-title">${ar ? 'المصادر' : 'Resources'}</h3>
               <p class="field-hint" style="margin-bottom:10px; padding:8px 10px; border-radius:8px; background:var(--primary-soft); color:var(--primary); font-weight:600;">
                 ${ar ? 'ملاحظة: الملفات والمصادر المرفقة لتعلم هذا التوبيك مخصصة للغة C++ لأنها اللغة الشائعة في الـ Problem Solving.' : 'Note: Attached files and resources for this topic are in C++, as it is the standard language in problem solving.'}
               </p>
-              ${(t.resources || []).map(r => `
-                <div class="resource-row">
-                  <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener" style="color:var(--text-main); font-weight:700; text-decoration:none;">
-                    ${r.type === 'video' ? (ar ? 'فيديو:' : 'Video:') : r.type === 'article' ? (ar ? 'مقال:' : 'Article:') : (ar ? 'رابط:' : 'Link:')} ${escapeHtml(r.title)}
-                  </a>
-                  <span class="${r.paid ? 'pill-ok' : 'pill-neutral'}">${r.paid ? (ar ? 'من الكلية' : 'College') : (ar ? 'مجاني' : 'Free')}</span>
-                </div>
-              `).join('') || `<p class="field-hint">${ar ? 'لا توجد مصادر حالياً.' : 'No resources yet.'}</p>`}
+              ${(t.resources || []).map(r => {
+                const rDesc = ar ? (r.descAr || r.descEn || r.desc || '') : (r.descEn || r.descAr || r.desc || '');
+                return `
+                <div class="resource-row" style="align-items:flex-start;">
+                  <div style="flex:1; min-width:0;">
+                    <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener" style="color:var(--text-main); font-weight:700; text-decoration:none; display:block;">
+                      ${r.type === 'video' ? (ar ? 'فيديو:' : 'Video:') : r.type === 'article' ? (ar ? 'مقال:' : 'Article:') : (ar ? 'رابط:' : 'Link:')} ${escapeHtml(r.title)}
+                    </a>
+                    ${rDesc ? `<div class="field-hint" style="margin-top:3px; line-height:1.5;">${escapeHtml(rDesc)}</div>` : ''}
+                  </div>
+                  <span class="${r.paid ? 'pill-ok' : 'pill-neutral'}" style="flex-shrink:0;">${r.paid ? (ar ? 'من الكلية' : 'College') : (ar ? 'مجاني' : 'Free')}</span>
+                </div>`;
+              }).join('') || `<p class="field-hint">${ar ? 'لا توجد مصادر حالياً.' : 'No resources yet.'}</p>`}
             </div>
 
             <div class="panel">

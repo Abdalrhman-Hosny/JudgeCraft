@@ -913,6 +913,8 @@ async function sendTelegramNotification(db, ntf) {
             order: t.order,
             nameAr: t.nameAr,
             nameEn: t.nameEn,
+            outcomeAr: t.outcomeAr || '',
+            outcomeEn: t.outcomeEn || '',
             solved,
             total: probs.length,
             pct: probs.length ? Math.round((solved / probs.length) * 100) : 0,
@@ -1535,6 +1537,8 @@ async function sendTelegramNotification(db, ntf) {
         nameEn: body.nameEn || body.nameAr || 'New Topic',
         dependsOnAr: body.dependsOnAr || '—',
         dependsOnEn: body.dependsOnEn || body.dependsOnAr || '—',
+        outcomeAr: body.outcomeAr || '',
+        outcomeEn: body.outcomeEn || body.outcomeAr || '',
         resources: body.resources || []
       };
       const idx = (db.topics || []).findIndex(t => t.id === topic.id);
