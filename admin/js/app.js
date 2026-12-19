@@ -796,69 +796,8 @@ function renderPage(pageKey) {
               <span id="problemInFilesStatus">${ar ? 'كل ملف اختبار واحد (بالإنجليزي)' : 'One file per test case'}</span>
             </label>
 
-            <div class="settings-stack" style="margin-bottom:8px;">
-              <div class="form-group">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <strong>in.1</strong>
-                  <span class="pill-ok">${ar ? 'ظاهر' : 'Visible'}</span>
-                </div>
-                <input type="text" dir="ltr" value="Sample test" />
-              </div>
-              <div class="form-group">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <strong>in.2</strong>
-                  <span class="pill-neutral">${ar ? 'مخفي' : 'Hidden'}</span>
-                </div>
-                <input type="text" dir="ltr" value="Minimum value" />
-              </div>
-              <div class="form-group">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <strong>in.3</strong>
-                  <span class="pill-neutral">${ar ? 'مخفي' : 'Hidden'}</span>
-                </div>
-                <input type="text" dir="ltr" value="Maximum value" />
-              </div>
-            </div>
+            <div id="probUploadedTcList" class="settings-stack" style="margin-bottom:8px;"></div>
             <small class="field-hint">${ar ? 'كل ملف لازم يراعي الحدود اللي كتبتها.' : 'Each file must respect the specified constraints.'}</small>
-          </div>
-
-          <div class="panel">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-              <h3 class="settings-card-title" style="margin:0;">${ar ? 'نتيجة الاختبار بالحل المرجعي' : 'Reference Solution Test Result'}</h3>
-              <span class="pill-warn" id="refTestSummaryBadge">${ar ? '2 من 3 نجحوا' : '2 of 3 passed'}</span>
-            </div>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>${ar ? 'الاختبار' : 'Test'}</th>
-                  <th>${ar ? 'النتيجة' : 'Verdict'}</th>
-                  <th>${ar ? 'الوقت' : 'Time'}</th>
-                </tr>
-              </thead>
-              <tbody id="refTestResultsBody">
-                <tr><td>in.1</td><td><span class="pill-ok">AC</span></td><td>12 ms</td></tr>
-                <tr><td>in.2</td><td><span class="pill-ok">AC</span></td><td>15 ms</td></tr>
-                <tr><td>in.3</td><td><span class="pill-danger">WA</span></td><td>14 ms</td></tr>
-              </tbody>
-            </table>
-            <div class="match-result-banner err" id="refTestAlertBox" style="margin-top:10px;">
-              ${ar ? 'الاختبار 3 in فيه مشكلة: ناتج حلك مختلف عن ملف 3.out' : 'Test in.3 issue: your solution output differs from 3.out'}
-            </div>
-            <p class="field-hint" style="margin:8px 0;">${ar ? 'لازم كل الاختبارات تعدي قبل ما تنشر المسألة.' : 'All tests must pass before publishing the problem.'}</p>
-            <button type="button" class="btn-outline" id="toggleCompareModalBtn" style="width:100%;">${ar ? 'عرض المقارنة' : 'Show Comparison'}</button>
-
-            <div id="problemCompareBox" class="solution-matcher-box" style="display:none; margin-top:12px;">
-              <div class="form-group">
-                <label for="referenceSolutionPreview">${ar ? 'محتوى الحل / الناتج المرجعي' : 'Reference Output / Solution'}</label>
-                <textarea id="referenceSolutionPreview" rows="3" placeholder="${ar ? 'سيظهر محتوى ملف الحل هنا تلقائياً...' : 'Reference content appears here...'}"></textarea>
-              </div>
-              <div class="form-group">
-                <label for="sampleStudentOutput">${ar ? 'ناتج الاختبار للمقارنة' : 'Output to Compare'}</label>
-                <textarea id="sampleStudentOutput" rows="3" placeholder="${ar ? 'الصق المخرج لمقارنته فوراً...' : 'Paste output to compare...'}"></textarea>
-              </div>
-              <button type="button" class="btn-primary" id="testMatchBtn">${ar ? 'فحص التطابق' : 'Check Match'}</button>
-              <div id="matchResultBanner" class="match-result-banner" style="display:none;"></div>
-            </div>
           </div>
 
           <div class="panel">
@@ -894,15 +833,9 @@ function renderPage(pageKey) {
           </div>
 
           <div class="panel">
-            <h3 class="settings-card-title">${ar ? 'ملاحظات الحل (للأدمن فقط)' : 'Solution Notes (Admin Only)'}</h3>
-            <textarea id="problemSolutionNotes" rows="3" placeholder="${ar ? 'فكرة الحل، ويعتمد عليها الذكاء الاصطناعي في التلميحات' : 'Solution idea, used by AI for student hints'}"></textarea>
-          </div>
-
-          <div class="panel">
             <div style="display:flex; flex-direction:column; gap:10px;">
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" class="btn-outline" id="saveProblemDraftBtn" style="flex:1;">${ar ? 'حفظ كمسودة' : 'Save Draft'}</button>
-                <button type="button" class="btn-outline" id="runRefTestBtn" style="flex:1;">${ar ? 'اختبار بالحل المرجعي' : 'Test Reference'}</button>
                 <button type="submit" class="btn-primary" style="flex:1;">${ar ? 'نشر' : 'Publish'}</button>
               </div>
               <button type="button" class="btn-danger-outline" id="deleteCurrentProblemBtn">${ar ? 'حذف المسألة' : 'Delete Problem'}</button>
@@ -2509,6 +2442,24 @@ function bindPageEvents(pageKey) {
     }
 
     let uploadedProbTestCases = (existingProb && Array.isArray(existingProb.testCases)) ? existingProb.testCases : null;
+    const probUploadedTcList = document.getElementById('probUploadedTcList');
+    function renderUploadedProbTcList() {
+      if (!probUploadedTcList) return;
+      if (!uploadedProbTestCases || !uploadedProbTestCases.length) {
+        probUploadedTcList.innerHTML = `<p class="field-hint" style="margin:0;">${ar ? 'لا توجد اختبارات مرفوعة بعد.' : 'No test cases uploaded yet.'}</p>`;
+        return;
+      }
+      probUploadedTcList.innerHTML = uploadedProbTestCases.map((tc, i) => `
+        <div class="form-group">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>in.${tc.index || (i + 1)}</strong>
+            <span class="${tc.visible ? 'pill-ok' : 'pill-neutral'}">${tc.visible ? (ar ? 'ظاهر' : 'Visible') : (ar ? 'مخفي' : 'Hidden')}</span>
+          </div>
+          <input type="text" dir="ltr" value="${escapeHtml(tc.label || '')}" readonly />
+        </div>
+      `).join('');
+    }
+    renderUploadedProbTcList();
     const probDlTcBtn = document.getElementById('probDownloadTcExcelBtn');
     const probUpTcInput = document.getElementById('probUploadTcExcelInput');
     const probTcExcelStatus = document.getElementById('probTcExcelStatus');
@@ -2544,6 +2495,7 @@ function bindPageEvents(pageKey) {
           }
           if (parsed.length) {
             uploadedProbTestCases = parsed;
+            renderUploadedProbTcList();
             if (probTcExcelStatus) {
               probTcExcelStatus.textContent = ar ? `تم استيراد ${parsed.length} test cases + ملفات .out بنجاح.` : `Imported ${parsed.length} test cases + .out successfully.`;
             }
