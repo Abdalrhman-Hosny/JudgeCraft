@@ -512,14 +512,14 @@ function renderPage(pageKey) {
           <p class="field-hint" id="repPeriodSubtitle" style="margin-bottom:10px;"></p>
           <div class="rep-list-rows">
             <div class="rep-kv-row"><span>${ar ? 'إجمالي تسليمات الأكواد' : 'Total Code Submissions'}</span><strong id="repPeriodAttempts">0</strong></div>
-            <div class="rep-kv-row"><span>${ar ? 'مسائل تم حلها بنجاح (AC)' : 'Problems Solved (AC)'}</span><strong id="repPeriodSolvedCount">0</strong></div>
-            <div class="rep-kv-row"><span>${ar ? 'طلبة نشطون في الفترة' : 'Active Submitting Students'}</span><strong id="repPeriodActive">0</strong></div>
-            <div class="rep-kv-row"><span>${ar ? 'محاولات الكويزات في الفترة' : 'Quiz Attempts in Period'}</span><strong id="repPeriodQuiz">0</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'نسبة القبول (AC)' : 'Acceptance Rate (AC)'}</span><strong id="repPeriodAcRate">0%</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'طلبة لم يسلموا أي كود' : 'Students with 0 Submissions'}</span><strong id="repPeriodZeroSubs">0</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'نسبة اجتياز الكويزات' : 'Quiz Pass Rate'}</span><strong id="repPeriodQuizPassRate">0%</strong></div>
           </div>
         </div>
 
         <div class="panel rep-card" style="margin-bottom:0;">
-          <h3 class="rep-card-title">${ar ? 'اللغات المستخدمة في الحلول' : 'Languages Used'}</h3>
+          <h3 class="rep-card-title">${ar ? 'اللغات المستخدمة في الحلول الناجحة (AC)' : 'Languages in Accepted Solutions'}</h3>
           <div class="rep-lang-list" id="repLanguagesList"></div>
         </div>
       </div>
@@ -527,20 +527,14 @@ function renderPage(pageKey) {
       <div class="rep-mid-grid">
         <div class="panel rep-card">
           <h3 class="rep-card-title">${ar ? 'طلبة منقطعون (+7 أيام)' : 'Inactive Students (>7 Days)'}</h3>
-          <div class="rep-list-rows" id="repInactiveStudentsList">
-            <p class="field-hint">${ar ? 'لا يوجد طلبة منقطعون حالياً.' : 'No inactive students yet.'}</p>
-          </div>
-        </div>
-        <div class="panel rep-card">
-          <h3 class="rep-card-title">${ar ? 'أكثر التوبيكس أخطاءً' : 'Topics with Most Errors'}</h3>
-          <div class="rep-list-rows" id="repTopicErrorsList">
-            <p class="field-hint">${ar ? 'لا توجد أخطاء مسجلة بعد.' : 'No recorded topic errors yet.'}</p>
+          <div class="rep-list-rows" id="repInactiveStudentsList" style="flex:1;">
+            <p class="field-hint rep-empty-center">${ar ? 'لا يوجد طلبة منقطعون حالياً.' : 'No inactive students yet.'}</p>
           </div>
         </div>
         <div class="panel rep-card">
           <h3 class="rep-card-title">${ar ? 'أصعب المسائل الحالية' : 'Hardest Problems'}</h3>
-          <div class="rep-list-rows" id="repHardestProbsList">
-            <p class="field-hint">${ar ? 'ستظهر هنا بعد وجود محاولات للطلبة.' : 'Will appear after student submissions.'}</p>
+          <div class="rep-list-rows" id="repHardestProbsList" style="flex:1;">
+            <p class="field-hint rep-empty-center">${ar ? 'لا توجد محاولات خاطئة مسجلة بعد.' : 'No wrong attempts recorded yet.'}</p>
           </div>
         </div>
       </div>
@@ -1607,32 +1601,37 @@ function bindPageEvents(pageKey) {
         return ms >= fromMs && ms <= toMs;
       });
 
-      const solvedPairs = new Set(periodSubs.filter(s => s.verdict === 'AC').map(s => `${s.userId}:${s.problemId}`));
+      const acSubsInPeriod = periodSubs.filter(s => s.verdict === 'AC');
+      const acRatePct = periodSubs.length ? Math.round((acSubsInPeriod.length / periodSubs.length) * 100) : 0;
       const activeUsers = new Set(periodSubs.map(s => s.userId).filter(Boolean));
+      const zeroSubStudents = Math.max(0, students.length - activeUsers.size);
+      const passedQuizzes = periodQuizzes.filter(q => Number(q.scorePct ?? q.score ?? 0) >= 50).length;
+      const quizPassRatePct = periodQuizzes.length ? Math.round((passedQuizzes / periodQuizzes.length) * 100) : 0;
+
       lastComputed = {
         attempts: periodSubs.length,
-        solvedUnique: solvedPairs.size,
-        activeStu: activeUsers.size,
-        quizCount: periodQuizzes.length
+        acRate: `${acRatePct}% (${acSubsInPeriod.length}/${periodSubs.length})`,
+        zeroSubs: zeroSubStudents,
+        quizPassRate: `${quizPassRatePct}% (${passedQuizzes}/${periodQuizzes.length})`
       };
 
       const elAttempts = document.getElementById('repPeriodAttempts');
-      const elSolved = document.getElementById('repPeriodSolvedCount');
-      const elActive = document.getElementById('repPeriodActive');
-      const elQuiz = document.getElementById('repPeriodQuiz');
+      const elAcRate = document.getElementById('repPeriodAcRate');
+      const elZeroSubs = document.getElementById('repPeriodZeroSubs');
+      const elQuizPass = document.getElementById('repPeriodQuizPassRate');
       if (elAttempts) elAttempts.textContent = String(lastComputed.attempts);
-      if (elSolved) elSolved.textContent = String(lastComputed.solvedUnique);
-      if (elActive) elActive.textContent = String(lastComputed.activeStu);
-      if (elQuiz) elQuiz.textContent = String(lastComputed.quizCount);
+      if (elAcRate) elAcRate.textContent = periodSubs.length ? `${acRatePct}% (${acSubsInPeriod.length}/${periodSubs.length})` : '0%';
+      if (elZeroSubs) elZeroSubs.textContent = String(lastComputed.zeroSubs);
+      if (elQuizPass) elQuizPass.textContent = periodQuizzes.length ? `${quizPassRatePct}% (${passedQuizzes}/${periodQuizzes.length})` : '0%';
 
       const langWrap = document.getElementById('repLanguagesList');
       if (langWrap) {
         const langCounts = { 'C++': 0, Python: 0, Java: 0, C: 0 };
-        periodSubs.forEach(s => {
+        acSubsInPeriod.forEach(s => {
           const l = s.language || 'C++';
           langCounts[l] = (langCounts[l] || 0) + 1;
         });
-        const totalLang = periodSubs.length;
+        const totalLang = acSubsInPeriod.length;
         langWrap.innerHTML = ['C++', 'Python', 'Java', 'C'].map((lang, idx) => {
           const pct = totalLang ? Math.round(((langCounts[lang] || 0) / totalLang) * 100) : 0;
           return `
@@ -1657,7 +1656,7 @@ function bindPageEvents(pageKey) {
           return false;
         });
         if (!inactive.length) {
-          inactiveWrap.innerHTML = `<p class="field-hint">${ar ? 'لا يوجد طلبة منقطعون حالياً.' : 'No inactive students yet.'}</p>`;
+          inactiveWrap.innerHTML = `<p class="field-hint rep-empty-center">${ar ? 'لا يوجد طلبة منقطعون حالياً.' : 'No inactive students yet.'}</p>`;
         } else {
           inactiveWrap.innerHTML = inactive.map(stu => `
             <div class="rep-kv-row" style="gap:8px; flex-wrap:wrap;">
@@ -1690,50 +1689,37 @@ function bindPageEvents(pageKey) {
         }
       }
 
-      const topicErrWrap = document.getElementById('repTopicErrorsList');
-      if (topicErrWrap) {
-        const errByTopic = {};
-        periodSubs.filter(s => s.verdict !== 'AC').forEach(s => {
-          const prob = problems.find(p => p.id === s.problemId);
-          const tName = prob ? (ar ? (prob.topicAr || prob.topicEn) : (prob.topicEn || prob.topicAr)) : (s.problemTitle || 'General');
-          if (!tName) return;
-          errByTopic[tName] = (errByTopic[tName] || 0) + 1;
-        });
-        const topTopics = Object.entries(errByTopic).sort((a, b) => b[1] - a[1]).slice(0, 5);
-        topicErrWrap.innerHTML = topTopics.length
-          ? topTopics.map(([name, cnt]) => `<div class="rep-kv-row"><span>${escapeHtml(name)}</span><strong style="color:var(--danger-text);">${cnt} ${ar ? 'خطأ' : 'errors'}</strong></div>`).join('')
-          : `<p class="field-hint">${ar ? 'لا توجد أخطاء مسجلة بعد.' : 'No recorded topic errors yet.'}</p>`;
-      }
-
       const hardWrap = document.getElementById('repHardestProbsList');
       if (hardWrap) {
         const probStats = {};
         periodSubs.forEach(s => {
-          const pid = s.problemId || s.problemTitle;
+          if (s.verdict === 'AC') return;
+          const pObj = problems.find(p => p.id === s.problemId || p.titleEn === s.problemTitle || p.titleAr === s.problemTitle);
+          const pid = pObj ? pObj.id : (s.problemId || s.problemTitle);
           if (!pid) return;
           if (!probStats[pid]) {
-            const pObj = problems.find(p => p.id === s.problemId);
             probStats[pid] = {
-              title: pObj ? (ar ? pObj.titleAr : pObj.titleEn) : (s.problemTitle || pid),
+              title: pObj ? (ar ? (pObj.titleAr || pObj.titleEn) : (pObj.titleEn || pObj.titleAr)) : (s.problemTitle || pid),
               topic: pObj ? (ar ? (pObj.topicAr || pObj.topicEn) : (pObj.topicEn || pObj.topicAr)) : '',
               level: pObj ? pObj.level : '',
-              total: 0,
               fails: 0
             };
           }
-          probStats[pid].total++;
-          if (s.verdict !== 'AC') probStats[pid].fails++;
+          probStats[pid].fails++;
         });
         const hardest = Object.values(probStats)
           .filter(x => x.fails > 0)
-          .sort((a, b) => (b.fails / b.total) - (a.fails / a.total) || b.fails - a.fails)
+          .sort((a, b) => b.fails - a.fails)
           .slice(0, 5);
         hardWrap.innerHTML = hardest.length
           ? hardest.map(h => {
-              const failPct = Math.round((h.fails / h.total) * 100);
-              return `<div class="rep-kv-row"><div><strong>${escapeHtml(h.title)}</strong>${h.topic ? `<div class="field-hint">${escapeHtml(h.topic)}${h.level ? ` • L${h.level}` : ''}</div>` : ''}</div><strong style="color:var(--danger-text);">${failPct}% ${ar ? 'خطأ' : 'fail'}</strong></div>`;
+              const metaParts = [];
+              if (h.level) metaParts.push(ar ? `المستوى ${h.level}` : `Level ${h.level}`);
+              if (h.topic) metaParts.push(h.topic);
+              const metaStr = metaParts.join(' • ');
+              return `<div class="rep-kv-row"><div><strong>${escapeHtml(h.title)}</strong>${metaStr ? `<div class="field-hint">${escapeHtml(metaStr)}</div>` : ''}</div><strong style="color:var(--danger-text);">${h.fails} ${ar ? 'محاولة خاطئة' : 'wrong'}</strong></div>`;
             }).join('')
-          : `<p class="field-hint">${ar ? 'ستظهر هنا بعد وجود محاولات للطلبة.' : 'Will appear after student submissions.'}</p>`;
+          : `<p class="field-hint rep-empty-center">${ar ? 'لا توجد محاولات خاطئة مسجلة بعد.' : 'No wrong attempts recorded yet.'}</p>`;
       }
     }
 
@@ -1885,6 +1871,7 @@ function bindPageEvents(pageKey) {
               <button type="button" class="btn-outline" id="moveStudentLevelBtn">${ar ? 'نقل لمستوى' : 'Move Level'}</button>
               <button type="button" class="btn-outline" id="resetStudentPassBtn">${ar ? 'رابط إعادة الباسورد' : 'Reset Password Link'}</button>
               <button type="button" class="btn-danger-outline" id="toggleDisableStudentBtn">${isDisabled ? (ar ? 'تفعيل الحساب' : 'Enable Account') : (ar ? 'تعطيل الحساب' : 'Disable Account')}</button>
+              <button type="button" class="btn-danger-outline" id="deleteStudentAccountBtn" style="background:rgba(220,38,38,0.1); border-color:#dc2626; color:#dc2626;">${ar ? 'حذف الحساب' : 'Delete Account'}</button>
             </div>
           </div>
           <div id="studentActionFeedback" class="field-hint" style="margin-top:10px; color:var(--primary); font-weight:700;"></div>
@@ -1900,6 +1887,10 @@ function bindPageEvents(pageKey) {
             <div class="form-group">
               <label for="editStuAcademic">${ar ? 'الرقم الأكاديمي' : 'Academic Number'}</label>
               <input id="editStuAcademic" type="text" value="${escapeHtml(stu.academicNumber || '')}" />
+            </div>
+            <div class="form-group">
+              <label for="editStuPoints">${ar ? 'النقاط' : 'Points'}</label>
+              <input id="editStuPoints" type="number" min="0" value="${Number(stu.points || 0)}" required />
             </div>
             <div class="form-group">
               <label>${ar ? 'تيليجرام' : 'Telegram'}</label>
@@ -2195,22 +2186,66 @@ function bindPageEvents(pageKey) {
           e.preventDefault();
           const email = document.getElementById('editStuEmail').value.trim().toLowerCase();
           const academicNumber = document.getElementById('editStuAcademic').value.trim();
+          const pointsVal = Number(document.getElementById('editStuPoints')?.value ?? stu.points ?? 0);
+          const points = Number.isNaN(pointsVal) ? 0 : Math.max(0, Math.round(pointsVal));
           const msgEl = document.getElementById('adminEditStuMsg');
           const res = await apiJson(`/api/v1/admin/students/${encodeURIComponent(stu.id)}`, {
             method: 'PATCH',
-            body: JSON.stringify({ email, academicNumber })
+            body: JSON.stringify({ email, academicNumber, points })
           });
           if (res && res.student) {
             stu = { ...stu, ...res.student };
             students = students.map(s => (s.id === stu.id || Number(s.rank) === Number(stu.rank)) ? stu : s);
+            students.sort((a, b) => (Number(b.points) || 0) - (Number(a.points) || 0));
+            students.forEach((s, idx) => { s.rank = idx + 1; });
+            selectedStudentRank = stu.rank;
             setStudentsStore(students);
             renderStudentProfile();
             const m2 = document.getElementById('adminEditStuMsg');
-            if (m2) m2.textContent = ar ? 'تم تحديث بيانات الطالب بنجاح.' : 'Student info updated successfully.';
+            if (m2) m2.textContent = ar ? 'تم تحديث بيانات الطالب والنقاط بنجاح.' : 'Student info & points updated successfully.';
           } else if (msgEl) {
             msgEl.style.color = '#dc2626';
             msgEl.textContent = (res && res.error) ? res.error : (ar ? 'تعذر التحديث.' : 'Update failed.');
           }
+        });
+      }
+
+      const deleteStuBtn = document.getElementById('deleteStudentAccountBtn');
+      if (deleteStuBtn) {
+        deleteStuBtn.addEventListener('click', () => {
+          const existingModal = document.getElementById('deleteStudentModal');
+          if (existingModal) existingModal.remove();
+          const modal = document.createElement('div');
+          modal.id = 'deleteStudentModal';
+          modal.className = 'jc-modal-backdrop';
+          modal.innerHTML = `
+            <div class="jc-modal-card">
+              <h3 class="settings-card-title" style="color:#dc2626; margin-bottom:6px;">${ar ? 'تأكيد حذف حساب الطالب' : 'Confirm Delete Student'}</h3>
+              <p class="page-subtitle" style="margin-bottom:16px;">${ar ? `هل أنت متأكد من حذف حساب الطالب "${escapeHtml(name)}" نهائياً؟ لا يمكن التراجع عن هذا الإجراء.` : `Are you sure you want to permanently delete "${escapeHtml(name)}"? This action cannot be undone.`}</p>
+              <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="btn-outline" id="cancelDeleteStuBtn">${ar ? 'إلغاء' : 'Cancel'}</button>
+                <button type="button" class="btn-danger-outline" id="confirmDeleteStuBtn" style="background:#dc2626; color:#fff; border-color:#dc2626;">${ar ? 'حذف نهائي' : 'Delete Permanently'}</button>
+              </div>
+            </div>
+          `;
+          document.body.appendChild(modal);
+          modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+          document.getElementById('cancelDeleteStuBtn')?.addEventListener('click', () => modal.remove());
+          document.getElementById('confirmDeleteStuBtn')?.addEventListener('click', async () => {
+            const confirmBtn = document.getElementById('confirmDeleteStuBtn');
+            if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = ar ? 'جاري الحذف...' : 'Deleting...'; }
+            const res = await apiJson(`/api/v1/admin/students/${encodeURIComponent(stu.id)}`, { method: 'DELETE' });
+            modal.remove();
+            if (res && res.ok) {
+              const remaining = getStudentsStore().filter(s => s.id !== stu.id);
+              remaining.forEach((s, idx) => { s.rank = idx + 1; });
+              setStudentsStore(remaining);
+              setActiveNav('students');
+            } else if (fb) {
+              fb.style.color = '#dc2626';
+              fb.textContent = (res && res.error) ? res.error : (ar ? 'تعذر حذف الطالب.' : 'Failed to delete student.');
+            }
+          });
         });
       }
 
@@ -5004,9 +5039,9 @@ function updateTopbarGreetingAndDate() {
   const greetingEl = document.querySelector('.greeting-sub');
   if (greetingEl) {
     if (ar) {
-      greetingEl.textContent = hr >= 5 && hr < 12 ? 'صباح الخير' : 'مساء الخير';
+      greetingEl.textContent = hr < 12 ? 'صباح الخير' : 'مساء الخير';
     } else {
-      greetingEl.textContent = hr >= 5 && hr < 12 ? 'Good Morning' : hr >= 12 && hr < 17 ? 'Good Afternoon' : 'Good Evening';
+      greetingEl.textContent = hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening';
     }
   }
   const dateEl = document.getElementById('liveDateText');

@@ -851,6 +851,8 @@ async function sendTelegramNotification(db, ntf) {
       const studentDomain = getStudentDomain(db);
 
       const user = (db.users || []).find(u => {
+        if (roleHint === 'members' && !isAdminUser(u)) return false;
+        if (roleHint !== 'members' && isAdminUser(u)) return false;
         const uEmail = String(u.email || '').toLowerCase();
         const uName = String(u.name || '').toLowerCase();
         const uAcad = String(u.academicNumber || '').toLowerCase();
@@ -861,16 +863,10 @@ async function sendTelegramNotification(db, ntf) {
       });
 
       if (!user || !verifyPassword(password, user.passwordHash)) {
-        return sendJson(res, 401, { error: 'بيانات الدخول غير صحيحة.' });
+        return sendJson(res, 401, { error: 'الحساب غير موجود أو بيانات الدخول غير صحيحة.' });
       }
       if (user.status === 'disabled') {
         return sendJson(res, 403, { error: 'تم تعطيل هذا الحساب. تواصل مع إدارة الكلية.' });
-      }
-      if (roleHint === 'members' && !isAdminUser(user)) {
-        return sendJson(res, 403, { error: 'هذا الحساب مخصص للطلبة. برجاء تسجيل الدخول من واجهة الطالب وليس الأدمن.' });
-      }
-      if (roleHint === 'student' && isAdminUser(user)) {
-        return sendJson(res, 403, { error: 'هذا الحساب مخصص للإدارة (الأدمن). برجاء تسجيل الدخول من واجهة أعضاء الجامعة.' });
       }
 
       const rawToken = crypto.randomBytes(32).toString('hex');
@@ -930,8 +926,10 @@ async function sendTelegramNotification(db, ntf) {
         return sendJson(res, 400, { field: 'academicNumber', error: 'الرقم الأكاديمي غير صالح.' });
       }
       if ((db.users || []).some(u =>
-        u.email.toLowerCase() === email
-        || (u.academicNumber && u.academicNumber.toLowerCase() === academicNumber.toLowerCase())
+        !isAdminUser(u) && (
+          u.email.toLowerCase() === email
+          || (u.academicNumber && u.academicNumber.toLowerCase() === academicNumber.toLowerCase())
+        )
       )) {
         return sendJson(res, 409, { field: 'academicNumber', error: 'الرقم الأكاديمي مسجل بالفعل.' });
       }
@@ -1951,15 +1949,42 @@ function buildContestStandings(db, contest) {
 
     const adminStuMatch = pathname.match(/^\/api\/v1\/admin\/students\/([^/]+)$/);
     if (adminStuMatch && req.method === 'PATCH') {
-      const sid = adminStuMatch[1];
+      const sid = decodeURIComponent(adminStuMatch[1]);
       const stu = (db.users || []).find(u => u.id === sid && u.role === 'student');
       if (!stu) return sendJson(res, 404, { error: 'Student not found' });
       const body = await readBody(req);
+      if (body.email !== undefined) {
+        const nextEmail = String(body.email || '').trim().toLowerCase();
+        if (!nextEmail || !nextEmail.includes('@')) return sendJson(res, 400, { error: 'Invalid email address' });
+        const conflict = (db.users || []).find(u => u.id !== stu.id && String(u.email || '').toLowerCase() === nextEmail);
+        if (conflict) return sendJson(res, 409, { error: 'Email already in use' });
+        stu.email = nextEmail;
+      }
+      if (body.academicNumber !== undefined) {
+        stu.academicNumber = String(body.academicNumber || '').trim();
+      }
+      if (body.points !== undefined && body.points !== '' && !Number.isNaN(Number(body.points))) {
+        stu.points = Math.max(0, Math.round(Number(body.points)));
+      }
       if (body.level !== undefined) stu.level = Math.max(1, Math.min(4, Number(body.level) || 1));
       if (body.status !== undefined) stu.status = body.status === 'disabled' ? 'disabled' : 'active';
-      addAudit(db, activeAdmin?.email, `تحديث حالة/مستوى الطالب ${stu.name}`);
+      addAudit(db, activeAdmin?.email, `Updated student ${stu.name} (${stu.email})`, `تحديث بيانات الطالب ${stu.name}`);
       writeLocalDb(db);
       return sendJson(res, 200, { student: sanitizeUser(stu) });
+    }
+
+    if (adminStuMatch && req.method === 'DELETE') {
+      const sid = decodeURIComponent(adminStuMatch[1]);
+      const stu = (db.users || []).find(u => u.id === sid && u.role === 'student');
+      if (!stu) return sendJson(res, 404, { error: 'Student not found' });
+      db.users = (db.users || []).filter(u => u.id !== sid);
+      db.sessions = (db.sessions || []).filter(s => s.userId !== sid);
+      if (Array.isArray(db.contestRegistrations)) {
+        db.contestRegistrations = db.contestRegistrations.filter(r => r.userId !== sid);
+      }
+      addAudit(db, activeAdmin?.email, `Deleted student account ${stu.name} (${stu.email})`, `حذف حساب الطالب ${stu.name}`);
+      writeLocalDb(db);
+      return sendJson(res, 200, { ok: true, deletedId: sid });
     }
 
     if (pathname === '/api/v1/admin/problems' && req.method === 'POST') {
@@ -2339,7 +2364,7 @@ function buildContestStandings(db, contest) {
         || (Array.isArray(body.permissions) && body.permissions.includes('all'));
       const role = isCollege ? 'college_admin' : 'sub_admin';
       const roleLabel = isCollege ? 'College Admin' : 'Sub Admin';
-      const existing = (db.users || []).find(u => u.id === body.id || u.email.toLowerCase() === email);
+      const existing = (db.users || []).find(u => isAdminUser(u) && (u.id === body.id || u.email.toLowerCase() === email));
       if (existing) {
         existing.email = email;
         existing.name = body.name || existing.name;

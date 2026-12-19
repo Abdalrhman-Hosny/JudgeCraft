@@ -992,10 +992,26 @@ input, select, textarea {
   }
 }
 
-.rep-top-grid, .rep-mid-grid {
+.rep-top-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 16px;
+}
+
+.rep-mid-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+.rep-empty-center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 110px;
+  margin: 0;
 }
 
 .rep-card {

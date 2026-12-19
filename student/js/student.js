@@ -226,10 +226,12 @@ function navigate(pageKey, opts = {}) {
     state.prevPage = currentPage || 'dashboard';
     state.quizIntroAck = false;
   }
-  if (pushHist && currentPage !== pageKey) {
-    try { history.pushState({ page: pageKey }, '', `#${pageKey}`); } catch (_) {}
+  const histState = { page: pageKey, topicId: state.topicId || null, level: state.level || 1, problemId: state.problemId || null };
+  const sameTopicStay = pageKey === 'topic-detail' && opts.forcePush;
+  if (pushHist && (currentPage !== pageKey || sameTopicStay)) {
+    try { history.pushState(histState, '', `#${pageKey}`); } catch (_) {}
   } else if (!window.location.hash) {
-    try { history.replaceState({ page: pageKey }, '', `#${pageKey}`); } catch (_) {}
+    try { history.replaceState(histState, '', `#${pageKey}`); } catch (_) {}
   }
   currentPage = pageKey;
   localStorage.setItem('judge_student_page', pageKey);
@@ -665,7 +667,7 @@ async function renderStudentPage(pageKey) {
           ${data.topics.length ? data.topics.map(t => {
             const outTxt = ar ? (t.outcomeAr || t.outcomeEn || '') : (t.outcomeEn || t.outcomeAr || '');
             return `
-            <div class="panel" style="margin-bottom:0;">
+            <div class="panel" style="margin-bottom:0; border:1.5px solid rgba(13,122,74,0.28); border-top:4px solid var(--primary); box-shadow:0 4px 14px rgba(13,122,74,0.06);">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                 <h3 class="settings-card-title" style="margin:0;">${escapeHtml(ar ? t.nameAr : t.nameEn)}</h3>
                 <span class="${t.pct >= 50 ? 'pill-ok' : t.pct > 0 ? 'pill-warn' : 'pill-neutral'}">${t.pct}%</span>
@@ -681,9 +683,9 @@ async function renderStudentPage(pageKey) {
         <div class="panel" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
           <div>
             <h3 class="settings-card-title" style="margin-bottom:2px;">${ar ? 'تحدي نهاية المستوى' : 'End of Level Challenge'}</h3>
-            <p class="page-subtitle">${ar ? 'مسائل سنين فاتت من Codeforces و CSES على توبيكس المستوى.' : 'Past contest problems from Codeforces and CSES on this level topics.'}</p>
+            <p class="page-subtitle">${ar ? `قريباً إضافة المسائل الخاصة بالمستوى ${data.level} كامل من موقع Codeforces وموقع CSES.` : `Coming soon: adding full Level ${data.level} problems from Codeforces and CSES.`}</p>
           </div>
-          <span class="${data.endChallengeUnlocked ? 'pill-ok' : 'pill-neutral'}">${data.endChallengeUnlocked ? (ar ? 'متاح الآن' : 'Unlocked') : (ar ? 'يتفتح بعد إنهاء التوبيكس' : 'Unlocks after finishing topics')}</span>
+          <span class="pill-neutral">${ar ? 'قريباً' : 'Coming Soon'}</span>
         </div>
       `;
 
@@ -753,7 +755,7 @@ async function renderStudentPage(pageKey) {
                 <p class="page-subtitle" style="line-height:1.7; margin:0;">${escapeHtml(ar ? (t.outcomeAr || t.outcomeEn) : (t.outcomeEn || t.outcomeAr))}</p>
               </div>
             ` : ''}
-            <div class="panel">
+            <div class="panel" style="border-inline-start:4px solid var(--primary);">
               <h3 class="settings-card-title">${ar ? 'المصادر' : 'Resources'}</h3>
               <p class="field-hint" style="margin-bottom:10px; padding:8px 10px; border-radius:8px; background:var(--primary-soft); color:var(--primary); font-weight:600;">
                 ${ar ? 'ملاحظة: الملفات والمصادر المرفقة لتعلم هذا التوبيك مخصصة للغة C++ لأنها اللغة الشائعة في الـ Problem Solving.' : 'Note: Attached files and resources for this topic are in C++, as it is the standard language in problem solving.'}
@@ -763,8 +765,9 @@ async function renderStudentPage(pageKey) {
                 return `
                 <div class="resource-row" style="align-items:flex-start;">
                   <div style="flex:1; min-width:0;">
-                    <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener" style="color:var(--text-main); font-weight:700; text-decoration:none; display:block;">
-                      ${r.type === 'video' ? (ar ? 'فيديو:' : 'Video:') : r.type === 'article' ? (ar ? 'مقال:' : 'Article:') : (ar ? 'رابط:' : 'Link:')} ${escapeHtml(r.title)}
+                    <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener" style="color:var(--primary); font-weight:700; text-decoration:underline; text-underline-offset:3px; display:inline-flex; align-items:center; gap:5px;">
+                      <span>${r.type === 'video' ? (ar ? 'فيديو:' : 'Video:') : r.type === 'article' ? (ar ? 'مقال:' : 'Article:') : (ar ? 'رابط:' : 'Link:')} ${escapeHtml(r.title)}</span>
+                      <span aria-hidden="true" style="font-size:0.85em;">↗</span>
                     </a>
                     ${rDesc ? `<div class="field-hint" style="margin-top:3px; line-height:1.5;">${escapeHtml(rDesc)}</div>` : ''}
                   </div>
@@ -776,8 +779,8 @@ async function renderStudentPage(pageKey) {
             <div class="panel">
               <h3 class="settings-card-title">${ar ? 'المتطلبات / توبيكس المستوى' : 'Prerequisites (Same Level)'}</h3>
               ${data.prerequisites.length ? data.prerequisites.map(pr => `
-                <div class="resource-row">
-                  <span>${escapeHtml(ar ? pr.nameAr : pr.nameEn)}</span>
+                <div class="resource-row clickable-prereq-topic" data-tid="${escapeHtml(pr.id)}" role="button" tabindex="0" style="cursor:pointer; border-radius:8px; padding:8px 10px; transition:background 0.15s;">
+                  <span style="color:var(--primary); font-weight:700; text-decoration:underline; text-underline-offset:3px;">${escapeHtml(ar ? pr.nameAr : pr.nameEn)}</span>
                   <span class="${pr.pct === 100 ? 'pill-ok' : pr.pct > 0 ? 'pill-warn' : 'pill-neutral'}">${pr.total > 0 ? `${pr.pct}% (${pr.solved}/${pr.total})` : (ar ? '0% (لا توجد مسائل)' : '0% (No problems)')}</span>
                 </div>
               `).join('') : `<p class="field-hint">${ar ? 'لا توجد توبيكس أخرى في هذا المستوى.' : 'No other topics in this level.'}</p>`}
@@ -803,6 +806,18 @@ async function renderStudentPage(pageKey) {
           setStateProblemId(r.dataset.pid);
           state.contestMode = false;
           navigate('problem-solve');
+        });
+      });
+      container.querySelectorAll('.clickable-prereq-topic').forEach(row => {
+        const goTopic = () => {
+          const tid = row.dataset.tid;
+          if (!tid || String(tid) === String(state.topicId)) return;
+          setStateTopicId(tid);
+          navigate('topic-detail', { forcePush: true });
+        };
+        row.addEventListener('click', goTopic);
+        row.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goTopic(); }
         });
       });
       return;
@@ -1302,7 +1317,7 @@ async function renderStudentPage(pageKey) {
               const eMs = parseEnd(c);
               const leftTxt = eMs !== null ? formatLeft(eMs - now) : (ar ? 'جارية الآن' : 'Active');
               return `
-              <div class="panel" style="margin-bottom:0;">
+              <div class="panel" style="margin-bottom:0; border:1.5px solid rgba(13,122,74,0.28); border-top:4px solid var(--primary); box-shadow:0 4px 14px rgba(13,122,74,0.06);">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                   <span class="pill-ok">${ar ? 'جاري الآن' : 'Live Now'}</span>
                 </div>
@@ -1316,7 +1331,7 @@ async function renderStudentPage(pageKey) {
               const sMs = parseStart(c);
               const alreadyStarted = c.status === 'open' && sMs !== null && now >= sMs;
               return `
-              <div class="panel" style="margin-bottom:0;">
+              <div class="panel" style="margin-bottom:0; border:1.5px solid rgba(13,122,74,0.28); border-top:4px solid var(--primary); box-shadow:0 4px 14px rgba(13,122,74,0.06);">
                 <div style="margin-bottom:10px;"><span class="${alreadyStarted ? 'pill-warn' : 'prob-level-pill'}">${alreadyStarted ? (ar ? 'بدأت بالفعل' : 'Already Started') : (ar ? 'قادمة' : 'Upcoming')}</span></div>
                 <h3 class="settings-card-title" style="margin-bottom:4px;">${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</h3>
                 <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(c.date)} • ${c.registered} / ${c.capacity} ${ar ? 'مقعد' : 'seats'}</p>
@@ -1611,7 +1626,7 @@ async function renderStudentPage(pageKey) {
           </div>
         ` : `
           <div class="two-col-equal" style="margin-bottom:16px;">
-            <div class="panel" style="margin-bottom:0;">
+            <div class="panel" style="margin-bottom:0; border:1.5px solid rgba(13,122,74,0.28); border-top:4px solid var(--primary); box-shadow:0 4px 14px rgba(13,122,74,0.06);">
               <h3 class="settings-card-title">${ar ? 'المسائل' : 'Problems'}</h3>
               ${probs.map((pr) => {
                 const st = (contest.myProblemStatus && contest.myProblemStatus[pr.code]) || 'new';
@@ -2293,6 +2308,9 @@ syncStudentHeader();
 
 window.addEventListener('popstate', (e) => {
   const target = e.state?.page || window.location.hash.replace('#', '') || 'dashboard';
+  if (e.state?.topicId) setStateTopicId(e.state.topicId);
+  if (e.state?.level) state.level = e.state.level;
+  if (e.state?.problemId) setStateProblemId(e.state.problemId);
   if (target === 'contest-live') {
     state.contestProblemCode = e.state?.problemCode || null;
     state.contestScoreboardView = !!e.state?.scoreboard;
