@@ -251,6 +251,12 @@ function getSessionUser(req, db) {
   if (!session) return null;
   const user = (db.users || []).find(u => u.id === session.userId);
   if (!user || user.status === 'disabled') return null;
+  const now = Date.now();
+  const prevMs = user.lastSeenAt ? Date.parse(user.lastSeenAt) : 0;
+  if (!prevMs || (now - prevMs) > 30000) {
+    user.lastSeenAt = new Date(now).toISOString();
+    writeLocalDb(db);
+  }
   return { user, session };
 }
 
@@ -273,18 +279,24 @@ function addAudit(db, actorEmail, actionAr, actionEn) {
 function formatLastSeen(db, u) {
   const now = Date.now();
   const activeSession = (db.sessions || []).some(s => s.userId === u.id && new Date(s.expiresAt).getTime() > now);
-  if (activeSession) {
+  const lastMs = u.lastSeenAt ? Date.parse(u.lastSeenAt) : NaN;
+  if (activeSession && !Number.isNaN(lastMs) && (now - lastMs) <= 2 * 60 * 1000) {
     return { ar: 'الآن', en: 'Now' };
   }
-  if (u.lastSeenAt) {
-    const d = new Date(u.lastSeenAt);
+  const latestSess = (db.sessions || []).filter(s => s.userId === u.id && s.createdAt).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  const refIso = u.lastSeenAt || latestSess?.createdAt;
+  if (refIso) {
+    const d = new Date(refIso);
     if (!Number.isNaN(d.getTime())) {
+      const egyptDate = new Date(d.getTime() + 2 * 60 * 60 * 1000);
       const pad = n => String(n).padStart(2, '0');
-      const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      const stamp = `${egyptDate.getUTCFullYear()}-${pad(egyptDate.getUTCMonth() + 1)}-${pad(egyptDate.getUTCDate())} ${pad(egyptDate.getUTCHours())}:${pad(egyptDate.getUTCMinutes())}`;
       return { ar: stamp, en: stamp };
     }
   }
-  return { ar: u.lastLoginAr || u.lastAr || 'لم يسجل بعد', en: u.lastLoginEn || u.lastEn || 'Never' };
+  const fallbackAr = (u.lastLoginAr && u.lastLoginAr !== 'الآن') ? u.lastLoginAr : ((u.lastAr && u.lastAr !== 'الآن') ? u.lastAr : 'لم يسجل بعد');
+  const fallbackEn = (u.lastLoginEn && u.lastLoginEn !== 'Now') ? u.lastLoginEn : ((u.lastEn && u.lastEn !== 'Now') ? u.lastEn : 'Never');
+  return { ar: fallbackAr, en: fallbackEn };
 }
 
 function isStrongPassword(pw) {
