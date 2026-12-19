@@ -111,7 +111,7 @@ function getContestEndMs(contest) {
   return Number.isNaN(ms) ? null : ms;
 }
 
-function checkAndNotifyStartedContests(db) {
+function checkAndNotifyStartedContests(db, tgSender) {
   if (!db || !Array.isArray(db.contests)) return false;
   const now = Date.now();
   let changed = false;
@@ -138,8 +138,26 @@ function checkAndNotifyStartedContests(db) {
       };
       db.notifications = db.notifications || [];
       db.notifications.unshift(startNtf);
-      broadcastEvent('notification', startNtf);
-      sendTelegramNotification(db, startNtf);
+      try { broadcastEvent('notification', startNtf); } catch (_) {}
+      try {
+        if (typeof tgSender === 'function') {
+          Promise.resolve(tgSender(db, startNtf)).catch(() => {});
+        } else {
+          const token = String(process.env.TELEGRAM_BOT_TOKEN || db?.collegeSettings?.telegramBotToken || '').trim();
+          if (token) {
+            const text = `🔔 ${startNtf.title}\n\n${startNtf.message}`;
+            for (const stu of (db.users || [])) {
+              if (stu.role === 'student' && stu.telegramLinked && stu.telegramChatId && stu.status !== 'disabled') {
+                fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ chat_id: stu.telegramChatId, text })
+                }).catch(() => {});
+              }
+            }
+          }
+        }
+      } catch (_) {}
     }
   }
   if (changed) writeLocalDb(db);
@@ -1569,7 +1587,7 @@ function buildContestStandings(db, contest) {
     }
 
     if (pathname === '/api/v1/contests' && req.method === 'GET') {
-      checkAndNotifyStartedContests(db);
+      try { checkAndNotifyStartedContests(db, sendTelegramNotification); } catch (_) {}
       const now = Date.now();
       const contests = (db.contests || []).map(c => {
         const startMs = getContestStartMs(c);
