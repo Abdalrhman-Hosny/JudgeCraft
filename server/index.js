@@ -111,15 +111,29 @@ function getContestEndMs(contest) {
   return Number.isNaN(ms) ? null : ms;
 }
 
+function getContestFreezeMs(contest) {
+  if (contest?.freezeAtIso) {
+    const isoMs = Date.parse(contest.freezeAtIso);
+    if (!Number.isNaN(isoMs)) return isoMs;
+  }
+  const d = contest?.endDate || contest?.date || contest?.startDate;
+  const t = contest?.freezeTime || '';
+  if (!d || !t) return null;
+  const ms = Date.parse(`${d}T${t}:00+02:00`);
+  return Number.isNaN(ms) ? null : ms;
+}
+
 function checkAndNotifyStartedContests(db, tgSender) {
   if (!db || !Array.isArray(db.contests)) return false;
   const now = Date.now();
   let changed = false;
   for (const c of db.contests) {
-    if (c.status !== 'open' || c.startNotified) continue;
+    if (c.status !== 'open') continue;
     const sMs = getContestStartMs(c);
     const eMs = getContestEndMs(c);
-    if (sMs !== null && now >= sMs && (eMs === null || now < eMs)) {
+    const fMs = getContestFreezeMs(c);
+
+    if (!c.startNotified && sMs !== null && now >= sMs && (eMs === null || now < eMs)) {
       c.startNotified = true;
       changed = true;
       const startNtf = {
@@ -156,6 +170,27 @@ function checkAndNotifyStartedContests(db, tgSender) {
                   body: JSON.stringify({ chat_id: stu.telegramChatId, text })
                 }).catch(() => {});
               }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (!c.freezeNotified && fMs !== null && now >= fMs && (eMs === null || now < eMs)) {
+      c.freezeNotified = true;
+      changed = true;
+      try {
+        const token = String(process.env.TELEGRAM_BOT_TOKEN || db?.collegeSettings?.telegramBotToken || '').trim();
+        const regIds = new Set(c.registeredUserIds || []);
+        if (token && regIds.size) {
+          const tgText = `🔒 بدأت فترة التجميد (Blind Mode) في مسابقة: ${c.title}\n\nتم تثبيت لوحة النتائج المباشرة عند آخر ترتيب قبل التجميد حتى نهاية المسابقة.`;
+          for (const stu of (db.users || [])) {
+            if (stu.role === 'student' && regIds.has(stu.id) && stu.telegramLinked && stu.telegramChatId && stu.status !== 'disabled') {
+              fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ chat_id: stu.telegramChatId, text: tgText })
+              }).catch(() => {});
             }
           }
         }
@@ -497,7 +532,7 @@ function buildStudentDashboard(db, user) {
 
   const solvedSet = new Set(user.solvedProblemIds || []);
   const publishedProblems = (db.problems || []).filter(p => p.status === 'published');
-  const studentSubs = (db.submissions || []).filter(s => s.userId === user.id);
+  const studentSubs = (db.submissions || []).filter(s => s.userId === user.id && !s.contestId);
 
   const levelCards = [1, 2, 3, 4].map(lv => {
     const lvProbs = publishedProblems.filter(p => Number(p.level) === lv);
@@ -763,7 +798,10 @@ async function sendTelegramNotification(db, ntf) {
         return sendJson(res, 403, { error: 'تم تعطيل هذا الحساب. تواصل مع إدارة الكلية.' });
       }
       if (roleHint === 'members' && !isAdminUser(user)) {
-        return sendJson(res, 403, { error: 'هذا الحساب مخصص للطلبة وليس لأعضاء الإدارة.' });
+        return sendJson(res, 403, { error: 'هذا الحساب مخصص للطلبة. برجاء تسجيل الدخول من واجهة الطالب وليس الأدمن.' });
+      }
+      if (roleHint === 'student' && isAdminUser(user)) {
+        return sendJson(res, 403, { error: 'هذا الحساب مخصص للإدارة (الأدمن). برجاء تسجيل الدخول من واجهة أعضاء الجامعة.' });
       }
 
       const rawToken = crypto.randomBytes(32).toString('hex');
@@ -1087,7 +1125,7 @@ async function sendTelegramNotification(db, ntf) {
       const topic = (db.topics || []).find(t => t.id === tid);
       if (!topic) return sendJson(res, 404, { error: 'Topic not found' });
       const solvedSet = new Set(activeStudent?.solvedProblemIds || []);
-      const studentSubs = (db.submissions || []).filter(s => s.userId === activeStudent?.id);
+      const studentSubs = (db.submissions || []).filter(s => s.userId === activeStudent?.id && !s.contestId);
       const probs = (db.problems || [])
         .filter(p => p.status === 'published' && (p.topicId === topic.id || p.topicAr === topic.nameAr))
         .map(p => {
@@ -1200,10 +1238,23 @@ async function sendTelegramNotification(db, ntf) {
 
 function buildContestStandings(db, contest) {
   const probs = contest.problems || [];
+  const freezeMs = getContestFreezeMs(contest);
+  const endMs = getContestEndMs(contest);
+  const now = Date.now();
+  const isEnded = contest.status === 'ended' || (endMs !== null && now >= endMs);
+  const isFrozen = !isEnded && freezeMs !== null && now >= freezeMs;
+
   const subs = (db.submissions || [])
-    .filter(s => s.contestId === contest.id)
+    .filter(s => {
+      if (s.contestId !== contest.id) return false;
+      if (isFrozen) {
+        const subMs = Date.parse(s.createdAt || '');
+        if (!Number.isNaN(subMs) && subMs >= freezeMs) return false;
+      }
+      return true;
+    })
     .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
-  const startMs = getContestStartMs(contest) || Date.now();
+  const startMs = getContestStartMs(contest) || now;
   const penaltyPerWrong = Number(contest.penalty) || 20;
 
   const participantIds = new Set(contest.registeredUserIds || []);
@@ -1263,10 +1314,6 @@ function buildContestStandings(db, contest) {
   }).sort((a, b) => (b.solved - a.solved) || (a.penalty - b.penalty) || a.name.localeCompare(b.name));
 
   rows.forEach((r, idx) => { r.rank = idx + 1; });
-  const freezeDate = contest.endDate || contest.date || contest.startDate;
-  const freezeMs = (freezeDate && contest.freezeTime) ? Date.parse(`${freezeDate}T${contest.freezeTime}:00`) : NaN;
-  const isEnded = contest.status === 'ended' || (!Number.isNaN(Date.parse(`${freezeDate}T${contest.endTime || ''}:00`)) && Date.now() >= Date.parse(`${freezeDate}T${contest.endTime || ''}:00`));
-  const isFrozen = !isEnded && !Number.isNaN(freezeMs) && Date.now() >= freezeMs;
 
   return {
     contestId: contest.id,
@@ -1276,7 +1323,7 @@ function buildContestStandings(db, contest) {
     freezeTime: contest.freezeTime || '',
     problems: probs.map(p => ({ code: p.code, title: p.title })),
     firstSolveByCode,
-    rows: isFrozen ? [] : rows
+    rows
   };
 }
 
@@ -1363,7 +1410,7 @@ function buildContestStandings(db, contest) {
       };
       db.submissions.unshift(sub);
 
-      if (result.verdict === 'AC') {
+      if (result.verdict === 'AC' && !body.contestId) {
         activeStudent.solvedProblemIds = activeStudent.solvedProblemIds || [];
         if (!activeStudent.solvedProblemIds.includes(problem.id)) {
           activeStudent.solvedProblemIds.push(problem.id);
@@ -1923,6 +1970,9 @@ function buildContestStandings(db, contest) {
         const prevStart = getContestStartMs(existingCnt);
         const nextStart = getContestStartMs(cnt);
         if (prevStart !== nextStart) cnt.startNotified = false;
+        const prevFreeze = getContestFreezeMs(existingCnt);
+        const nextFreeze = getContestFreezeMs(cnt);
+        if (prevFreeze !== nextFreeze) cnt.freezeNotified = false;
         db.contests[idx] = { ...existingCnt, ...cnt };
       } else {
         db.contests.unshift(cnt);

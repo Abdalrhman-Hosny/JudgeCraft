@@ -1393,19 +1393,12 @@ async function renderStudentPage(pageKey) {
       function buildScoreboardHtml(sb) {
         const sbProbs = (sb && sb.problems && sb.problems.length) ? sb.problems : probs;
         const rows = (sb && sb.rows) || [];
-        if (sb && sb.frozen) {
-          return `
-            <div class="panel" style="margin-bottom:0; text-align:center; padding:24px;">
-              <h3 class="settings-card-title" style="margin-bottom:8px;">${ar ? 'لوحة النتائج مجمدة حالياً' : 'Scoreboard Currently Frozen'}</h3>
-              <p class="page-subtitle" style="margin:0;">${ar ? 'تم إخفاء الترتيب مؤقتاً حسب توقيت التجميد المحدد من إدارة المسابقة.' : 'Standings are hidden according to the contest freeze schedule.'}</p>
-            </div>
-          `;
-        }
+        const isFrozen = !!(sb && sb.frozen);
         return `
           <div class="panel" style="margin-bottom:0; overflow-x:auto;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
-              <h3 class="settings-card-title" style="margin:0;">${isContestEnded ? (ar ? 'لوحة النتائج النهائية' : 'Final Scoreboard') : (ar ? 'لوحة النتائج المباشرة' : 'Live Scoreboard')}</h3>
-              <span class="${isContestEnded ? 'pill-neutral' : 'pill-ok'}">${isContestEnded ? (ar ? 'المسابقة انتهت' : 'Contest Ended') : (ar ? 'تحديث لحظي' : 'Live Auto-Update')}</span>
+              <h3 class="settings-card-title" style="margin:0;">${isContestEnded ? (ar ? 'لوحة النتائج النهائية' : 'Final Scoreboard') : isFrozen ? (ar ? 'لوحة النتائج (مجمدة)' : 'Scoreboard (Frozen)') : (ar ? 'لوحة النتائج المباشرة' : 'Live Scoreboard')}</h3>
+              <span class="${isContestEnded ? 'pill-neutral' : isFrozen ? 'pill-warn' : 'pill-ok'}">${isContestEnded ? (ar ? 'المسابقة انتهت' : 'Contest Ended') : isFrozen ? (ar ? 'فترة التجميد (Blind Mode)' : 'Frozen (Blind Mode)') : (ar ? 'تحديث لحظي' : 'Live Auto-Update')}</span>
             </div>
             <table class="data-table">
               <thead>
@@ -1644,7 +1637,7 @@ async function renderStudentPage(pageKey) {
       `;
 
       window.__refreshLiveStandings = async () => {
-        if (isContestEnded) return;
+        if (isContestEnded || (standingsData && standingsData.frozen)) return;
         const wrap = document.getElementById('liveContestScoreboardWrap');
         if (!wrap || currentPage !== 'contest-live') return;
         try {

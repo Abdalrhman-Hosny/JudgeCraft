@@ -1955,6 +1955,7 @@ function bindPageEvents(pageKey) {
               ${subsRowsHtml}
             </tbody>
           </table>
+          </div>
         </div>`;
         })()}
       `;
@@ -3464,8 +3465,10 @@ function bindPageEvents(pageKey) {
       const sTimeVal = sTime && sTime.value ? sTime.value : '18:00';
       const eDateVal = eDate && eDate.value ? eDate.value : sDateVal;
       const eTimeVal = eTime && eTime.value ? eTime.value : '21:00';
+      const fTimeVal = fTime ? fTime.value : '20:30';
       const sLocalMs = Date.parse(`${sDateVal}T${sTimeVal}:00`);
       const eLocalMs = Date.parse(`${eDateVal}T${eTimeVal}:00`);
+      const fLocalMs = (eDateVal && fTimeVal) ? Date.parse(`${eDateVal}T${fTimeVal}:00`) : NaN;
       const payload = {
         id: existing ? existing.id : 'cnt-' + Date.now(),
         title,
@@ -3479,7 +3482,8 @@ function bindPageEvents(pageKey) {
         endTime: eTimeVal,
         startAtIso: !Number.isNaN(sLocalMs) ? new Date(sLocalMs).toISOString() : undefined,
         endAtIso: !Number.isNaN(eLocalMs) ? new Date(eLocalMs).toISOString() : undefined,
-        freezeTime: fTime ? fTime.value : '20:30',
+        freezeAtIso: !Number.isNaN(fLocalMs) ? new Date(fLocalMs).toISOString() : undefined,
+        freezeTime: fTimeVal,
         registered: existing ? existing.registered : 0,
         registeredUserIds: existing ? (existing.registeredUserIds || []) : [],
         questions: existing ? (existing.questions || []) : [],
@@ -3787,7 +3791,19 @@ function bindPageEvents(pageKey) {
       const nowMs = Date.now();
       const sMs = contest.startAtIso ? Date.parse(contest.startAtIso) : ((contest.startDate || contest.date) && (contest.startTime || contest.time) ? Date.parse(`${contest.startDate || contest.date}T${contest.startTime || contest.time}:00`) : NaN);
       const eMs = contest.endAtIso ? Date.parse(contest.endAtIso) : ((contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN);
+      const fMs = contest.freezeAtIso ? Date.parse(contest.freezeAtIso) : ((contest.endDate || contest.date || contest.startDate) && contest.freezeTime ? Date.parse(`${contest.endDate || contest.date || contest.startDate}T${contest.freezeTime}:00`) : NaN);
       const isEnded = st === 'ended' || (!Number.isNaN(eMs) && nowMs >= eMs);
+      const isLive = st === 'open' && !isEnded && (Number.isNaN(sMs) || nowMs >= sMs);
+      const isFrozen = isLive && !Number.isNaN(fMs) && nowMs >= fMs;
+      let liveTimeBadge = '';
+      if (isLive && !Number.isNaN(eMs)) {
+        const diff = Math.max(0, eMs - nowMs);
+        const sec = Math.floor(diff / 1000);
+        const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        liveTimeBadge = `<span class="pill-warn" id="cdLiveCountdown">${ar ? `باقي ${h}:${m}:${s}` : `${h}:${m}:${s} left`}</span>`;
+      }
       let statusBadge;
       if (st === 'draft') {
         statusBadge = `<span class="pill-neutral">${ar ? 'مسودة' : 'Draft'}</span>`;
@@ -3808,6 +3824,7 @@ function bindPageEvents(pageKey) {
               <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                 <h2 style="font-size:1.35rem; font-weight:800;">${escapeHtml(title)}</h2>
                 ${statusBadge}
+                ${liveTimeBadge}
               </div>
               <p class="page-subtitle" style="margin-top:4px;">${escapeHtml(contest.date || '[تاريخ]')} • ${escapeHtml(contest.time || '[وقت]')} • ${escapeHtml(contest.level)}</p>
             </div>
@@ -3817,6 +3834,11 @@ function bindPageEvents(pageKey) {
               <button type="button" class="btn-danger-outline" id="cdDeleteBtn">${ar ? 'حذف المسابقة' : 'Delete Contest'}</button>
             </div>
           </div>
+          ${isFrozen ? `
+            <div style="margin-top:12px; padding:10px 14px; border-radius:10px; background:#fef3c7; border:1px solid #f59e0b; color:#92400e; font-weight:700; font-size:0.86rem;">
+              ${ar ? '🔒 بدأت فترة التجميد (Blind Mode): تم تثبيت لوحة النتائج عند الطلبة وإيقاف التحديث المباشر لديهم، بينما يظهر لك الترتيب الفعلي المحدّث لحظياً هنا.' : '🔒 Blind Mode / Freeze active: Student scoreboard is frozen at its last snapshot, while admin standings remain live here.'}
+            </div>
+          ` : ''}
           <span id="cdNotifyStandingsMsg" class="field-hint" style="display:block; margin-top:8px; font-weight:700; color:var(--primary);"></span>
         </div>
 
@@ -3911,7 +3933,7 @@ function bindPageEvents(pageKey) {
         </div>`;
         })()}
 
-        <div class="panel">
+        <div class="panel" style="min-width:0;">
           <h3 class="settings-card-title">${ar ? 'أسئلة الطلبة' : 'Student Questions'}</h3>
           <div class="filter-pills-row">
             <button type="button" class="filter-pill-btn ${qFilter === 'all' ? 'active' : ''}" data-qf="all">${ar ? 'الكل' : 'All'}</button>
@@ -3919,7 +3941,8 @@ function bindPageEvents(pageKey) {
             <button type="button" class="filter-pill-btn ${qFilter === 'answered' ? 'active' : ''}" data-qf="answered">${ar ? 'تم الرد' : 'Answered'}</button>
           </div>
 
-          <table class="data-table" style="margin-bottom:14px;">
+          <div style="overflow-x:auto; max-width:100%; margin-bottom:14px;">
+          <table class="data-table">
             <thead>
               <tr>
                 <th>${ar ? 'الطالب' : 'Student'}</th>
@@ -3941,6 +3964,7 @@ function bindPageEvents(pageKey) {
               `).join('')}
             </tbody>
           </table>
+          </div>
 
           ${(() => {
             const activeQ = questionsState.find(q => q.id === activeReplyQId) || null;
@@ -4009,6 +4033,31 @@ function bindPageEvents(pageKey) {
             setContestsStore(contests);
             renderDetails();
 
+    if (window.__adminContestClockTimer) { clearInterval(window.__adminContestClockTimer); window.__adminContestClockTimer = null; }
+    const eMsTop = contest.endAtIso ? Date.parse(contest.endAtIso) : ((contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN);
+    if (contest.status !== 'ended' && !Number.isNaN(eMsTop) && Date.now() < eMsTop) {
+      window.__adminContestClockTimer = setInterval(() => {
+        const el = document.getElementById('cdLiveCountdown');
+        if (!el || currentPage !== 'contest-details') {
+          clearInterval(window.__adminContestClockTimer);
+          window.__adminContestClockTimer = null;
+          return;
+        }
+        const diff = eMsTop - Date.now();
+        if (diff <= 0) {
+          clearInterval(window.__adminContestClockTimer);
+          window.__adminContestClockTimer = null;
+          renderDetails();
+          return;
+        }
+        const sec = Math.floor(diff / 1000);
+        const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        el.textContent = ar ? `باقي ${h}:${m}:${s}` : `${h}:${m}:${s} left`;
+      }, 1000);
+    }
+
     window.__onAdminContestQuestionSse = (payload) => {
       if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
       const q = payload.question;
@@ -4046,6 +4095,31 @@ function bindPageEvents(pageKey) {
           qFilter = b.dataset.qf;
           renderDetails();
 
+    if (window.__adminContestClockTimer) { clearInterval(window.__adminContestClockTimer); window.__adminContestClockTimer = null; }
+    const eMsTop = contest.endAtIso ? Date.parse(contest.endAtIso) : ((contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN);
+    if (contest.status !== 'ended' && !Number.isNaN(eMsTop) && Date.now() < eMsTop) {
+      window.__adminContestClockTimer = setInterval(() => {
+        const el = document.getElementById('cdLiveCountdown');
+        if (!el || currentPage !== 'contest-details') {
+          clearInterval(window.__adminContestClockTimer);
+          window.__adminContestClockTimer = null;
+          return;
+        }
+        const diff = eMsTop - Date.now();
+        if (diff <= 0) {
+          clearInterval(window.__adminContestClockTimer);
+          window.__adminContestClockTimer = null;
+          renderDetails();
+          return;
+        }
+        const sec = Math.floor(diff / 1000);
+        const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        el.textContent = ar ? `باقي ${h}:${m}:${s}` : `${h}:${m}:${s} left`;
+      }, 1000);
+    }
+
     window.__onAdminContestQuestionSse = (payload) => {
       if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
       const q = payload.question;
@@ -4075,6 +4149,31 @@ function bindPageEvents(pageKey) {
         b.addEventListener('click', () => {
           activeReplyQId = b.dataset.qid;
           renderDetails();
+
+    if (window.__adminContestClockTimer) { clearInterval(window.__adminContestClockTimer); window.__adminContestClockTimer = null; }
+    const eMsTop = contest.endAtIso ? Date.parse(contest.endAtIso) : ((contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN);
+    if (contest.status !== 'ended' && !Number.isNaN(eMsTop) && Date.now() < eMsTop) {
+      window.__adminContestClockTimer = setInterval(() => {
+        const el = document.getElementById('cdLiveCountdown');
+        if (!el || currentPage !== 'contest-details') {
+          clearInterval(window.__adminContestClockTimer);
+          window.__adminContestClockTimer = null;
+          return;
+        }
+        const diff = eMsTop - Date.now();
+        if (diff <= 0) {
+          clearInterval(window.__adminContestClockTimer);
+          window.__adminContestClockTimer = null;
+          renderDetails();
+          return;
+        }
+        const sec = Math.floor(diff / 1000);
+        const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        el.textContent = ar ? `باقي ${h}:${m}:${s}` : `${h}:${m}:${s} left`;
+      }, 1000);
+    }
 
     window.__onAdminContestQuestionSse = (payload) => {
       if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
@@ -4126,6 +4225,31 @@ function bindPageEvents(pageKey) {
     }
 
     renderDetails();
+
+    if (window.__adminContestClockTimer) { clearInterval(window.__adminContestClockTimer); window.__adminContestClockTimer = null; }
+    const eMsTop = contest.endAtIso ? Date.parse(contest.endAtIso) : ((contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN);
+    if (contest.status !== 'ended' && !Number.isNaN(eMsTop) && Date.now() < eMsTop) {
+      window.__adminContestClockTimer = setInterval(() => {
+        const el = document.getElementById('cdLiveCountdown');
+        if (!el || currentPage !== 'contest-details') {
+          clearInterval(window.__adminContestClockTimer);
+          window.__adminContestClockTimer = null;
+          return;
+        }
+        const diff = eMsTop - Date.now();
+        if (diff <= 0) {
+          clearInterval(window.__adminContestClockTimer);
+          window.__adminContestClockTimer = null;
+          renderDetails();
+          return;
+        }
+        const sec = Math.floor(diff / 1000);
+        const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        el.textContent = ar ? `باقي ${h}:${m}:${s}` : `${h}:${m}:${s} left`;
+      }, 1000);
+    }
 
     window.__onAdminContestQuestionSse = (payload) => {
       if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
