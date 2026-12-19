@@ -577,6 +577,30 @@ async function pollTelegramUpdates(db) {
   }
 }
 
+async function sendTelegramNotification(db, ntf) {
+  const { token } = await getTelegramConfig(db);
+  if (!token || !ntf) return;
+  const aud = String(ntf.audience || ntf.audienceEn || '').toLowerCase();
+  const levelMatch = aud.match(/(\d+)/);
+  const targetLevel = levelMatch ? Number(levelMatch[1]) : null;
+  const recipients = (db.users || []).filter(u =>
+    u.role === 'student'
+    && u.telegramLinked
+    && u.telegramChatId
+    && u.status !== 'disabled'
+    && (!targetLevel || Number(u.level) === targetLevel)
+  );
+  if (!recipients.length) return;
+  const text = `🔔 ${ntf.title || 'إشعار جديد'}\n\n${ntf.message || ''}`.trim();
+  for (const stu of recipients) {
+    fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: stu.telegramChatId, text })
+    }).catch(() => {});
+  }
+}
+
     if (pathname === '/api/v1/public/config' && req.method === 'GET') {
       return sendJson(res, 200, {
         collegeAbbr: getCollegeAbbr(db),
@@ -1469,7 +1493,7 @@ async function pollTelegramUpdates(db) {
       else db.problems.unshift(prob);
       addAudit(db, activeAdmin?.email, `حفظ/نشر المسألة: ${prob.titleAr}`);
       if (prob.status === 'published' && db.notifSettings?.onNewProblem) {
-        db.notifications.unshift({
+        const autoNtf = {
           id: 'ntf-' + Date.now(),
           kind: 'auto',
           source: 'college',
@@ -1480,7 +1504,9 @@ async function pollTelegramUpdates(db) {
           timeAr: 'الآن',
           timeEn: 'Just now',
           status: 'sent'
-        });
+        };
+        db.notifications.unshift(autoNtf);
+        sendTelegramNotification(db, autoNtf);
       }
       writeLocalDb(db);
       return sendJson(res, 200, { problem: prob });
@@ -1568,6 +1594,7 @@ async function pollTelegramUpdates(db) {
       db.notifications.unshift(ntf);
       writeLocalDb(db);
       broadcastEvent('notification', ntf);
+      sendTelegramNotification(db, ntf);
       return sendJson(res, 201, { notification: ntf });
     }
 

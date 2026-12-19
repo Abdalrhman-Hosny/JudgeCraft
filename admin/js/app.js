@@ -3759,7 +3759,7 @@ function bindPageEvents(pageKey) {
     const notifForm = document.getElementById('newNotifForm');
     const statusMsg = document.getElementById('notifStatusMsg');
     if (notifForm) {
-      notifForm.addEventListener('submit', (e) => {
+      notifForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const title = document.getElementById('notifTitle').value.trim();
         const message = document.getElementById('notifMessage').value.trim();
@@ -3767,7 +3767,11 @@ function bindPageEvents(pageKey) {
         const aud = audSel ? audSel.value : 'كل الطلبة';
         const audEn = audSel ? audSel.options[audSel.selectedIndex].text : 'All Students';
 
-        notifItems.unshift({
+        const created = await apiJson('/api/v1/admin/notifications', {
+          method: 'POST',
+          body: JSON.stringify({ title, message: message || title, audience: aud, audienceEn: audEn })
+        });
+        const item = (created && created.notification) ? created.notification : {
           id: 'ntf-' + Date.now(),
           kind: 'manual',
           title,
@@ -3777,7 +3781,8 @@ function bindPageEvents(pageKey) {
           timeAr: 'الآن',
           timeEn: 'Just now',
           status: 'sent'
-        });
+        };
+        notifItems.unshift(item);
         writeJsonStorage(STORAGE_KEYS.notifications, notifItems);
         renderNotifTable();
         if (statusMsg) statusMsg.textContent = ar ? `تم إرسال "${title}" بنجاح.` : `Sent "${title}".`;
