@@ -1741,7 +1741,12 @@ function buildContestStandings(db, contest) {
         ntf.readByUserIds.push(activeStudent.id);
         writeLocalDb(db);
       }
-      return sendJson(res, 200, { ok: true });
+      const uid = activeStudent?.id;
+      const unreadCount = (db.notifications || []).filter(n =>
+        (!Array.isArray(n.targetUserIds) || (uid && n.targetUserIds.includes(uid)))
+        && !(n.readByUserIds || []).includes(uid)
+      ).length;
+      return sendJson(res, 200, { ok: true, unreadCount });
     }
 
     if (pathname === '/api/v1/admin/question-bank' && req.method === 'DELETE') {

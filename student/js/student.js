@@ -133,6 +133,23 @@ async function apiFetch(url, options = {}) {
   return data;
 }
 
+function getSeenContestIds() {
+  try {
+    const raw = localStorage.getItem(`jc_seen_contests_${state.userId || 'anon'}`);
+    return new Set(JSON.parse(raw || '[]'));
+  } catch (_) {
+    return new Set();
+  }
+}
+
+function markContestsSeen(ids) {
+  try {
+    const set = getSeenContestIds();
+    (ids || []).forEach(id => { if (id) set.add(String(id)); });
+    localStorage.setItem(`jc_seen_contests_${state.userId || 'anon'}`, JSON.stringify(Array.from(set)));
+  } catch (_) {}
+}
+
 function updateContestNavDot() {
   const navLink = document.querySelector('.sidebar-nav .nav-item[data-page="contests"]');
   if (!navLink) return;
@@ -384,7 +401,9 @@ async function renderStudentPage(pageKey) {
       const data = await apiFetch('/api/v1/student/dashboard');
       if (mySeq !== renderSeq || currentPage !== pageKey) return;
       if (data.user) state.telegramLinked = !!data.user.telegramLinked;
-      state.hasActiveContest = Array.isArray(data.upcomingContests) && data.upcomingContests.length > 0;
+      const seenIds = getSeenContestIds();
+      const upcomingIds = Array.isArray(data.upcomingContests) ? data.upcomingContests.map(c => c.id).filter(Boolean) : [];
+      state.hasActiveContest = upcomingIds.some(id => !seenIds.has(String(id)));
       updateContestNavDot();
       updateUserHeader(data.user, data.unreadCount);
       state.level = data.user.level || 1;
@@ -1209,7 +1228,8 @@ async function renderStudentPage(pageKey) {
         return !c.isRegistered || (sMs !== null && sMs > now);
       });
       const pastList = data.contests.filter(c => isContestEnded(c));
-      state.hasActiveContest = liveList.length > 0 || upcomingList.length > 0;
+      markContestsSeen([...liveList, ...upcomingList].map(c => c.id));
+      state.hasActiveContest = false;
       updateContestNavDot();
       if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
 
@@ -1917,6 +1937,12 @@ async function renderStudentPage(pageKey) {
           if (card.classList.contains('notif-unread-item')) {
             card.classList.remove('notif-unread-item');
             card.style.opacity = '0.8';
+            state.unreadCount = Math.max(0, (Number(state.unreadCount) || 0) - 1);
+            if (badge) {
+              badge.textContent = String(state.unreadCount);
+              badge.style.display = state.unreadCount > 0 ? 'inline-block' : 'none';
+            }
+            if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
             try {
               const res = await apiFetch(`/api/v1/notifications/${card.dataset.nid}/read`, { method: 'POST' });
               if (res && res.unreadCount !== undefined) {
@@ -1930,6 +1956,9 @@ async function renderStudentPage(pageKey) {
             } catch (_) {}
           }
           if (isContestNtf) {
+            state.hasActiveContest = false;
+            updateContestNavDot();
+            if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
             navigate('contests');
           }
         });
