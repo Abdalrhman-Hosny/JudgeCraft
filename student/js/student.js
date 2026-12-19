@@ -1323,8 +1323,9 @@ async function renderStudentPage(pageKey) {
       const endMs = (contest.endDate || contest.date) && contest.endTime
         ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`)
         : NaN;
-      let liveLeftTxt = ar ? 'جارية الآن' : 'Live Now';
-      if (!Number.isNaN(endMs)) {
+      const isContestEnded = contest.status === 'ended' || (!Number.isNaN(endMs) && Date.now() >= endMs);
+      let liveLeftTxt = isContestEnded ? (ar ? 'انتهت' : 'Ended') : (ar ? 'جارية الآن' : 'Live Now');
+      if (!isContestEnded && !Number.isNaN(endMs)) {
         const diff = endMs - Date.now();
         if (diff <= 0) {
           liveLeftTxt = ar ? 'انتهت' : 'Ended';
@@ -1353,8 +1354,8 @@ async function renderStudentPage(pageKey) {
         return `
           <div class="panel" style="margin-bottom:0; overflow-x:auto;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
-              <h3 class="settings-card-title" style="margin:0;">${ar ? 'لوحة النتائج المباشرة' : 'Live Scoreboard'}</h3>
-              <span class="pill-ok">${ar ? 'تحديث لحظي' : 'Live Auto-Update'}</span>
+              <h3 class="settings-card-title" style="margin:0;">${isContestEnded ? (ar ? 'لوحة النتائج النهائية' : 'Final Scoreboard') : (ar ? 'لوحة النتائج المباشرة' : 'Live Scoreboard')}</h3>
+              <span class="${isContestEnded ? 'pill-neutral' : 'pill-ok'}">${isContestEnded ? (ar ? 'المسابقة انتهت' : 'Contest Ended') : (ar ? 'تحديث لحظي' : 'Live Auto-Update')}</span>
             </div>
             <table class="data-table">
               <thead>
@@ -1454,6 +1455,11 @@ async function renderStudentPage(pageKey) {
               ` : ''}
             </div>
 
+            ${isContestEnded ? `
+              <div class="panel" style="margin:0; background:var(--surface-soft); border-style:dashed;">
+                <p style="margin:0; font-weight:700; color:var(--text-muted);">${ar ? 'انتهت المسابقة — يمكنك استعراض المسائل ومحاولاتك السابقة فقط، ولا يمكن رفع حلول جديدة.' : 'Contest has ended — you can read problems and view your past submissions, but new submissions are closed.'}</p>
+              </div>
+            ` : `
             <form id="contestInlineSubmitForm" class="settings-stack">
               <div class="form-group">
                 <label for="cntInlineFile">${ar ? 'ارفع ملف الحل أو الصق الكود بالأسفل:' : 'Upload solution file or paste code below:'}</label>
@@ -1473,6 +1479,7 @@ async function renderStudentPage(pageKey) {
                 <span id="cntInlineMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
               </div>
             </form>
+            `}
 
             ${(() => {
               const probSubs = (contest.mySubmissions || []).filter(s =>
@@ -1558,7 +1565,8 @@ async function renderStudentPage(pageKey) {
 
         ${(activeProb && !state.contestScoreboardView) ? `
           <div class="panel">
-            <h3 class="settings-card-title">${ar ? 'اسأل الحكم' : 'Ask the Judge'}</h3>
+            <h3 class="settings-card-title">${isContestEnded ? (ar ? 'ردود الحكم' : 'Judge Replies') : (ar ? 'اسأل الحكم' : 'Ask the Judge')}</h3>
+            ${!isContestEnded ? `
             <form id="askJudgeForm" class="settings-stack" style="margin-bottom:16px;">
               <div class="form-group">
                 <label for="askProbCode">${ar ? 'المسألة' : 'Problem'}</label>
@@ -1574,6 +1582,7 @@ async function renderStudentPage(pageKey) {
             </form>
 
             <h4 style="margin-bottom:8px;">${ar ? 'ردود الحكم' : 'Judge Replies'}</h4>
+            ` : ''}
             ${(contest.questions || []).map(q => `
               <div class="resource-row">
                 <span><strong>${escapeHtml(q.problem)}:</strong> ${escapeHtml(q.question)}</span>
@@ -1585,6 +1594,7 @@ async function renderStudentPage(pageKey) {
       `;
 
       window.__refreshLiveStandings = async () => {
+        if (isContestEnded) return;
         const wrap = document.getElementById('liveContestScoreboardWrap');
         if (!wrap || currentPage !== 'contest-live') return;
         try {
@@ -1594,14 +1604,16 @@ async function renderStudentPage(pageKey) {
           }
         } catch (_) {}
       };
-      if (window.__contestStandingsTimer) clearInterval(window.__contestStandingsTimer);
-      window.__contestStandingsTimer = setInterval(() => {
-        if (currentPage === 'contest-live') window.__refreshLiveStandings();
-        else { clearInterval(window.__contestStandingsTimer); window.__contestStandingsTimer = null; }
-      }, 5000);
+      if (window.__contestStandingsTimer) { clearInterval(window.__contestStandingsTimer); window.__contestStandingsTimer = null; }
+      if (!isContestEnded) {
+        window.__contestStandingsTimer = setInterval(() => {
+          if (currentPage === 'contest-live') window.__refreshLiveStandings();
+          else { clearInterval(window.__contestStandingsTimer); window.__contestStandingsTimer = null; }
+        }, 5000);
+      }
 
-      if (window.__contestClockTimer) clearInterval(window.__contestClockTimer);
-      if (!Number.isNaN(endMs)) {
+      if (window.__contestClockTimer) { clearInterval(window.__contestClockTimer); window.__contestClockTimer = null; }
+      if (!isContestEnded && !Number.isNaN(endMs)) {
         window.__contestClockTimer = setInterval(() => {
           const el = document.getElementById('contestLiveCountdown');
           if (!el || currentPage !== 'contest-live') {
@@ -1614,6 +1626,8 @@ async function renderStudentPage(pageKey) {
             el.textContent = ar ? 'انتهت' : 'Ended';
             clearInterval(window.__contestClockTimer);
             window.__contestClockTimer = null;
+            if (window.__contestStandingsTimer) { clearInterval(window.__contestStandingsTimer); window.__contestStandingsTimer = null; }
+            renderStudentPage('contest-live');
             return;
           }
           const sec = Math.floor(diff / 1000);
@@ -1748,9 +1762,12 @@ async function renderStudentPage(pageKey) {
           ${probs.length ? `
             <div class="settings-stack">
               ${probs.map(pr => `
-                <div style="padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--surface-soft);">
-                  <strong style="font-size:1rem;">${escapeHtml(pr.code)}: ${escapeHtml(pr.title)}</strong>
-                  ${(pr.desc || pr.description) ? `<p class="page-subtitle" style="margin:6px 0 0; line-height:1.6;">${escapeHtml(pr.desc || pr.description)}</p>` : ''}
+                <div class="resource-row clickable-row past-cnt-prob" data-code="${escapeHtml(pr.code)}" style="padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--surface-soft);">
+                  <div>
+                    <strong style="font-size:1rem;">${escapeHtml(pr.code)}: ${escapeHtml(pr.title)}</strong>
+                    ${(pr.desc || pr.description) ? `<p class="page-subtitle" style="margin:6px 0 0; line-height:1.6;">${escapeHtml(pr.desc || pr.description)}</p>` : ''}
+                  </div>
+                  <span class="prob-action-link">${ar ? 'عرض المسألة' : 'View Problem'}</span>
                 </div>
               `).join('')}
             </div>
@@ -1758,6 +1775,14 @@ async function renderStudentPage(pageKey) {
         </div>
       `;
 
+      container.querySelectorAll('.past-cnt-prob').forEach(row => {
+        row.addEventListener('click', () => {
+          state.contestId = contest.id;
+          state.contestProblemCode = row.dataset.code;
+          state.contestScoreboardView = false;
+          navigate('contest-live');
+        });
+      });
       document.getElementById('backToContestsPastBtn')?.addEventListener('click', () => navigate('contests'));
       return;
     }
@@ -2031,7 +2056,11 @@ document.getElementById('studentLogoutBtn')?.addEventListener('click', async () 
 
 try {
   const evt = new EventSource('/api/v1/events');
-  evt.addEventListener('notification', () => {
+  evt.addEventListener('notification', (e) => {
+    try {
+      const payload = JSON.parse(e.data || '{}');
+      if (Array.isArray(payload.targetUserIds) && state.userId && !payload.targetUserIds.includes(state.userId)) return;
+    } catch (_) {}
     if (currentPage === 'notifications' || currentPage === 'dashboard') {
       renderStudentPage(currentPage);
     }

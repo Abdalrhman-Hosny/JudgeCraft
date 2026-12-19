@@ -471,7 +471,10 @@ function buildStudentDashboard(db, user) {
     ? publishedProblems.find(p => p.id === lastSub.problemId)
     : publishedProblems.find(p => p.id === 'prob-3') || publishedProblems[0];
 
-  const unreadNotifs = (db.notifications || []).filter(n => !(n.readByUserIds || []).includes(user.id));
+  const unreadNotifs = (db.notifications || []).filter(n =>
+    (!Array.isArray(n.targetUserIds) || n.targetUserIds.includes(user.id))
+    && !(n.readByUserIds || []).includes(user.id)
+  );
 
   const totalSubs = studentSubs.length;
   const acAll = studentSubs.filter(s => s.verdict === 'AC').length;
@@ -1196,6 +1199,13 @@ function buildContestStandings(db, contest) {
       if (body.contestId) {
         activeContest = (db.contests || []).find(c => c.id === body.contestId);
         if (activeContest) {
+          const endStr = (activeContest.endDate || activeContest.date) && activeContest.endTime
+            ? `${activeContest.endDate || activeContest.date}T${activeContest.endTime}:00`
+            : '';
+          const endMs = endStr ? Date.parse(endStr) : NaN;
+          if (activeContest.status === 'ended' || (!Number.isNaN(endMs) && Date.now() >= endMs)) {
+            return sendJson(res, 400, { error: 'انتهت المسابقة، لا يمكن إرسال حلول جديدة.' });
+          }
           contestProb = (activeContest.problems || []).find(p =>
             (body.problemCode && p.code === body.problemCode) || (body.problemId && p.problemId === body.problemId)
           );
@@ -1616,10 +1626,12 @@ function buildContestStandings(db, contest) {
     if (pathname === '/api/v1/notifications' && req.method === 'GET') {
       const source = urlObj.searchParams.get('source') || 'all';
       const uid = activeStudent?.id;
-      const allList = (db.notifications || []).map(n => ({
-        ...n,
-        isRead: uid ? (n.readByUserIds || []).includes(uid) : false
-      }));
+      const allList = (db.notifications || [])
+        .filter(n => !Array.isArray(n.targetUserIds) || (uid && n.targetUserIds.includes(uid)))
+        .map(n => ({
+          ...n,
+          isRead: uid ? (n.readByUserIds || []).includes(uid) : false
+        }));
       const list = allList.filter(n => {
         if (source === 'read') return n.isRead;
         if (source === 'all') return !n.isRead;
@@ -1830,6 +1842,10 @@ function buildContestStandings(db, contest) {
       const contest = (db.contests || []).find(c => c.id === cid);
       if (!contest) return sendJson(res, 404, { error: 'Contest not found' });
       const standings = buildContestStandings(db, contest);
+      const participantIds = Array.from(new Set([
+        ...((contest.registeredUserIds || []).filter(Boolean)),
+        ...standings.rows.map(r => r.userId).filter(Boolean)
+      ]));
       const topLines = standings.rows.slice(0, 10).map(r => `#${r.rank} ${r.name} — ${r.solved} solved (${r.penalty}m)`).join('\n');
       const ntf = {
         id: 'ntf-' + Date.now(),
@@ -1838,8 +1854,9 @@ function buildContestStandings(db, contest) {
         senderName: activeAdmin?.name || '',
         title: `نتائج مسابقة: ${contest.title}`,
         message: topLines ? `الترتيب النهائي لمسابقة "${contest.title}":\n${topLines}` : `تم اعتماد نتائج مسابقة "${contest.title}".`,
-        audience: contest.level || 'كل الطلبة',
-        audienceEn: contest.level || 'All Students',
+        audience: contest.level || 'المشاركون في المسابقة',
+        audienceEn: contest.level || 'Contest Participants',
+        targetUserIds: participantIds,
         timeAr: 'الآن',
         timeEn: 'Just now',
         createdAt: new Date().toISOString(),
@@ -1851,10 +1868,14 @@ function buildContestStandings(db, contest) {
 
       const { token } = await getTelegramConfig(db);
       if (token) {
-        for (const r of standings.rows) {
-          const u = (db.users || []).find(x => x.id === r.userId);
+        const rowByUid = new Map(standings.rows.map(r => [r.userId, r]));
+        for (const uid of participantIds) {
+          const u = (db.users || []).find(x => x.id === uid);
           if (!u || !u.telegramLinked || !u.telegramChatId) continue;
-          const tgText = `🏆 نتائج مسابقة: ${contest.title}\n\nترتيبك: #${r.rank}\nعدد المسائل المحلولة: ${r.solved}\nالوقت/الـ Penalty: ${r.penalty} دقيقة\n\n${topLines}`;
+          const r = rowByUid.get(uid);
+          const tgText = r
+            ? `🏆 نتائج مسابقة: ${contest.title}\n\nترتيبك: #${r.rank}\nعدد المسائل المحلولة: ${r.solved}\nالوقت/الـ Penalty: ${r.penalty} دقيقة\n\n${topLines}`
+            : `🏆 نتائج مسابقة: ${contest.title}\n\n${topLines || 'تم اعتماد نتائج المسابقة.'}`;
           fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1864,7 +1885,7 @@ function buildContestStandings(db, contest) {
       }
       addAudit(db, activeAdmin?.email, `إرسال إشعار نتائج المسابقة: ${contest.title}`, `Sent contest standings notification: ${contest.title}`);
       writeLocalDb(db);
-      return sendJson(res, 200, { ok: true, sentCount: standings.rows.length });
+      return sendJson(res, 200, { ok: true, sentCount: participantIds.length });
     }
 
     const adminCntDel = pathname.match(/^\/api\/v1\/admin\/contests\/([^/]+)$/);

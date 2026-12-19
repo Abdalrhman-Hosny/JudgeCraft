@@ -1252,8 +1252,8 @@ function renderPage(pageKey) {
         </div>
       </div>
 
-        <div class="two-col-asymmetric">
-        <div class="panel" style="overflow-x:auto;">
+        <div class="two-col-asymmetric" style="align-items:stretch;">
+        <div class="panel" style="overflow-x:auto; overflow-y:auto; min-height:480px; max-height:calc(100vh - 200px); display:flex; flex-direction:column; justify-content:space-between;">
           <table class="data-table">
             <thead>
               <tr>
@@ -3774,10 +3774,11 @@ function bindPageEvents(pageKey) {
       const nowMs = Date.now();
       const sMs = (contest.startDate || contest.date) && (contest.startTime || contest.time) ? Date.parse(`${contest.startDate || contest.date}T${contest.startTime || contest.time}:00`) : NaN;
       const eMs = (contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN;
+      const isEnded = st === 'ended' || (!Number.isNaN(eMs) && nowMs >= eMs);
       let statusBadge;
       if (st === 'draft') {
         statusBadge = `<span class="pill-neutral">${ar ? 'مسودة' : 'Draft'}</span>`;
-      } else if (st === 'ended' || (!Number.isNaN(eMs) && nowMs >= eMs)) {
+      } else if (isEnded) {
         statusBadge = `<span class="pill-warn">${ar ? 'منتهية' : 'Ended'}</span>`;
       } else if (!Number.isNaN(sMs) && nowMs >= sMs) {
         statusBadge = `<span class="pill-ok">${ar ? 'جارية الآن' : 'Live Now'}</span>`;
@@ -3798,7 +3799,7 @@ function bindPageEvents(pageKey) {
               <p class="page-subtitle" style="margin-top:4px;">${escapeHtml(contest.date || '[تاريخ]')} • ${escapeHtml(contest.time || '[وقت]')} • ${escapeHtml(contest.level)}</p>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="button" class="btn-primary" id="cdNotifyStandingsBtn">${ar ? 'إرسال إشعار بالترتيب للمشاركين' : 'Send Standings Notification'}</button>
+              ${isEnded ? `<button type="button" class="btn-primary" id="cdNotifyStandingsBtn">${ar ? 'إرسال إشعار بالترتيب للمشاركين' : 'Send Standings Notification'}</button>` : ''}
               <button type="button" class="btn-outline" id="cdEditBtn">${ar ? 'تعديل المسابقة' : 'Edit Contest'}</button>
               <button type="button" class="btn-danger-outline" id="cdDeleteBtn">${ar ? 'حذف المسابقة' : 'Delete Contest'}</button>
             </div>
@@ -3892,8 +3893,6 @@ function bindPageEvents(pageKey) {
                 `).join('')}
               </tbody>
             </table>
-            <p class="field-hint" style="margin-top:10px;">${ar ? 'لم يحلّوها = حاولوا ولم يصلوا لحل صح. ولو طالب حلّ المسألة صح بعد محاولات غلط، يتحسب ضمن اللي حلّوها بس.' : 'Unsolved = attempted without AC. Solving after WA counts only under Solved.'}</p>
-            <p class="field-hint" style="margin-top:4px;">${ar ? 'إعادة التصحيح بتعيد تشغيل كل محاولات المسألة على الاختبارات الحالية وبتحدّث النتائج ولوحة الترتيب.' : 'Rejudge reruns all submissions against current tests and updates standings.'}</p>
             <span id="cdRejudgeMsg" class="field-hint" style="display:block; margin-top:6px; color:var(--primary); font-weight:700;"></span>
           </div>
         </div>`;
@@ -3924,7 +3923,7 @@ function bindPageEvents(pageKey) {
                   <td>${escapeHtml(q.problem)}</td>
                   <td>${escapeHtml(q.question)}</td>
                   <td><span class="${q.answered ? 'pill-ok' : 'pill-warn'}">${q.answered ? (ar ? 'تم الرد' : 'Answered') : (ar ? 'بدون رد' : 'Unanswered')}</span></td>
-                  <td><button type="button" class="prob-action-link select-q-btn" data-qid="${q.id}">${q.answered ? (ar ? 'عرض' : 'View') : (ar ? 'رد' : 'Reply')}</button></td>
+                  <td>${q.answered ? `<button type="button" class="prob-action-link select-q-btn" data-qid="${q.id}">${ar ? 'عرض' : 'View'}</button>` : (isEnded ? '' : `<button type="button" class="prob-action-link select-q-btn" data-qid="${q.id}">${ar ? 'رد' : 'Reply'}</button>`)}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -3934,6 +3933,9 @@ function bindPageEvents(pageKey) {
             const activeQ = questionsState.find(q => q.id === activeReplyQId) || null;
             if (!questionsState.length || !activeQ) {
               return `<p class="field-hint">${ar ? 'لا توجد أسئلة من الطلبة حتى الآن.' : 'No student questions yet.'}</p>`;
+            }
+            if (isEnded && !activeQ.answered) {
+              return `<p class="field-hint">${ar ? 'انتهت المسابقة، لا يمكن إرسال ردود جديدة.' : 'Contest ended; replies are closed.'}</p>`;
             }
             const isLocked = !!activeQ.answered;
             return `
@@ -4108,6 +4110,15 @@ function bindPageEvents(pageKey) {
       return (ar ? n?.timeAr : (n?.timeEn || n?.timeAr)) || '—';
     };
 
+    const getNotifTs = (n) => {
+      let ts = n && n.createdAt ? Date.parse(n.createdAt) : NaN;
+      if (Number.isNaN(ts) && n && typeof n.id === 'string') {
+        const m = n.id.match(/^ntf-(\d{13})/);
+        if (m) ts = Number(m[1]);
+      }
+      return Number.isNaN(ts) ? 0 : ts;
+    };
+
     const tbody = document.getElementById('notificationsTableBody');
     function renderNotifTable() {
       if (!tbody) return;
@@ -4115,7 +4126,8 @@ function bindPageEvents(pageKey) {
         tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد إشعارات.' : 'No notifications.'}</td></tr>`;
         return;
       }
-      tbody.innerHTML = notifItems.map(n => `
+      const sortedNotifs = [...notifItems].sort((a, b) => getNotifTs(b) - getNotifTs(a));
+      tbody.innerHTML = sortedNotifs.map(n => `
         <tr>
           <td><span class="${n.kind === 'manual' ? 'prob-level-pill' : 'prob-source-pill'}">${n.kind === 'manual' ? (ar ? 'يدوي' : 'Manual') : (ar ? 'تلقائي' : 'Auto')}</span></td>
           <td><strong>${escapeHtml(n.title || n.message)}</strong></td>
