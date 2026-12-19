@@ -314,7 +314,7 @@ function updateStatsDOM() {
   if (valProbBreakdown && stats.publishedByLevel) {
     const b = stats.publishedByLevel;
     valProbBreakdown.innerHTML = [1, 2, 3, 4].map(lv =>
-      `<span style="display:inline-block; background:var(--surface-soft); border:1px solid var(--border); border-radius:999px; padding:2px 8px; margin:2px 3px 0 0; font-size:0.72rem; font-weight:700;">${ar ? `المستوى ${lv}: ${b[lv]}` : `Level ${lv}: ${b[lv]}`}</span>`
+      `<span style="display:inline-flex; align-items:center; gap:6px; background:var(--surface-soft); border:1px solid var(--border); border-radius:999px; padding:3px 10px; margin:3px 4px 0 0; font-size:0.72rem; font-weight:700;"><span>${ar ? `المستوى ${lv}` : `Level ${lv}`}</span><strong style="color:var(--primary);">${b[lv]}</strong></span>`
     ).join('');
   }
   const lvNote = document.getElementById('statsLevelRateNote');
@@ -441,13 +441,13 @@ function renderPage(pageKey) {
           <small style="display:block; margin-top:4px; font-size:0.73rem; color:var(--text-muted);">${ar ? 'متاحة للحجز أو المشاركة الآن' : 'Available for booking or participation'}</small>
         </div>
       </div>
-      <div class="two-col-equal">
-        <div class="panel" style="margin-bottom:0;">
+      <div class="two-col-equal" style="align-items:stretch;">
+        <div class="panel" style="margin-bottom:0; height:100%; display:flex; flex-direction:column;">
           <h3 style="margin-bottom:4px;">${ar ? 'تقدم الطلبة في كل مستوى' : 'Student Progress by Level'}</h3>
           <p id="statsLevelRateNote" class="page-subtitle" style="margin-bottom:14px;"></p>
-          <div id="statsLevelBarsList"></div>
+          <div id="statsLevelBarsList" style="flex:1;"></div>
         </div>
-        <div class="panel" style="margin-bottom:0;">
+        <div class="panel" style="margin-bottom:0; height:100%; display:flex; flex-direction:column;">
           <h3 style="margin-bottom:12px;">${ar ? 'ملخص سريع للإدارة' : 'Quick Management Summary'}</h3>
           <div class="rep-list-rows">
             <div class="rep-kv-row">
