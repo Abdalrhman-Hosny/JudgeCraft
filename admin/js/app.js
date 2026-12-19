@@ -712,15 +712,7 @@ function renderPage(pageKey) {
               </div>
               <div class="form-group">
                 <label for="problemTopic">${ar ? 'التوبيك' : 'Topic'}</label>
-                <select id="problemTopic">
-                  <option value="رياضيات ومحاكاة">${ar ? 'رياضيات ومحاكاة' : 'Math & Simulation'}</option>
-                  <option value="ترتيب وطمع">${ar ? 'ترتيب وطمع' : 'Sorting & Greedy'}</option>
-                  <option value="Backtracking وبناء">${ar ? 'Backtracking وبناء' : 'Backtracking & Construction'}</option>
-                  <option value="هياكل بيانات">${ar ? 'هياكل بيانات' : 'Data Structures'}</option>
-                  <option value="DP أساسي">${ar ? 'DP أساسي' : 'Basic DP'}</option>
-                  <option value="رسوم أساسية">${ar ? 'رسوم أساسية' : 'Basic Graphs'}</option>
-                  <option value="أقصر المسارات">${ar ? 'أقصر المسارات' : 'Shortest Paths'}</option>
-                </select>
+                <select id="problemTopic"></select>
               </div>
               <div class="form-group">
                 <label for="problemScore">${ar ? 'النقاط (ثابتة)' : 'Points (Fixed)'}</label>
@@ -967,7 +959,13 @@ function renderPage(pageKey) {
         <button type="button" class="filter-pill-btn" data-level="4">${ar ? 'المستوى 4' : 'Level 4'}</button>
       </div>
 
-      <div class="two-col-asymmetric">
+        <div class="panel" style="margin-bottom:16px; background:var(--primary-soft); border-color:var(--primary);">
+          <p style="margin:0; font-size:0.86rem; font-weight:700; color:var(--primary);">
+            ${ar ? 'ملاحظة: الملفات والمصادر المرفقة لتعلم التوبيك يُفضّل أن تكون للغة C++ لأنها اللغة الشائعة في الـ Problem Solving.' : 'Note: Attached files and learning resources for topics should be for C++, as it is the standard language in problem solving.'}
+          </p>
+        </div>
+
+        <div class="two-col-asymmetric">
         <div>
           <div class="panel" style="overflow-x:auto;">
             <table class="data-table">
@@ -1259,19 +1257,11 @@ function renderPage(pageKey) {
               <button type="button" class="btn-primary" id="cntTriggerUploadBtn">${ar ? 'رفع الشيت بعد التعبئة' : 'Upload Filled Sheet'}</button>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-              <span class="pill-ok" id="cntUploadedProblemsBadge">${ar ? 'تم رفع 4 مسائل' : '4 problems uploaded'}</span>
+              <span class="pill-neutral" id="cntUploadedProblemsBadge">${ar ? 'لم يتم رفع مسائل بعد' : 'No problems uploaded yet'}</span>
             </div>
             <button type="button" class="btn-primary" id="startContestTestCasesBtn" style="width:100%; margin-bottom:8px;">${ar ? 'ابدأ إنشاء الـ Test Cases' : 'Start Creating Test Cases'}</button>
-            <p class="field-hint">${ar ? 'الزرار بيظهر بعد رفع الملف. وفي الخطوة الجاية تقدر ترفع صورة توضيحية لأي مسألة.' : 'This button appears after uploading the file. Next step lets you upload an image for any problem.'}</p>
+            <p class="field-hint">${ar ? 'ارفع شيت المسائل أولاً قبل النشر أو إنشاء الـ Test Cases.' : 'Upload the problems sheet first before publishing or creating test cases.'}</p>
           </div>
-        </div>
-
-        <div class="panel">
-          <label class="inline-check-label">
-            <input type="checkbox" id="cntSimilarityCheck" checked />
-            <span>${ar ? 'فحص تشابه الأكواد بين الطلبة بعد المسابقة' : 'Check code similarity among students after the contest'}</span>
-          </label>
-          <p class="field-hint" style="margin-top:4px;">${ar ? 'اختياري. بيطلّعلك أزواج الحلول المتشابهة علشان تراجعها يدوياً.' : 'Optional. Surfaces similar submission pairs for manual review.'}</p>
         </div>
 
         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
@@ -1326,7 +1316,13 @@ function renderPage(pageKey) {
         </div>
       </div>
 
-      <div class="two-col-asymmetric">
+        <div class="panel" style="margin-bottom:16px; background:var(--primary-soft); border-color:var(--primary);">
+          <p style="margin:0; font-size:0.86rem; font-weight:700; color:var(--primary);">
+            ${ar ? 'ملاحظة: الملفات والمصادر المرفقة لتعلم التوبيك يُفضّل أن تكون للغة C++ لأنها اللغة الشائعة في الـ Problem Solving.' : 'Note: Attached files and learning resources for topics should be for C++, as it is the standard language in problem solving.'}
+          </p>
+        </div>
+
+        <div class="two-col-asymmetric">
         <div class="panel" style="overflow-x:auto;">
           <table class="data-table">
             <thead>
@@ -2013,20 +2009,49 @@ function bindPageEvents(pageKey) {
       }
 
       if (moveBtn) {
-        moveBtn.addEventListener('click', async () => {
-          const nextLv = prompt(ar ? 'أدخل رقم المستوى الجديد (1 إلى 4):' : 'Enter new level (1-4):', String(stu.level));
-          const num = Number(nextLv);
-          if (!num || num < 1 || num > 4) return;
-          await apiJson(`/api/v1/admin/students/${encodeURIComponent(stu.id)}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ level: num })
+        moveBtn.addEventListener('click', () => {
+          const existingModal = document.getElementById('moveLevelModal');
+          if (existingModal) existingModal.remove();
+          const modal = document.createElement('div');
+          modal.id = 'moveLevelModal';
+          modal.className = 'jc-modal-backdrop';
+          modal.innerHTML = `
+            <div class="jc-modal-card">
+              <h3 class="settings-card-title" style="margin-bottom:6px;">${ar ? 'نقل الطالب لمستوى جديد' : 'Move Student to Level'}</h3>
+              <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(name)} (${ar ? `المستوى الحالي: ${stu.level}` : `Current: Level ${stu.level}`})</p>
+              <div class="form-group" style="margin-bottom:16px;">
+                <label for="moveLevelSelect">${ar ? 'اختر المستوى الجديد (1 إلى 4)' : 'Select New Level (1 - 4)'}</label>
+                <select id="moveLevelSelect">
+                  <option value="1" ${Number(stu.level) === 1 ? 'selected' : ''}>${ar ? 'المستوى 1 - الأساسيات' : 'Level 1 - Basics'}</option>
+                  <option value="2" ${Number(stu.level) === 2 ? 'selected' : ''}>${ar ? 'المستوى 2 - الخوارزميات الأساسية' : 'Level 2 - Core Algorithms'}</option>
+                  <option value="3" ${Number(stu.level) === 3 ? 'selected' : ''}>${ar ? 'المستوى 3 - المتوسط' : 'Level 3 - Intermediate'}</option>
+                  <option value="4" ${Number(stu.level) === 4 ? 'selected' : ''}>${ar ? 'المستوى 4 - المتقدم' : 'Level 4 - Advanced'}</option>
+                </select>
+              </div>
+              <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="btn-outline" id="cancelMoveLevelBtn">${ar ? 'إلغاء' : 'Cancel'}</button>
+                <button type="button" class="btn-primary" id="confirmMoveLevelBtn">${ar ? 'حفظ النقل' : 'Save Level'}</button>
+              </div>
+            </div>
+          `;
+          document.body.appendChild(modal);
+          modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+          document.getElementById('cancelMoveLevelBtn')?.addEventListener('click', () => modal.remove());
+          document.getElementById('confirmMoveLevelBtn')?.addEventListener('click', async () => {
+            const num = Number(document.getElementById('moveLevelSelect')?.value || stu.level);
+            modal.remove();
+            if (!num || num < 1 || num > 4) return;
+            await apiJson(`/api/v1/admin/students/${encodeURIComponent(stu.id)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ level: num })
+            });
+            stu.level = num;
+            students = students.map(s => Number(s.rank) === Number(stu.rank) ? stu : s);
+            setStudentsStore(students);
+            renderStudentProfile();
+            const f2 = document.getElementById('studentActionFeedback');
+            if (f2) f2.textContent = ar ? `تم نقل الطالب إلى المستوى ${num}.` : `Moved student to Level ${num}.`;
           });
-          stu.level = num;
-          students = students.map(s => Number(s.rank) === Number(stu.rank) ? stu : s);
-          setStudentsStore(students);
-          renderStudentProfile();
-          const f2 = document.getElementById('studentActionFeedback');
-          if (f2) f2.textContent = ar ? `تم نقل الطالب إلى المستوى ${num}.` : `Moved student to Level ${num}.`;
         });
       }
 
@@ -2164,6 +2189,29 @@ function bindPageEvents(pageKey) {
       ? JSON.parse(JSON.stringify(existingProb.examples))
       : [{ input: '3', output: '1 2 4 8 16 5 10 3', note: '' }];
 
+    function populateTopicsForLevel(lvVal, preferredTopic) {
+      if (!topicEl) return;
+      const lvNum = Number(lvVal || 1);
+      const allTopics = readJsonStorage(STORAGE_KEYS.topics, []);
+      const lvTopics = allTopics.filter(t => Number(t.level) === lvNum);
+      if (!lvTopics.length) {
+        topicEl.innerHTML = `<option value="">${ar ? 'لا توجد توبيكس في هذا المستوى بعد' : 'No topics in this level yet'}</option>`;
+        return;
+      }
+      topicEl.innerHTML = lvTopics.map(t => {
+        const val = t.name || t.titleEn || t.titleAr || '';
+        const lbl = ar ? (t.titleAr || t.name || t.titleEn || '') : (t.titleEn || t.name || t.titleAr || '');
+        return `<option value="${escapeHtml(val)}">${escapeHtml(lbl)}</option>`;
+      }).join('');
+      if (preferredTopic && lvTopics.some(t => [t.name, t.titleAr, t.titleEn].includes(preferredTopic))) {
+        topicEl.value = preferredTopic;
+      }
+    }
+
+    if (levelEl) {
+      levelEl.addEventListener('change', () => populateTopicsForLevel(levelEl.value));
+    }
+
     if (existingProb) {
       if (headingEl) headingEl.textContent = ar ? `تعديل مسألة: ${existingProb.titleAr}` : `Edit Problem: ${existingProb.titleEn}`;
       if (statusPill) {
@@ -2172,7 +2220,7 @@ function bindPageEvents(pageKey) {
       }
       if (titleEl) titleEl.value = existingProb.titleAr || '';
       if (levelEl) levelEl.value = String(existingProb.level || 1);
-      if (topicEl && existingProb.topicAr) topicEl.value = existingProb.topicAr;
+      populateTopicsForLevel(existingProb.level || 1, existingProb.topicAr || existingProb.topicEn);
       if (scoreEl) scoreEl.value = String(existingProb.points || 100);
       if (descEl) descEl.value = existingProb.description || '';
       if (inputEl) inputEl.value = existingProb.inputSpec || '';
@@ -2183,6 +2231,8 @@ function bindPageEvents(pageKey) {
       if (compareEl) compareEl.value = existingProb.compareMode || 'trim';
       if (checkerCodeEl) checkerCodeEl.value = existingProb.checkerCode || '';
       if (notesEl) notesEl.value = existingProb.solutionNotes || '';
+    } else {
+      populateTopicsForLevel(levelEl ? levelEl.value : 1);
     }
 
     function renderExamples() {
@@ -2451,13 +2501,39 @@ function bindPageEvents(pageKey) {
         problemsList = problemsList.map(p => p.id === existingProb.id ? payload : p);
       } else {
         problemsList.unshift(payload);
-        editingProblemId = payload.id;
       }
       setProblemsStore(problemsList);
 
+      if (!existingProb) {
+        editingProblemId = null;
+        if (titleEl) titleEl.value = '';
+        if (descEl) descEl.value = '';
+        if (inputEl) inputEl.value = '';
+        if (outputEl) outputEl.value = '';
+        if (constraintsEl) constraintsEl.value = '';
+        if (notesEl) notesEl.value = '';
+        if (checkerCodeEl) checkerCodeEl.value = '';
+        if (scoreEl) scoreEl.value = '100';
+        examplesData = [{ input: '', output: '', note: '' }];
+        renderExamples();
+        uploadedProbTestCases = null;
+        if (probUpTcInput) probUpTcInput.value = '';
+        if (probTcExcelStatus) probTcExcelStatus.textContent = '';
+        if (imgFile) imgFile.value = '';
+        if (imgStatus) imgStatus.textContent = '';
+        if (inFiles) inFiles.value = '';
+        if (inStatus) inStatus.textContent = '';
+        if (valFile) valFile.value = '';
+        if (valStatus) valStatus.textContent = '';
+        if (fileInput) fileInput.value = '';
+        if (solStatus) solStatus.textContent = '';
+      }
+
       if (statusPill) {
-        statusPill.textContent = statusVal === 'published' ? (ar ? 'منشورة' : 'Published') : (ar ? 'مسودة' : 'Draft');
-        statusPill.className = statusVal === 'published' ? 'pill-ok' : 'pill-neutral';
+        statusPill.textContent = existingProb
+          ? (statusVal === 'published' ? (ar ? 'منشورة' : 'Published') : (ar ? 'مسودة' : 'Draft'))
+          : (ar ? 'مسودة' : 'Draft');
+        statusPill.className = (existingProb && statusVal === 'published') ? 'pill-ok' : 'pill-neutral';
       }
       const msg = document.getElementById('problemSavedMsg');
       if (msg) {
@@ -3099,16 +3175,37 @@ function bindPageEvents(pageKey) {
           }
           if (parsed.length) {
             uploadedContestProblems = parsed;
+            uploadedBadge.className = 'pill-ok';
             uploadedBadge.textContent = ar ? `تم رفع ${parsed.length} مسائل (${file.name})` : `${parsed.length} problems uploaded (${file.name})`;
           } else {
-            uploadedBadge.textContent = ar ? `تم اختيار ${file.name}` : `Selected ${file.name}`;
+            uploadedBadge.className = 'pill-warn';
+            uploadedBadge.textContent = ar ? `لم يتم العثور على مسائل في ${file.name}` : `No problems found in ${file.name}`;
           }
         };
         reader.readAsText(file, 'UTF-8');
       });
     }
 
+    if (existing && Array.isArray(existing.problems) && existing.problems.length && uploadedBadge) {
+      uploadedBadge.className = 'pill-ok';
+      uploadedBadge.textContent = ar ? `تم رفع ${existing.problems.length} مسائل` : `${existing.problems.length} problems uploaded`;
+    }
+
     function saveContestDraftOrPublish(statusVal, goToTestCases) {
+      const msg = document.getElementById('addContestMsg');
+      const hasProblems = Boolean(
+        (uploadedContestProblems && uploadedContestProblems.length)
+        || (existing && Array.isArray(existing.problems) && existing.problems.length)
+      );
+      if ((statusVal === 'open' || statusVal === 'published' || goToTestCases) && !hasProblems) {
+        if (msg) {
+          msg.style.color = '#dc2626';
+          msg.textContent = ar
+            ? 'يرجى رفع شيت المسائل (Excel/CSV) أولاً قبل نشر المسابقة أو إنشاء الـ Test Cases.'
+            : 'Please upload the problems sheet (Excel/CSV) first before publishing or creating test cases.';
+        }
+        return;
+      }
       const title = (titleInp ? titleInp.value : '').trim() || (ar ? 'مسابقة جديدة' : 'New Contest');
       const finalStatus = statusVal === 'published' ? 'open' : statusVal;
       const payload = {
@@ -3127,9 +3224,8 @@ function bindPageEvents(pageKey) {
         capacity: Number(capInp ? capInp.value : 40) || 40,
         participants: existing ? existing.participants : 0,
         penalty: Number(penInp ? penInp.value : 20) || 20,
-        similarityCheck: simCheck ? simCheck.checked : true,
         status: finalStatus,
-        problems: uploadedContestProblems || (existing && existing.problems ? existing.problems : JSON.parse(JSON.stringify(DEFAULT_CONTESTS[0].problems)))
+        problems: uploadedContestProblems || (existing && existing.problems ? existing.problems : [])
       };
 
       if (existing) {
@@ -3145,11 +3241,13 @@ function bindPageEvents(pageKey) {
         setActiveNav('contest-test-cases');
         return;
       }
-      const msg = document.getElementById('addContestMsg');
+      if (finalStatus === 'open') {
+        setActiveNav('contests');
+        return;
+      }
       if (msg) {
-        msg.textContent = statusVal === 'draft'
-          ? (ar ? `تم حفظ "${title}" كمسودة.` : `Saved "${title}" as draft.`)
-          : (ar ? `تم نشر المسابقة "${title}" بنجاح.` : `Published contest "${title}".`);
+        msg.style.color = 'var(--primary)';
+        msg.textContent = ar ? `تم حفظ "${title}" كمسودة.` : `Saved "${title}" as draft.`;
       }
     }
 
@@ -3315,11 +3413,13 @@ function bindPageEvents(pageKey) {
       contest.status = statusVal;
       contests = contests.map(c => c.id === contest.id ? contest : c);
       setContestsStore(contests);
+      if (statusVal === 'open') {
+        setActiveNav('contests');
+        return;
+      }
       const msg = document.getElementById('tcSaveMsg');
       if (msg) {
-        msg.textContent = statusVal === 'open'
-          ? (ar ? 'تم حفظ الـ Test Cases ونشر المسابقة.' : 'Saved test cases and published contest.')
-          : (ar ? 'تم حفظ الـ Test Cases كمسودة.' : 'Saved test cases as draft.');
+        msg.textContent = ar ? 'تم حفظ الـ Test Cases كمسودة.' : 'Saved test cases as draft.';
       }
     }
 
@@ -3605,16 +3705,50 @@ function bindPageEvents(pageKey) {
       tbody.innerHTML = notifItems.map(n => `
         <tr>
           <td><span class="${n.kind === 'manual' ? 'prob-level-pill' : 'prob-source-pill'}">${n.kind === 'manual' ? (ar ? 'يدوي' : 'Manual') : (ar ? 'تلقائي' : 'Auto')}</span></td>
-          <td><strong>${escapeHtml(n.message)}</strong></td>
+          <td><strong>${escapeHtml(n.title || n.message)}</strong></td>
           <td>${escapeHtml(ar ? n.audience : (n.audienceEn || n.audience))}</td>
           <td class="last-activity-cell">${escapeHtml(ar ? n.timeAr : (n.timeEn || n.timeAr))}</td>
           <td><span class="pill-ok">${ar ? 'أرسل' : 'Sent'}</span></td>
-          <td><button type="button" class="prob-action-link delete del-notif-btn" data-id="${n.id}">${ar ? 'حذف' : 'Delete'}</button></td>
+          <td class="prob-actions-cell">
+            <button type="button" class="prob-action-link view-notif-btn" data-id="${n.id}">${ar ? 'التفاصيل' : 'Details'}</button>
+            <span class="prob-action-dot">•</span>
+            <button type="button" class="prob-action-link delete del-notif-btn" data-id="${n.id}">${ar ? 'حذف' : 'Delete'}</button>
+          </td>
         </tr>
       `).join('');
 
-      tbody.querySelectorAll('.del-notif-btn').forEach(btn => {
+      tbody.querySelectorAll('.view-notif-btn').forEach(btn => {
         btn.addEventListener('click', () => {
+          const item = notifItems.find(x => x.id === btn.dataset.id);
+          if (!item) return;
+          const oldModal = document.getElementById('notifDetailsModal');
+          if (oldModal) oldModal.remove();
+          const modal = document.createElement('div');
+          modal.id = 'notifDetailsModal';
+          modal.className = 'jc-modal-backdrop';
+          modal.innerHTML = `
+            <div class="jc-modal-card">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span class="${item.kind === 'manual' ? 'prob-level-pill' : 'prob-source-pill'}">${item.kind === 'manual' ? (ar ? 'يدوي' : 'Manual') : (ar ? 'تلقائي' : 'Auto')}</span>
+                <span class="field-hint">${escapeHtml(ar ? item.timeAr : (item.timeEn || item.timeAr))}</span>
+              </div>
+              <h3 class="settings-card-title" style="margin-bottom:8px;">${escapeHtml(item.title || item.message)}</h3>
+              <p class="page-subtitle" style="white-space:pre-wrap; line-height:1.7; margin-bottom:14px;">${escapeHtml(item.message || item.title || '')}</p>
+              <p class="field-hint" style="margin-bottom:14px;">${ar ? 'الجمهور:' : 'Audience:'} ${escapeHtml(ar ? item.audience : (item.audienceEn || item.audience))}</p>
+              <div style="display:flex; justify-content:flex-end;">
+                <button type="button" class="btn-primary" id="closeNotifDetailsBtn">${ar ? 'إغلاق' : 'Close'}</button>
+              </div>
+            </div>
+          `;
+          document.body.appendChild(modal);
+          modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+          document.getElementById('closeNotifDetailsBtn')?.addEventListener('click', () => modal.remove());
+        });
+      });
+
+      tbody.querySelectorAll('.del-notif-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          await apiJson(`/api/v1/admin/notifications/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
           notifItems = notifItems.filter(x => x.id !== btn.dataset.id);
           writeJsonStorage(STORAGE_KEYS.notifications, notifItems);
           renderNotifTable();

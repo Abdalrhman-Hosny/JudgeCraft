@@ -39,11 +39,14 @@ let currentDark = localStorage.getItem('judge_theme') === 'dark';
 let currentPage = localStorage.getItem('judge_student_page') || 'dashboard';
 
 let state = {
-  level: 2,
+  level: Number(localStorage.getItem('judge_student_level')) || 1,
   topicId: 'top-3',
   problemId: 'prob-1',
   contestId: 'cnt-1',
   contestMode: false,
+  prevPage: 'dashboard',
+  unreadCount: 0,
+  hasActiveContest: false,
   quizLevel: 2,
   quizQuestions: [],
   quizIndex: 0,
@@ -138,6 +141,9 @@ function applyLanguage() {
 
 function navigate(pageKey, opts = {}) {
   const pushHist = opts.pushHistory !== false;
+  if (pageKey === 'quiz' && currentPage !== 'quiz') {
+    state.prevPage = currentPage || 'dashboard';
+  }
   if (pushHist && currentPage !== pageKey) {
     try { history.pushState({ page: pageKey }, '', `#${pageKey}`); } catch (_) {}
   } else if (!window.location.hash) {
@@ -181,8 +187,10 @@ function updateUserHeader(user, notifCount) {
   if (ptsPill) ptsPill.textContent = ptsText;
   if (avatar) avatar.textContent = name.slice(0, 1);
   if (badge && notifCount !== undefined) {
+    state.unreadCount = Number(notifCount) || 0;
     badge.textContent = String(notifCount);
     badge.style.display = Number(notifCount) > 0 ? 'inline-block' : 'none';
+    if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
   }
 }
 
@@ -200,8 +208,10 @@ async function renderStudentPage(pageKey) {
   try {
     if (pageKey === 'dashboard') {
       const data = await apiFetch('/api/v1/student/dashboard');
+      state.hasActiveContest = Array.isArray(data.upcomingContests) && data.upcomingContests.length > 0;
       updateUserHeader(data.user, data.unreadCount);
-      state.level = data.user.level || 2;
+      state.level = data.user.level || 1;
+      localStorage.setItem('judge_student_level', String(state.level));
 
       const totalTopicSolved = data.topicsProgress.reduce((s, t) => s + t.solved, 0);
       const totalTopicProbs = data.topicsProgress.reduce((s, t) => s + t.total, 0);
@@ -357,6 +367,7 @@ async function renderStudentPage(pageKey) {
       container.querySelectorAll('.stu-level-card:not(.locked)').forEach(card => {
         card.addEventListener('click', () => {
           state.level = Number(card.dataset.lv);
+          localStorage.setItem('judge_student_level', String(state.level));
           navigate('level-map');
         });
       });
@@ -487,6 +498,9 @@ async function renderStudentPage(pageKey) {
           <div>
             <div class="panel">
               <h3 class="settings-card-title">${ar ? 'المصادر' : 'Resources'}</h3>
+              <p class="field-hint" style="margin-bottom:10px; padding:8px 10px; border-radius:8px; background:var(--primary-soft); color:var(--primary); font-weight:600;">
+                ${ar ? 'ملاحظة: الملفات والمصادر المرفقة لتعلم هذا التوبيك مخصصة للغة C++ لأنها اللغة الشائعة في الـ Problem Solving.' : 'Note: Attached files and resources for this topic are in C++, as it is the standard language in problem solving.'}
+              </p>
               ${(t.resources || []).map(r => `
                 <div class="resource-row">
                   <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener" style="color:var(--text-main); font-weight:700; text-decoration:none;">
@@ -792,7 +806,7 @@ async function renderStudentPage(pageKey) {
             <button type="button" class="btn-outline" id="backFromEmptyQuizBtn">${ar ? '← رجوع' : '← Back'}</button>
           </div>
         `;
-        document.getElementById('backFromEmptyQuizBtn')?.addEventListener('click', () => navigate('level-map'));
+        document.getElementById('backFromEmptyQuizBtn')?.addEventListener('click', () => navigate(state.prevPage || 'dashboard'));
         return;
       }
       const q = state.quizQuestions[state.quizIndex];
@@ -838,7 +852,7 @@ async function renderStudentPage(pageKey) {
 
       document.getElementById('cancelQuizBtn')?.addEventListener('click', () => {
         state.quizQuestions = [];
-        navigate('dashboard');
+        navigate(state.prevPage || 'dashboard');
       });
 
       document.getElementById('nextQuizBtn')?.addEventListener('click', async () => {
@@ -941,6 +955,8 @@ async function renderStudentPage(pageKey) {
         return !c.isRegistered || (sMs !== null && sMs > now);
       });
       const pastList = data.contests.filter(c => c.status === 'ended');
+      state.hasActiveContest = liveList.length > 0 || upcomingList.length > 0;
+      if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
 
       container.innerHTML = `
         <div class="page-header">
@@ -973,10 +989,18 @@ async function renderStudentPage(pageKey) {
                   <button type="button" class="${c.isRegistered ? 'btn-outline' : 'btn-primary'} book-cnt-btn" data-id="${c.id}" ${c.isRegistered ? 'disabled' : ''}>
                     ${c.isRegistered ? (ar ? 'تم حجز مقعدك ✓' : 'Seat Reserved ✓') : (ar ? 'احجز مقعدي' : 'Reserve Seat')}
                   </button>
-                  ${c.isRegistered ? (c.canCancel
-                    ? `<button type="button" class="btn-outline cancel-cnt-btn" data-id="${c.id}" style="color:var(--danger-text); border-color:var(--danger-text);">${ar ? 'إلغاء الحجز' : 'Cancel Reservation'}</button>`
-                    : `<span style="font-size:0.78rem; color:var(--text-muted);">${ar ? 'لا يمكن الإلغاء قبل الهاكاثون بأقل من 24 ساعة' : 'Cancellation locked within 24h'}</span>`
-                  ) : ''}
+                  ${c.isRegistered ? (() => {
+                    const sMs = parseStart(c);
+                    const diffMs = sMs !== null ? (sMs - now) : null;
+                    if (c.canCancel) {
+                      return `<button type="button" class="btn-outline cancel-cnt-btn" data-id="${c.id}" style="color:var(--danger-text); border-color:var(--danger-text);">${ar ? 'إلغاء الحجز' : 'Cancel Reservation'}</button>`;
+                    }
+                    if (diffMs !== null && diffMs <= 0) {
+                      return `<span style="font-size:0.78rem; color:var(--text-muted);">${ar ? 'بدأت المسابقة بالفعل' : 'Contest already started'}</span>`;
+                    }
+                    const hrsLeft = diffMs !== null ? Math.max(1, Math.ceil(diffMs / 3600000)) : null;
+                    return `<span style="font-size:0.78rem; color:var(--text-muted);">${ar ? (hrsLeft ? `لا يمكن الإلغاء (تبدأ خلال ${hrsLeft} ساعة)` : 'لا يمكن الإلغاء قبل الهاكاثون بأقل من 24 ساعة') : (hrsLeft ? `Cancellation locked (starts in ${hrsLeft}h)` : 'Cancellation locked within 24h')}</span>`;
+                  })() : ''}
                 </div>
               </div>
             `).join('')}
@@ -1369,21 +1393,36 @@ async function renderStudentPage(pageKey) {
 
         <div class="panel">
           ${data.notifications.map(n => `
-            <div class="notif-banner-card src-${escapeHtml(n.source || 'college')} ${n.isRead ? '' : 'clickable-row notif-unread-item'}" data-nid="${escapeHtml(n.id)}" style="${n.isRead ? 'opacity:0.75;' : 'cursor:pointer;'}">
-              <div>
+            <div class="notif-banner-card src-${escapeHtml(n.source || 'college')} ${n.isRead ? '' : 'notif-unread-item'}" data-nid="${escapeHtml(n.id)}" style="cursor:pointer; ${n.isRead ? 'opacity:0.8;' : ''}">
+              <div style="flex:1; min-width:0;">
                 <div class="field-hint">${n.source === 'system' ? (ar ? 'من النظام' : 'System') : n.source === 'contests' ? (ar ? 'المسابقات' : 'Contests') : (ar ? 'من إدارة الكلية' : 'College Admin')}</div>
-                <strong>${escapeHtml(n.message)}</strong>
+                ${n.title && n.title !== n.message ? `<div style="font-weight:800; margin-bottom:2px;">${escapeHtml(n.title)}</div>` : ''}
+                <div class="notif-msg-clamp" style="font-weight:600; line-height:1.5;">${escapeHtml(n.message)}</div>
               </div>
-              <span class="field-hint">${escapeHtml(ar ? n.timeAr : (n.timeEn || n.timeAr))}</span>
+              <span class="field-hint" style="white-space:nowrap;">${escapeHtml(ar ? n.timeAr : (n.timeEn || n.timeAr))}</span>
             </div>
           `).join('') || `<p class="field-hint">${ar ? 'لا توجد إشعارات في هذا التصنيف.' : 'No notifications here.'}</p>`}
         </div>
       `;
 
-      container.querySelectorAll('.notif-unread-item').forEach(card => {
+      container.querySelectorAll('.notif-banner-card').forEach(card => {
         card.addEventListener('click', async () => {
-          await apiFetch(`/api/v1/notifications/${card.dataset.nid}/read`, { method: 'POST' });
-          renderStudentPage('notifications');
+          card.classList.toggle('expanded');
+          if (card.classList.contains('notif-unread-item')) {
+            card.classList.remove('notif-unread-item');
+            card.style.opacity = '0.8';
+            try {
+              const res = await apiFetch(`/api/v1/notifications/${card.dataset.nid}/read`, { method: 'POST' });
+              if (res && res.unreadCount !== undefined) {
+                state.unreadCount = Number(res.unreadCount) || 0;
+                if (badge) {
+                  badge.textContent = String(state.unreadCount);
+                  badge.style.display = state.unreadCount > 0 ? 'inline-block' : 'none';
+                }
+                if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
+              }
+            } catch (_) {}
+          }
         });
       });
 
@@ -1556,15 +1595,19 @@ function initStudentMobileNav() {
       { page: 'contests', label: dict.nav_hackathon, svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>' }
     ];
 
-    bar.innerHTML = primary.map(it => `
+    bar.innerHTML = primary.map(it => {
+      const showDot = it.page === 'contests' && state.hasActiveContest;
+      return `
       <button type="button" class="mobile-nav-btn ${currentPage === it.page ? 'active' : ''}" data-mpage="${it.page}">
         ${it.svg}
         <span>${escapeHtml(it.label)}</span>
-      </button>
-    `).join('') + `
+        ${showDot ? '<span class="mobile-nav-dot" aria-label="New contest"></span>' : ''}
+      </button>`;
+    }).join('') + `
       <button type="button" class="mobile-nav-btn" id="stuMoreNavBtn">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
         <span>${ar ? 'المزيد' : 'More'}</span>
+        ${state.unreadCount > 0 ? '<span class="mobile-nav-dot" aria-label="Unread notifications"></span>' : ''}
       </button>
     `;
 
@@ -1598,12 +1641,15 @@ function initStudentMobileNav() {
           <button type="button" class="btn-outline" id="mobileStuLogoutBtn" style="padding:6px 10px; font-size:0.78rem; color:var(--danger-text); border-color:var(--danger-text);">${dict.logout_label}</button>
         </div>
         <div class="mobile-sheet-grid">
-          ${sidebarItems.map(it => `
+          ${sidebarItems.map(it => {
+            const tileDot = (it.page === 'notifications' && state.unreadCount > 0) || (it.page === 'contests' && state.hasActiveContest);
+            return `
             <button type="button" class="mobile-sheet-tile ${currentPage === it.page ? 'active' : ''}" data-spage="${escapeHtml(it.page)}">
               ${it.icon}
               <span>${escapeHtml(it.label)}</span>
-            </button>
-          `).join('')}
+              ${tileDot ? '<span class="mobile-nav-dot"></span>' : ''}
+            </button>`;
+          }).join('')}
         </div>
       `;
 
