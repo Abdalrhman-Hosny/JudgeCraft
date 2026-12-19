@@ -1319,12 +1319,6 @@ function renderPage(pageKey) {
         </div>
       </div>
 
-        <div class="panel" style="margin-bottom:16px; background:var(--primary-soft); border-color:var(--primary);">
-          <p style="margin:0; font-size:0.86rem; font-weight:700; color:var(--primary);">
-            ${ar ? 'ملاحظة: الملفات والمصادر المرفقة لتعلم التوبيك يُفضّل أن تكون للغة C++ لأنها اللغة الشائعة في الـ Problem Solving.' : 'Note: Attached files and learning resources for topics should be for C++, as it is the standard language in problem solving.'}
-          </p>
-        </div>
-
         <div class="two-col-asymmetric">
         <div class="panel" style="overflow-x:auto;">
           <table class="data-table">
@@ -1575,11 +1569,12 @@ function renderPage(pageKey) {
       <div class="page-header">
         <div>
           <span class="section-chip">${ar ? 'الإدارة' : 'Administration'}</span>
-          <h1 class="page-title">${ar ? 'إعدادات الكلية' : 'College Settings'}</h1>
-          <p class="page-subtitle">${ar ? 'اللغات المسموحة، إعدادات الأمان، والتلميحات بالذكاء الاصطناعي.' : 'Allowed languages, security settings, and AI hints.'}</p>
+          <h1 class="page-title">${hasAdminPerm('settings') ? (ar ? 'إعدادات الكلية' : 'College Settings') : (ar ? 'إعدادات الحساب' : 'Account Settings')}</h1>
+          <p class="page-subtitle">${hasAdminPerm('settings') ? (ar ? 'اللغات المسموحة، إعدادات الأمان، والتلميحات بالذكاء الاصطناعي.' : 'Allowed languages, security settings, and AI hints.') : (ar ? 'تحديث الاسم، البريد الإلكتروني، وكلمة المرور الخاصة بحسابك.' : 'Update your display name, email, and password.')}</p>
         </div>
       </div>
 
+      ${hasAdminPerm('settings') ? `
       <form id="collegeSettingsForm" class="two-col-asymmetric">
         <div>
           <div class="panel">
@@ -1633,13 +1628,18 @@ function renderPage(pageKey) {
           </div>
         </div>
       </form>
+      ` : ''}
 
-      <div class="panel" style="margin-top:16px;">
+      <div class="panel" style="${hasAdminPerm('settings') ? 'margin-top:16px;' : ''}">
         <h3 class="settings-card-title">${ar ? 'إعدادات حساب الأدمن' : 'Admin Account Settings'}</h3>
         <form class="form-grid" id="adminAccountProfileForm">
           <div class="form-group">
             <label for="adminDisplayName">${ar ? 'الاسم الظاهر' : 'Display Name'}</label>
             <input id="adminDisplayName" type="text" value="${escapeHtml((window.__currentAdmin && window.__currentAdmin.name) || document.querySelector('.ta-profile-name')?.textContent?.trim() || (ar ? 'مدير النظام' : 'System Admin'))}" required />
+          </div>
+          <div class="form-group">
+            <label for="adminAccountEmail">${ar ? 'البريد الإلكتروني' : 'Email'}</label>
+            <input id="adminAccountEmail" type="email" value="${escapeHtml((window.__currentAdmin && window.__currentAdmin.email) || document.querySelector('.ta-profile-email')?.textContent?.trim() || '')}" required />
           </div>
           <div class="form-group">
             <label for="adminNewPassword">${ar ? 'كلمة المرور الجديدة (اختياري)' : 'New Password (Optional)'}</label>
@@ -4136,6 +4136,26 @@ function bindPageEvents(pageKey) {
       });
     });
 
+    const formatNotifTime = (n) => {
+      let ts = n && n.createdAt ? Date.parse(n.createdAt) : NaN;
+      if (Number.isNaN(ts) && n && typeof n.id === 'string') {
+        const m = n.id.match(/^ntf-(\d{13})/);
+        if (m) ts = Number(m[1]);
+      }
+      if (!Number.isNaN(ts) && ts > 0) {
+        const diffSec = Math.floor((Date.now() - ts) / 1000);
+        if (diffSec >= 0 && diffSec < 60) return ar ? 'الآن' : 'Just now';
+        if (diffSec >= 60 && diffSec < 3600) {
+          const mins = Math.floor(diffSec / 60);
+          return ar ? `منذ ${mins} د` : `${mins}m ago`;
+        }
+        const d = new Date(ts);
+        const pad = (v) => String(v).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+      return (ar ? n?.timeAr : (n?.timeEn || n?.timeAr)) || '—';
+    };
+
     const tbody = document.getElementById('notificationsTableBody');
     function renderNotifTable() {
       if (!tbody) return;
@@ -4148,7 +4168,7 @@ function bindPageEvents(pageKey) {
           <td><span class="${n.kind === 'manual' ? 'prob-level-pill' : 'prob-source-pill'}">${n.kind === 'manual' ? (ar ? 'يدوي' : 'Manual') : (ar ? 'تلقائي' : 'Auto')}</span></td>
           <td><strong>${escapeHtml(n.title || n.message)}</strong></td>
           <td>${escapeHtml(ar ? n.audience : (n.audienceEn || n.audience))}</td>
-          <td class="last-activity-cell">${escapeHtml(ar ? n.timeAr : (n.timeEn || n.timeAr))}</td>
+          <td class="last-activity-cell">${escapeHtml(formatNotifTime(n))}</td>
           <td><span class="pill-ok">${ar ? 'أرسل' : 'Sent'}</span></td>
           <td class="prob-actions-cell">
             <button type="button" class="prob-action-link view-notif-btn" data-id="${n.id}">${ar ? 'التفاصيل' : 'Details'}</button>
@@ -4171,7 +4191,7 @@ function bindPageEvents(pageKey) {
             <div class="jc-modal-card">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                 <span class="${item.kind === 'manual' ? 'prob-level-pill' : 'prob-source-pill'}">${item.kind === 'manual' ? (ar ? 'يدوي' : 'Manual') : (ar ? 'تلقائي' : 'Auto')}</span>
-                <span class="field-hint">${escapeHtml(ar ? item.timeAr : (item.timeEn || item.timeAr))}</span>
+                <span class="field-hint">${escapeHtml(formatNotifTime(item))}</span>
               </div>
               <h3 class="settings-card-title" style="margin-bottom:8px;">${escapeHtml(item.title || item.message)}</h3>
               <p class="page-subtitle" style="white-space:pre-wrap; line-height:1.7; margin-bottom:14px;">${escapeHtml(item.message || item.title || '')}</p>
@@ -4223,6 +4243,7 @@ function bindPageEvents(pageKey) {
           audienceEn: audEn,
           timeAr: 'الآن',
           timeEn: 'Just now',
+          createdAt: new Date().toISOString(),
           status: 'sent'
         };
         notifItems.unshift(item);
@@ -4529,6 +4550,7 @@ function bindPageEvents(pageKey) {
       adminAccForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = document.getElementById('adminDisplayName').value.trim();
+        const email = document.getElementById('adminAccountEmail')?.value.trim();
         const newPassword = document.getElementById('adminNewPassword').value;
         const isStrongPw = (pw) => pw.length >= 8 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /[0-9]/.test(pw) && /[^A-Za-z0-9]/.test(pw);
         if (newPassword && !isStrongPw(newPassword)) {
@@ -4541,17 +4563,26 @@ function bindPageEvents(pageKey) {
           return;
         }
         if (adminAccMsg) adminAccMsg.style.color = 'var(--primary)';
+        const prevEmail = (window.__currentAdmin && window.__currentAdmin.email) || '';
         const res = await apiJson('/api/v1/account/profile', {
           method: 'PATCH',
-          body: JSON.stringify({ scope: 'admin', name, newPassword: newPassword || undefined })
+          body: JSON.stringify({ scope: 'admin', name, email, newPassword: newPassword || undefined })
         });
+        if (res && res.error) {
+          if (adminAccMsg) {
+            adminAccMsg.style.color = '#dc2626';
+            adminAccMsg.textContent = res.error;
+          }
+          return;
+        }
         if (res && res.user) {
           window.__currentAdmin = res.user;
           document.querySelectorAll('.ta-profile-name, .greeting-name').forEach(el => { el.textContent = res.user.name; });
+          document.querySelectorAll('.ta-profile-email').forEach(el => { el.textContent = res.user.email; });
           const adminsList = readJsonStorage(STORAGE_KEYS.admins, []);
           const updatedAdmins = adminsList.map(a =>
-            (a.id === res.user.id || String(a.email || '').toLowerCase() === String(res.user.email || '').toLowerCase())
-              ? { ...a, name: res.user.name, nameEn: res.user.name }
+            (a.id === res.user.id || String(a.email || '').toLowerCase() === String(prevEmail || res.user.email || '').toLowerCase())
+              ? { ...a, name: res.user.name, nameEn: res.user.name, email: res.user.email }
               : a
           );
           writeJsonStorage(STORAGE_KEYS.admins, updatedAdmins);
@@ -4972,10 +5003,11 @@ const ADMIN_PAGE_PERM = {
   notifications: 'notifications',
   permissions: 'admins',
   'audit-log': 'admins',
-  'college-settings': 'settings'
+  'college-settings': 'account'
 };
 
 function hasAdminPerm(permKey) {
+  if (permKey === 'account') return true;
   const adm = window.__currentAdmin;
   if (!adm) return true;
   const isCollege = adm.role === 'college_admin'
@@ -4998,9 +5030,14 @@ function getFirstPermittedAdminPage() {
 }
 
 function applyAdminSidebarPermissions() {
+  const ar = currentLang === 'ar';
   document.querySelectorAll('.sidebar-nav .nav-item[data-page]').forEach(el => {
     const p = el.dataset.page;
     el.style.display = hasAdminPerm(ADMIN_PAGE_PERM[p] || p) ? '' : 'none';
+    if (p === 'college-settings') {
+      const lbl = el.querySelector('.nav-label');
+      if (lbl) lbl.textContent = hasAdminPerm('settings') ? (ar ? 'إعدادات الكلية' : 'College Settings') : (ar ? 'إعدادات الحساب' : 'Account Settings');
+    }
   });
   document.querySelectorAll('.sidebar-nav .nav-group').forEach(grp => {
     const visibleItems = Array.from(grp.querySelectorAll('.nav-item')).filter(it => it.style.display !== 'none');

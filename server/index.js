@@ -854,6 +854,17 @@ async function sendTelegramNotification(db, ntf) {
         targetUser.name = newName;
         targetUser.nameEn = newName;
       }
+      if (body.email !== undefined && targetUser.role !== 'student') {
+        const newEmail = String(body.email || '').trim().toLowerCase();
+        if (!newEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+          return sendJson(res, 400, { error: 'البريد الإلكتروني غير صالح.' });
+        }
+        const conflict = (db.users || []).find(u => u.id !== targetUser.id && String(u.email || '').toLowerCase() === newEmail);
+        if (conflict) {
+          return sendJson(res, 409, { error: 'هذا البريد الإلكتروني مستخدم بالفعل.' });
+        }
+        targetUser.email = newEmail;
+      }
       if (body.preferredLanguage && ['C++', 'Python', 'Java', 'C'].includes(body.preferredLanguage)) {
         targetUser.preferredLanguage = body.preferredLanguage;
       }
@@ -1737,6 +1748,7 @@ function buildContestStandings(db, contest) {
           audienceEn: `Level ${prob.level}`,
           timeAr: 'الآن',
           timeEn: 'Just now',
+          createdAt: new Date().toISOString(),
           status: 'sent'
         };
         db.notifications.unshift(autoNtf);
@@ -1799,6 +1811,7 @@ function buildContestStandings(db, contest) {
           audienceEn: cnt.level || 'All Students',
           timeAr: 'الآن',
           timeEn: 'Just now',
+          createdAt: new Date().toISOString(),
           status: 'sent'
         };
         db.notifications = db.notifications || [];
@@ -1829,6 +1842,7 @@ function buildContestStandings(db, contest) {
         audienceEn: contest.level || 'All Students',
         timeAr: 'الآن',
         timeEn: 'Just now',
+        createdAt: new Date().toISOString(),
         status: 'sent'
       };
       db.notifications = db.notifications || [];
@@ -1895,6 +1909,7 @@ function buildContestStandings(db, contest) {
         audienceEn: body.audienceEn || body.audience || 'All Students',
         timeAr: 'الآن',
         timeEn: 'Just now',
+        createdAt: new Date().toISOString(),
         status: 'sent'
       };
       db.notifications.unshift(ntf);
