@@ -1058,12 +1058,110 @@ async function sendTelegramNotification(db, ntf) {
       });
     }
 
+function buildContestStandings(db, contest) {
+  const probs = contest.problems || [];
+  const subs = (db.submissions || [])
+    .filter(s => s.contestId === contest.id)
+    .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+  const startMs = getContestStartMs(contest) || Date.now();
+  const penaltyPerWrong = Number(contest.penalty) || 20;
+
+  const participantIds = new Set(contest.registeredUserIds || []);
+  for (const s of subs) {
+    if (s.userId) participantIds.add(s.userId);
+  }
+
+  const firstSolveByCode = {};
+  const byUser = {};
+  for (const uid of participantIds) {
+    const u = (db.users || []).find(x => x.id === uid);
+    byUser[uid] = {
+      userId: uid,
+      name: u ? u.name : uid,
+      solved: 0,
+      penalty: 0,
+      cells: {}
+    };
+    for (const p of probs) {
+      byUser[uid].cells[p.code] = { status: 'new', attempts: 0, wrongBeforeAc: 0, solveMinutes: 0, isFirstSolve: false };
+    }
+  }
+
+  for (const s of subs) {
+    const uid = s.userId;
+    if (!uid || !byUser[uid]) continue;
+    const code = s.problemCode || (probs.find(p => p.problemId === s.problemId || p.title === s.problemTitle)?.code);
+    if (!code) continue;
+    const cell = byUser[uid].cells[code] || (byUser[uid].cells[code] = { status: 'new', attempts: 0, wrongBeforeAc: 0, solveMinutes: 0, isFirstSolve: false });
+    if (cell.status === 'solved') continue;
+    cell.attempts++;
+    if (s.verdict === 'AC') {
+      cell.status = 'solved';
+      const subMs = Date.parse(s.createdAt || '') || Date.now();
+      cell.solveMinutes = Math.max(1, Math.round((subMs - startMs) / 60000));
+      if (!firstSolveByCode[code]) {
+        firstSolveByCode[code] = uid;
+        cell.isFirstSolve = true;
+      }
+    } else {
+      cell.status = 'attempted';
+      cell.wrongBeforeAc++;
+    }
+  }
+
+  const rows = Object.values(byUser).map(r => {
+    let solved = 0;
+    let penalty = 0;
+    for (const p of probs) {
+      const c = r.cells[p.code];
+      if (c && c.status === 'solved') {
+        solved++;
+        penalty += c.solveMinutes + (c.wrongBeforeAc * penaltyPerWrong);
+      }
+    }
+    return { ...r, solved, penalty };
+  }).sort((a, b) => (b.solved - a.solved) || (a.penalty - b.penalty) || a.name.localeCompare(b.name));
+
+  rows.forEach((r, idx) => { r.rank = idx + 1; });
+  return {
+    contestId: contest.id,
+    title: contest.title,
+    penaltyPerWrong,
+    problems: probs.map(p => ({ code: p.code, title: p.title })),
+    firstSolveByCode,
+    rows
+  };
+}
+
     if (pathname === '/api/v1/submissions' && req.method === 'POST') {
       if (!checkRateLimit(`sub:${clientIp}`, 15)) {
         return sendJson(res, 429, { error: 'محاولات تسليم كثيرة، انتظر دقيقة ثم حاول مجدداً.' });
       }
       const body = await readBody(req, 256 * 1024);
-      const problem = (db.problems || []).find(p => p.id === body.problemId);
+      let problem = (db.problems || []).find(p => p.id === body.problemId);
+      let activeContest = null;
+      let contestProb = null;
+      if (body.contestId) {
+        activeContest = (db.contests || []).find(c => c.id === body.contestId);
+        if (activeContest) {
+          contestProb = (activeContest.problems || []).find(p =>
+            (body.problemCode && p.code === body.problemCode) || (body.problemId && p.problemId === body.problemId)
+          );
+          if (!problem && contestProb) {
+            problem = {
+              id: contestProb.problemId || `${activeContest.id}-${contestProb.code}`,
+              titleAr: contestProb.title,
+              titleEn: contestProb.title,
+              points: 100,
+              compareMode: contestProb.compareMode || 'trim',
+              checkerCode: contestProb.checkerCode || '',
+              timeLimit: contestProb.timeLimit || 1000,
+              memoryLimit: contestProb.memoryLimit || 256,
+              testCases: contestProb.testCases || []
+            };
+          }
+        }
+      }
       if (!problem) return sendJson(res, 404, { error: 'Problem not found' });
 
       const sourceCode = String(body.sourceCode || '');
@@ -1091,7 +1189,11 @@ async function sendTelegramNotification(db, ntf) {
       const sub = {
         id: 'sub-' + Date.now(),
         userId: activeStudent.id,
+        userEmail: activeStudent.email || '',
+        userName: activeStudent.name || '',
         problemId: problem.id,
+        problemCode: body.problemCode || contestProb?.code || '',
+        problemTitle: problem.titleEn || problem.titleAr || '',
         contestId: body.contestId || null,
         language,
         verdict: result.verdict,
@@ -1118,7 +1220,7 @@ async function sendTelegramNotification(db, ntf) {
       activeStudent.lastAr = 'الآن';
       activeStudent.lastEn = 'Just now';
       writeLocalDb(db);
-      broadcastEvent('submission', { userId: activeStudent.id, problemId: problem.id, verdict: sub.verdict });
+      broadcastEvent('submission', { userId: activeStudent.id, problemId: problem.id, contestId: body.contestId || null, problemCode: body.problemCode || '', verdict: sub.verdict });
 
       return sendJson(res, 201, { submission: sub, studentPoints: activeStudent.points });
     }
@@ -1369,6 +1471,14 @@ async function sendTelegramNotification(db, ntf) {
         };
       });
       return sendJson(res, 200, { contests });
+    }
+
+    const cntStandingsMatch = pathname.match(/^\/api\/v1\/contests\/([^/]+)\/standings$/);
+    if (cntStandingsMatch && req.method === 'GET') {
+      const cid = decodeURIComponent(cntStandingsMatch[1]);
+      const contest = (db.contests || []).find(c => c.id === cid);
+      if (!contest) return sendJson(res, 404, { error: 'Contest not found' });
+      return sendJson(res, 200, buildContestStandings(db, contest));
     }
 
     const cntRegMatch = pathname.match(/^\/api\/v1\/contests\/([^/]+)\/register$/);
@@ -1622,6 +1732,48 @@ async function sendTelegramNotification(db, ntf) {
       addAudit(db, activeAdmin?.email, `تحديث المسابقة: ${cnt.title}`);
       writeLocalDb(db);
       return sendJson(res, 200, { contest: cnt });
+    }
+
+    const adminCntNotifyStandings = pathname.match(/^\/api\/v1\/admin\/contests\/([^/]+)\/notify-standings$/);
+    if (adminCntNotifyStandings && req.method === 'POST') {
+      const cid = decodeURIComponent(adminCntNotifyStandings[1]);
+      const contest = (db.contests || []).find(c => c.id === cid);
+      if (!contest) return sendJson(res, 404, { error: 'Contest not found' });
+      const standings = buildContestStandings(db, contest);
+      const topLines = standings.rows.slice(0, 10).map(r => `#${r.rank} ${r.name} — ${r.solved} solved (${r.penalty}m)`).join('\n');
+      const ntf = {
+        id: 'ntf-' + Date.now(),
+        kind: 'auto',
+        source: 'contests',
+        senderName: activeAdmin?.name || '',
+        title: `نتائج مسابقة: ${contest.title}`,
+        message: topLines ? `الترتيب النهائي لمسابقة "${contest.title}":\n${topLines}` : `تم اعتماد نتائج مسابقة "${contest.title}".`,
+        audience: contest.level || 'كل الطلبة',
+        audienceEn: contest.level || 'All Students',
+        timeAr: 'الآن',
+        timeEn: 'Just now',
+        status: 'sent'
+      };
+      db.notifications = db.notifications || [];
+      db.notifications.unshift(ntf);
+      broadcastEvent('notification', ntf);
+
+      const { token } = await getTelegramConfig(db);
+      if (token) {
+        for (const r of standings.rows) {
+          const u = (db.users || []).find(x => x.id === r.userId);
+          if (!u || !u.telegramLinked || !u.telegramChatId) continue;
+          const tgText = `🏆 نتائج مسابقة: ${contest.title}\n\nترتيبك: #${r.rank}\nعدد المسائل المحلولة: ${r.solved}\nالوقت/الـ Penalty: ${r.penalty} دقيقة\n\n${topLines}`;
+          fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: u.telegramChatId, text: tgText })
+          }).catch(() => {});
+        }
+      }
+      addAudit(db, activeAdmin?.email, `إرسال إشعار نتائج المسابقة: ${contest.title}`, `Sent contest standings notification: ${contest.title}`);
+      writeLocalDb(db);
+      return sendJson(res, 200, { ok: true, sentCount: standings.rows.length });
     }
 
     const adminCntDel = pathname.match(/^\/api\/v1\/admin\/contests\/([^/]+)$/);

@@ -1330,6 +1330,59 @@ async function renderStudentPage(pageKey) {
         }
       }
 
+      const standingsData = await apiFetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/standings`).catch(() => ({ rows: [], problems: probs }));
+
+      function buildScoreboardHtml(sb) {
+        const sbProbs = (sb && sb.problems && sb.problems.length) ? sb.problems : probs;
+        const rows = (sb && sb.rows) || [];
+        return `
+          <div class="panel" style="margin-bottom:0; overflow-x:auto;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
+              <h3 class="settings-card-title" style="margin:0;">${ar ? 'لوحة النتائج المباشرة' : 'Live Scoreboard'}</h3>
+              <span class="pill-ok">${ar ? 'تحديث لحظي' : 'Live Auto-Update'}</span>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>${ar ? 'الطالب' : 'Student'}</th>
+                  <th>${ar ? 'حل' : 'Solved'}</th>
+                  <th>${ar ? 'الوقت' : 'Time'}</th>
+                  ${sbProbs.map(sp => `<th style="text-align:center;">${escapeHtml(sp.code)}</th>`).join('')}
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.length ? rows.map(r => `
+                  <tr>
+                    <td><strong>${r.rank}</strong></td>
+                    <td><strong>${escapeHtml(r.name)}</strong></td>
+                    <td><strong>${r.solved}</strong></td>
+                    <td>${r.penalty}</td>
+                    ${sbProbs.map(sp => {
+                      const c = r.cells && r.cells[sp.code];
+                      if (!c || c.status === 'new') return '<td style="text-align:center; color:var(--text-muted);">—</td>';
+                      if (c.status === 'solved') {
+                        const cls = c.isFirstSolve ? 'sb-cell-first' : 'sb-cell-ac';
+                        const star = c.isFirstSolve ? '★ ' : '';
+                        const triesTxt = c.wrongBeforeAc > 0 ? ` (${c.wrongBeforeAc + 1})` : '';
+                        return `<td style="text-align:center;"><span class="${cls}" title="${c.isFirstSolve ? 'First Solve' : 'Accepted'}">${star}+${c.solveMinutes}${triesTxt}</span></td>`;
+                      }
+                      return `<td style="text-align:center;"><span class="sb-cell-wa">-${c.attempts}</span></td>`;
+                    }).join('')}
+                  </tr>
+                `).join('') : `<tr><td colspan="${4 + sbProbs.length}" style="text-align:center; color:var(--text-muted);">${ar ? 'ستظهر النتائج المباشرة مع تسليمات المسابقة.' : 'Live standings will appear as submissions arrive.'}</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      const visibleExamples = activeProb
+        ? ((activeProb.testCases && activeProb.testCases.length)
+            ? activeProb.testCases.filter(tc => tc.visible)
+            : ((activeProb.inputSpec || activeProb.outputSpec) ? [{ index: 1, input: activeProb.inputSpec || '', expected: activeProb.outputSpec || '' }] : []))
+        : [];
+
       container.innerHTML = `
         <div class="page-header">
           <div>
@@ -1337,28 +1390,62 @@ async function renderStudentPage(pageKey) {
             <h1 class="page-title">${escapeHtml(ar ? contest.title : (contest.titleEn || contest.title))}</h1>
             <p class="page-subtitle">${escapeHtml(formatContestLevel(contest.level, ar))} • ${ar ? `الـ Penalty ${contest.penalty || 20} دقيقة` : `Penalty ${contest.penalty || 20} mins`}</p>
           </div>
-          <span class="pill-warn">${escapeHtml(liveLeftTxt)}</span>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            ${(activeProb || state.contestScoreboardView) ? `<button type="button" class="btn-outline" id="toggleContestScoreboardBtn">${state.contestScoreboardView ? (ar ? '← العودة للمسائل' : '← Back to Problems') : (ar ? 'عرض لوحة النتائج' : 'View Scoreboard')}</button>` : ''}
+            <span class="pill-warn">${escapeHtml(liveLeftTxt)}</span>
+          </div>
         </div>
 
-        ${activeProb ? `
+        ${state.contestScoreboardView ? `
+          <div id="liveContestScoreboardWrap" style="margin-bottom:16px;">
+            ${buildScoreboardHtml(standingsData)}
+          </div>
+        ` : activeProb ? `
           <div class="panel" style="margin-bottom:16px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:8px;">
               <div>
                 <button type="button" class="back-link-btn" id="closeContestProbBtn">${ar ? '← العودة لقائمة مسائل المسابقة' : '← Back to Contest Problems'}</button>
-                <h2 style="margin:4px 0 0;">${escapeHtml(activeProb.code)}: ${escapeHtml(activeProb.title)}</h2>
+                <h2 style="margin:4px 0 0;" dir="ltr">${escapeHtml(activeProb.code)}: ${escapeHtml(activeProb.title)}</h2>
               </div>
-              <span class="pill-neutral">${ar ? 'وضع المسابقة (بدون تلميحات أو ترجمة)' : 'Contest Mode (No Hints / No Translation)'}</span>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <span class="pill-neutral">${activeProb.timeLimit || 1000} ms • ${activeProb.memoryLimit || 256} MB</span>
+                <span class="pill-neutral">${ar ? 'وضع المسابقة (بدون تلميحات أو ترجمة)' : 'Contest Mode (No Hints / No Translation)'}</span>
+              </div>
             </div>
-            <p style="line-height:1.8; margin-bottom:12px;">${escapeHtml(activeProb.desc || activeProb.description || '')}</p>
-            ${activeProb.inputSpec ? `<p class="field-hint"><strong>${ar ? 'المدخلات:' : 'Input:'}</strong> ${escapeHtml(activeProb.inputSpec)}</p>` : ''}
-            ${activeProb.outputSpec ? `<p class="field-hint" style="margin-bottom:14px;"><strong>${ar ? 'المخرجات:' : 'Output:'}</strong> ${escapeHtml(activeProb.outputSpec)}</p>` : ''}
+
+            <div dir="ltr" style="text-align:left; margin-bottom:16px;">
+              <h3 class="settings-card-title" style="margin-bottom:6px;">Problem Statement</h3>
+              <p style="line-height:1.8; margin-bottom:12px;">${escapeHtml(activeProb.desc || activeProb.description || '')}</p>
+              ${activeProb.inputSpec ? `<h4 style="margin:10px 0 4px;">Input</h4><p class="page-subtitle" style="line-height:1.7;">${escapeHtml(activeProb.inputSpec)}</p>` : ''}
+              ${activeProb.outputSpec ? `<h4 style="margin:10px 0 4px;">Output</h4><p class="page-subtitle" style="line-height:1.7;">${escapeHtml(activeProb.outputSpec)}</p>` : ''}
+              ${activeProb.constraints ? `<h4 style="margin:10px 0 4px;">Constraints</h4><p class="page-subtitle" style="line-height:1.7;">${escapeHtml(activeProb.constraints)}</p>` : ''}
+
+              ${visibleExamples.length ? `
+                <h4 style="margin:14px 0 8px;">Examples</h4>
+                <div style="display:grid; gap:10px;">
+                  ${visibleExamples.map((ex, i) => `
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--surface-soft);">
+                      <div>
+                        <div class="field-hint" style="margin-bottom:4px;">Input ${i + 1}</div>
+                        <pre style="margin:0; font-size:0.84rem; white-space:pre-wrap;">${escapeHtml(ex.input || '')}</pre>
+                      </div>
+                      <div>
+                        <div class="field-hint" style="margin-bottom:4px;">Output ${i + 1}</div>
+                        <pre style="margin:0; font-size:0.84rem; white-space:pre-wrap;">${escapeHtml(ex.expected || '')}</pre>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+
             <form id="contestInlineSubmitForm" class="settings-stack">
               <div class="form-group">
                 <label for="cntInlineFile">${ar ? 'ارفع ملف الحل أو الصق الكود بالأسفل:' : 'Upload solution file or paste code below:'}</label>
                 <input type="file" id="cntInlineFile" accept=".cpp,.c,.py,.java" />
               </div>
               <div class="form-group">
-                <textarea id="cntInlineCode" rows="5" class="code-block-dark" placeholder="// C++ / Python / Java code..."></textarea>
+                <textarea id="cntInlineCode" rows="6" class="code-block-dark" placeholder="// C++ / Python / Java code..."></textarea>
               </div>
               <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
                 <select id="cntInlineLang" style="padding:6px 10px;">
@@ -1373,36 +1460,27 @@ async function renderStudentPage(pageKey) {
               <div id="cntInlineExplainBox" class="hint-box" style="display:none; margin-top:8px;"></div>
             </form>
           </div>
-        ` : ''}
-
-        <div class="two-col-equal" style="margin-bottom:16px;">
-          <div class="panel" style="margin-bottom:0;">
-            <h3 class="settings-card-title">${ar ? 'المسائل' : 'Problems'}</h3>
-            ${probs.map((pr) => {
-              const st = (contest.myProblemStatus && contest.myProblemStatus[pr.code]) || 'new';
-              const pillCls = st === 'solved' ? 'pill-ok' : st === 'attempted' ? 'pill-warn' : 'pill-neutral';
-              const pillLbl = st === 'solved' ? (ar ? 'محلولة' : 'Solved') : st === 'attempted' ? (ar ? 'محاولة' : 'Attempted') : (ar ? 'جديدة' : 'New');
-              return `
-              <div class="resource-row clickable-row live-cnt-prob" data-code="${escapeHtml(pr.code)}" data-pid="${pr.problemId || 'prob-1'}">
-                <strong>${escapeHtml(pr.code)}: ${escapeHtml(pr.title)}</strong>
-                <span class="${pillCls}">${pillLbl}</span>
-              </div>`;
-            }).join('')}
-          </div>
-
-          <div class="panel" style="margin-bottom:0; overflow-x:auto;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-              <h3 class="settings-card-title" style="margin:0;">${ar ? 'لوحة النتائج' : 'Scoreboard'}</h3>
-              <span class="pill-neutral">${ar ? 'متجمدة في آخر ساعة' : 'Frozen in last hour'}</span>
+        ` : `
+          <div class="two-col-equal" style="margin-bottom:16px;">
+            <div class="panel" style="margin-bottom:0;">
+              <h3 class="settings-card-title">${ar ? 'المسائل' : 'Problems'}</h3>
+              ${probs.map((pr) => {
+                const st = (contest.myProblemStatus && contest.myProblemStatus[pr.code]) || 'new';
+                const pillCls = st === 'solved' ? 'pill-ok' : st === 'attempted' ? 'pill-warn' : 'pill-neutral';
+                const pillLbl = st === 'solved' ? (ar ? 'محلولة' : 'Solved') : st === 'attempted' ? (ar ? 'محاولة' : 'Attempted') : (ar ? 'جديدة' : 'New');
+                return `
+                <div class="resource-row clickable-row live-cnt-prob" data-code="${escapeHtml(pr.code)}" data-pid="${pr.problemId || `${contest.id}-${pr.code}`}">
+                  <strong>${escapeHtml(pr.code)}: ${escapeHtml(pr.title)}</strong>
+                  <span class="${pillCls}">${pillLbl}</span>
+                </div>`;
+              }).join('')}
             </div>
-            <table class="data-table">
-              <thead><tr><th>#</th><th>${ar ? 'الطالب' : 'Student'}</th><th>${ar ? 'حل' : 'Solved'}</th><th>${ar ? 'الوقت' : 'Time'}</th></tr></thead>
-              <tbody>
-                <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">${ar ? 'ستظهر النتائج المباشرة مع تسليمات المسابقة.' : 'Live standings will appear as submissions arrive.'}</td></tr>
-              </tbody>
-            </table>
+
+            <div id="liveContestScoreboardWrap">
+              ${buildScoreboardHtml(standingsData)}
+            </div>
           </div>
-        </div>
+        `}
 
         <div class="panel">
           <h3 class="settings-card-title">${ar ? 'اسأل الحكم' : 'Ask the Judge'}</h3>
@@ -1410,7 +1488,7 @@ async function renderStudentPage(pageKey) {
             <div class="form-group">
               <label for="askProbCode">${ar ? 'المسألة' : 'Problem'}</label>
               <select id="askProbCode">
-                ${probs.map(pr => `<option value="${escapeHtml(pr.code)}">${escapeHtml(pr.code)}</option>`).join('')}
+                ${probs.map(pr => `<option value="${escapeHtml(pr.code)}" ${activeProb && activeProb.code === pr.code ? 'selected' : ''}>${escapeHtml(pr.code)}</option>`).join('')}
               </select>
             </div>
             <div class="form-group">
@@ -1430,12 +1508,34 @@ async function renderStudentPage(pageKey) {
         </div>
       `;
 
+      window.__refreshLiveStandings = async () => {
+        const wrap = document.getElementById('liveContestScoreboardWrap');
+        if (!wrap || currentPage !== 'contest-live') return;
+        try {
+          const fresh = await apiFetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/standings`);
+          if (currentPage === 'contest-live' && document.getElementById('liveContestScoreboardWrap')) {
+            document.getElementById('liveContestScoreboardWrap').innerHTML = buildScoreboardHtml(fresh);
+          }
+        } catch (_) {}
+      };
+      if (window.__contestStandingsTimer) clearInterval(window.__contestStandingsTimer);
+      window.__contestStandingsTimer = setInterval(() => {
+        if (currentPage === 'contest-live') window.__refreshLiveStandings();
+        else { clearInterval(window.__contestStandingsTimer); window.__contestStandingsTimer = null; }
+      }, 5000);
+
+      document.getElementById('toggleContestScoreboardBtn')?.addEventListener('click', () => {
+        state.contestScoreboardView = !state.contestScoreboardView;
+        renderStudentPage('contest-live');
+      });
       document.getElementById('backToContestsBtn')?.addEventListener('click', () => {
         state.contestProblemCode = null;
+        state.contestScoreboardView = false;
         navigate('contests');
       });
       document.getElementById('closeContestProbBtn')?.addEventListener('click', () => {
         state.contestProblemCode = null;
+        state.contestScoreboardView = false;
         renderStudentPage('contest-live');
       });
       document.getElementById('cntInlineFile')?.addEventListener('change', (e) => {
@@ -1462,7 +1562,8 @@ async function renderStudentPage(pageKey) {
           const res = await apiFetch('/api/v1/submissions', {
             method: 'POST',
             body: JSON.stringify({
-              problemId: activeProb?.problemId || 'prob-1',
+              problemId: activeProb?.problemId || `${contest.id}-${activeProb?.code || 'A'}`,
+              problemCode: activeProb?.code || '',
               contestId: contest.id,
               language: lang,
               filename: file ? file.name : '',
@@ -1808,6 +1909,11 @@ try {
   evt.addEventListener('notification', () => {
     if (currentPage === 'notifications' || currentPage === 'dashboard') {
       renderStudentPage(currentPage);
+    }
+  });
+  evt.addEventListener('submission', () => {
+    if (currentPage === 'contest-live' && typeof window.__refreshLiveStandings === 'function') {
+      window.__refreshLiveStandings();
     }
   });
 } catch (_) {}

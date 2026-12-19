@@ -3355,7 +3355,11 @@ function bindPageEvents(pageKey) {
     if (dlTpl) {
       dlTpl.addEventListener('click', (e) => {
         e.preventDefault();
-        const csv = 'Code,Title,Description,Input,Output\nA,"Problem A","Sample description","n","sum"\nB,"Problem B","Sample description","n","max"\n';
+        const csv = [
+          'Code,Title,Description,InputSpec,OutputSpec,Constraints,TimeLimitMs,MemoryLimitMB',
+          'A,"Sum of N Integers","Given an integer N followed by N integers, compute and print their total sum.","First line contains N. Second line contains N space-separated integers.","Print a single integer representing the sum.","1 <= N <= 10^5, |a_i| <= 10^9",1000,256',
+          'B,"Maximum Element","Given an integer N and an array of N integers, find and print the maximum value.","First line contains N. Second line contains N integers.","Print the maximum integer.","1 <= N <= 10^5, |a_i| <= 10^9",1000,256'
+        ].join('\n') + '\n';
         downloadExcelCsv('contest-problems-template.csv', csv);
       });
     }
@@ -3386,19 +3390,25 @@ function bindPageEvents(pageKey) {
             const desc = r[2] || '';
             const inp = r[3] || '';
             const out = r[4] || '';
+            const constraints = r[5] || '1 <= N <= 10^5';
+            const timeLimit = Number(r[6]) || 1000;
+            const memoryLimit = Number(r[7]) || 256;
             parsed.push({
               code,
               title,
               desc,
               inputSpec: inp,
               outputSpec: out,
+              constraints,
+              timeLimit,
+              memoryLimit,
               solved: 0,
               unsolved: 0,
               compareMode: 'trim',
               checkerCode: '',
               hasImage: false,
-              hasTests: Boolean(inp || out),
-              testCases: (inp || out) ? [{ index: 1, input: inp, expected: out, visible: true, label: 'مثال' }] : []
+              hasTests: false,
+              testCases: []
             });
           }
           if (parsed.length) {
@@ -3783,10 +3793,12 @@ function bindPageEvents(pageKey) {
               <p class="page-subtitle" style="margin-top:4px;">${escapeHtml(contest.date || '[تاريخ]')} • ${escapeHtml(contest.time || '[وقت]')} • ${escapeHtml(contest.level)}</p>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-primary" id="cdNotifyStandingsBtn">${ar ? 'إرسال إشعار بالترتيب للمشاركين' : 'Send Standings Notification'}</button>
               <button type="button" class="btn-outline" id="cdEditBtn">${ar ? 'تعديل المسابقة' : 'Edit Contest'}</button>
               <button type="button" class="btn-danger-outline" id="cdDeleteBtn">${ar ? 'حذف المسابقة' : 'Delete Contest'}</button>
             </div>
           </div>
+          <span id="cdNotifyStandingsMsg" class="field-hint" style="display:block; margin-top:8px; font-weight:700; color:var(--primary);"></span>
         </div>
 
         ${(() => {
@@ -3934,6 +3946,17 @@ function bindPageEvents(pageKey) {
         </div>
       `;
 
+      document.getElementById('cdNotifyStandingsBtn')?.addEventListener('click', async () => {
+        const msgEl = document.getElementById('cdNotifyStandingsMsg');
+        if (msgEl) msgEl.textContent = ar ? 'جاري إرسال إشعار النتائج...' : 'Sending standings notification...';
+        const res = await apiJson(`/api/v1/admin/contests/${encodeURIComponent(contest.id)}/notify-standings`, { method: 'POST' });
+        if (msgEl) {
+          msgEl.style.color = res && res.ok ? 'var(--primary)' : '#dc2626';
+          msgEl.textContent = (res && res.ok)
+            ? (ar ? 'تم إرسال إشعار الترتيب للمشاركين على الموقع وتيليجرام بنجاح ✓' : 'Standings notification sent to participants on site & Telegram ✓')
+            : (ar ? 'تعذر إرسال الإشعار.' : 'Failed to send notification.');
+        }
+      });
       document.getElementById('cdEditBtn')?.addEventListener('click', () => {
         editingContestId = contest.id;
         setActiveNav('add-contest');
