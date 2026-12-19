@@ -4175,53 +4175,10 @@ function bindPageEvents(pageKey) {
       } catch (_) {}
     }
 
-    if (window.__adminContestQTimer) clearInterval(window.__adminContestQTimer);
-    window.__adminContestQTimer = setInterval(async () => {
-      if (currentPage !== 'contest-details') {
-        clearInterval(window.__adminContestQTimer);
-        window.__adminContestQTimer = null;
-        return;
-      }
-      try {
-        const fresh = await apiJson('/api/v1/admin/overview');
-        const updatedCnt = (fresh?.contests || []).find(c => c.id === contest.id);
-        if (updatedCnt && Array.isArray(updatedCnt.questions)) {
-          const prevLen = questionsState.length;
-          const prevKey = questionsState.map(q => `${q.id}:${q.answered}`).join('|');
-          const nextKey = updatedCnt.questions.map(q => `${q.id}:${q.answered}`).join('|');
-          if (prevKey !== nextKey || updatedCnt.questions.length !== prevLen) {
-            questionsState = updatedCnt.questions;
-            contest.questions = questionsState;
-            if (!activeReplyQId && questionsState[0]) activeReplyQId = questionsState[0].id;
-            renderDetails();
-
-    window.__onAdminContestQuestionSse = (payload) => {
-      if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
-      const q = payload.question;
-      if (!questionsState.some(x => x.id === q.id)) {
-        questionsState.unshift(q);
-        contest.questions = questionsState;
-        if (!activeReplyQId) activeReplyQId = q.id;
-        renderDetails();
-      }
-    };
-
-    if (!window.__adminSseBound) {
-      window.__adminSseBound = true;
-      try {
-        const adminEvt = new EventSource('/api/v1/events');
-        adminEvt.addEventListener('contest-question', (e) => {
-          try {
-            const data = JSON.parse(e.data || '{}');
-            if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
-          } catch (_) {}
-        });
-      } catch (_) {}
+    if (window.__adminContestQTimer) {
+      clearInterval(window.__adminContestQTimer);
+      window.__adminContestQTimer = null;
     }
-          }
-        }
-      } catch (_) {}
-    }, 4000);
   }
 
   if (pageKey === 'notifications') {
@@ -4815,9 +4772,14 @@ async function apiJson(url, options = {}) {
   if (window.location.protocol === 'file:') return null;
   try {
     const res = await fetch(url, {
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
       ...options
     });
+    if (res.status === 401) {
+      window.location.href = '/login-page/index.html';
+      return null;
+    }
     if (!res.ok) return null;
     return await res.json();
   } catch (_) {

@@ -124,9 +124,30 @@ async function apiFetch(url, options = {}) {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options
   });
+  if (res.status === 401) {
+    window.location.href = '/login-page/index.html';
+    throw new Error('Session expired');
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;
+}
+
+function updateContestNavDot() {
+  const navLink = document.querySelector('.sidebar-nav .nav-item[data-page="contests"]');
+  if (!navLink) return;
+  let dot = navLink.querySelector('.contest-live-dot');
+  if (state.hasActiveContest) {
+    if (!dot) {
+      dot = document.createElement('span');
+      dot.className = 'contest-live-dot';
+      dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#ef4444;display:inline-block;margin-inline-start:auto;flex-shrink:0;';
+      navLink.appendChild(dot);
+    }
+    dot.style.display = 'inline-block';
+  } else if (dot) {
+    dot.style.display = 'none';
+  }
 }
 
 function applyTheme() {
@@ -364,6 +385,7 @@ async function renderStudentPage(pageKey) {
       if (mySeq !== renderSeq || currentPage !== pageKey) return;
       if (data.user) state.telegramLinked = !!data.user.telegramLinked;
       state.hasActiveContest = Array.isArray(data.upcomingContests) && data.upcomingContests.length > 0;
+      updateContestNavDot();
       updateUserHeader(data.user, data.unreadCount);
       state.level = data.user.level || 1;
       localStorage.setItem('judge_student_level', String(state.level));
@@ -1188,6 +1210,7 @@ async function renderStudentPage(pageKey) {
       });
       const pastList = data.contests.filter(c => isContestEnded(c));
       state.hasActiveContest = liveList.length > 0 || upcomingList.length > 0;
+      updateContestNavDot();
       if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
 
       container.innerHTML = `
@@ -1611,12 +1634,6 @@ async function renderStudentPage(pageKey) {
         } catch (_) {}
       };
       if (window.__contestStandingsTimer) { clearInterval(window.__contestStandingsTimer); window.__contestStandingsTimer = null; }
-      if (!isContestEnded) {
-        window.__contestStandingsTimer = setInterval(() => {
-          if (currentPage === 'contest-live') window.__refreshLiveStandings();
-          else { clearInterval(window.__contestStandingsTimer); window.__contestStandingsTimer = null; }
-        }, 5000);
-      }
 
       if (window.__contestClockTimer) { clearInterval(window.__contestClockTimer); window.__contestClockTimer = null; }
       if (!isContestEnded && !Number.isNaN(endMs)) {
@@ -1877,21 +1894,25 @@ async function renderStudentPage(pageKey) {
         </div>
 
         <div class="panel">
-          ${data.notifications.map(n => `
-            <div class="notif-banner-card src-${escapeHtml(n.source || 'college')} ${n.isRead ? '' : 'notif-unread-item'}" data-nid="${escapeHtml(n.id)}" style="cursor:pointer; ${n.isRead ? 'opacity:0.8;' : ''}">
+          ${data.notifications.map(n => {
+            const nTitle = ar ? (n.title || '') : (n.titleEn || n.title || '');
+            const nMsg = ar ? (n.message || '') : (n.messageEn || n.message || '');
+            return `
+            <div class="notif-banner-card src-${escapeHtml(n.source || 'college')} ${n.isRead ? '' : 'notif-unread-item'}" data-nid="${escapeHtml(n.id)}" data-source="${escapeHtml(n.source || 'college')}" style="cursor:pointer; ${n.isRead ? 'opacity:0.8;' : ''}">
               <div style="flex:1; min-width:0;">
                 <div class="field-hint">${n.source === 'system' ? (ar ? 'من النظام' : 'System') : n.source === 'contests' ? (ar ? 'المسابقات' : 'Contests') : (ar ? 'من إدارة الكلية' : 'College Admin')}</div>
-                ${n.title && n.title !== n.message ? `<div style="font-weight:800; margin-bottom:2px;">${escapeHtml(n.title)}</div>` : ''}
-                <div class="notif-msg-clamp" style="font-weight:600; line-height:1.5;">${escapeHtml(n.message)}</div>
+                ${nTitle && nTitle !== nMsg ? `<div style="font-weight:800; margin-bottom:2px;">${escapeHtml(nTitle)}</div>` : ''}
+                <div class="notif-msg-clamp" style="font-weight:600; line-height:1.5;">${escapeHtml(nMsg)}</div>
               </div>
               <span class="field-hint" style="white-space:nowrap;">${escapeHtml(ar ? n.timeAr : (n.timeEn || n.timeAr))}</span>
-            </div>
-          `).join('') || `<p class="field-hint">${ar ? 'لا توجد إشعارات في هذا التصنيف.' : 'No notifications here.'}</p>`}
+            </div>`;
+          }).join('') || `<p class="field-hint">${ar ? 'لا توجد إشعارات في هذا التصنيف.' : 'No notifications here.'}</p>`}
         </div>
       `;
 
       container.querySelectorAll('.notif-banner-card').forEach(card => {
         card.addEventListener('click', async () => {
+          const isContestNtf = card.dataset.source === 'contests';
           card.classList.toggle('expanded');
           if (card.classList.contains('notif-unread-item')) {
             card.classList.remove('notif-unread-item');
@@ -1907,6 +1928,9 @@ async function renderStudentPage(pageKey) {
                 if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
               }
             } catch (_) {}
+          }
+          if (isContestNtf) {
+            navigate('contests');
           }
         });
       });
@@ -2066,6 +2090,17 @@ try {
     try {
       const payload = JSON.parse(e.data || '{}');
       if (Array.isArray(payload.targetUserIds) && state.userId && !payload.targetUserIds.includes(state.userId)) return;
+      state.unreadCount = (Number(state.unreadCount) || 0) + 1;
+      const badge = document.getElementById('stuNotifBadge');
+      if (badge) {
+        badge.textContent = String(state.unreadCount);
+        badge.style.display = 'inline-block';
+      }
+      if (payload.source === 'contests') {
+        state.hasActiveContest = true;
+        updateContestNavDot();
+      }
+      if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
     } catch (_) {}
     if (currentPage === 'notifications' || currentPage === 'dashboard') {
       renderStudentPage(currentPage);
@@ -2091,37 +2126,6 @@ try {
     } catch (_) {}
   });
 } catch (_) {}
-
-window.__seenJudgeReplyIds = window.__seenJudgeReplyIds || null;
-async function pollJudgeRepliesFallback() {
-  if (!state.userId) return;
-  try {
-    const data = await apiFetch('/api/v1/contests');
-    const allContests = Array.isArray(data?.contests) ? data.contests : [];
-    const relevant = [];
-    for (const c of allContests) {
-      for (const q of (c.questions || [])) {
-        if (q && q.id && q.answered && (q.audience === 'all' || q.userId === state.userId)) {
-          relevant.push(q);
-        }
-      }
-    }
-    if (!window.__seenJudgeReplyIds) {
-      window.__seenJudgeReplyIds = new Set(relevant.map(q => q.id));
-      return;
-    }
-    for (const q of relevant) {
-      if (!window.__seenJudgeReplyIds.has(q.id)) {
-        window.__seenJudgeReplyIds.add(q.id);
-        showJudgeReplyModal(q);
-        if (currentPage === 'contest-live') renderStudentPage('contest-live');
-      }
-    }
-  } catch (_) {}
-}
-if (window.__judgeReplyPollTimer) clearInterval(window.__judgeReplyPollTimer);
-window.__judgeReplyPollTimer = setInterval(pollJudgeRepliesFallback, 4000);
-setTimeout(pollJudgeRepliesFallback, 1500);
 
 function showJudgeReplyModal(q) {
   const ar = currentLang === 'ar';
