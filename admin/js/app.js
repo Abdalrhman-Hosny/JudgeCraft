@@ -4372,9 +4372,17 @@ function bindPageEvents(pageKey) {
         const confirmPass = document.getElementById('adminPasswordConfirm').value;
         const msg = document.getElementById('adminCreateMsg');
 
+        const isStrongPw = (pw) => pw.length >= 8 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /[0-9]/.test(pw) && /[^A-Za-z0-9]/.test(pw);
         if (!editingAdminId && !pass) {
           msg.style.color = '#d92d20';
           msg.textContent = ar ? 'يرجى إدخال الباسورد.' : 'Please enter a password.';
+          return;
+        }
+        if (pass && !isStrongPw(pass)) {
+          msg.style.color = '#d92d20';
+          msg.textContent = ar
+            ? 'الباسورد ضعيف: يجب أن لا يقل عن 8 أحرف ويشمل حرفاً كبيراً وصغيراً ورقماً ورمزاً خاصاً.'
+            : 'Weak password: must be 8+ chars with uppercase, lowercase, number, and symbol.';
           return;
         }
         if (pass && pass !== confirmPass) {
@@ -4514,6 +4522,17 @@ function bindPageEvents(pageKey) {
         e.preventDefault();
         const name = document.getElementById('adminDisplayName').value.trim();
         const newPassword = document.getElementById('adminNewPassword').value;
+        const isStrongPw = (pw) => pw.length >= 8 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /[0-9]/.test(pw) && /[^A-Za-z0-9]/.test(pw);
+        if (newPassword && !isStrongPw(newPassword)) {
+          if (adminAccMsg) {
+            adminAccMsg.style.color = '#dc2626';
+            adminAccMsg.textContent = ar
+              ? 'كلمة المرور ضعيفة: يجب أن لا تقل عن 8 أحرف وتشمل حرفاً كبيراً وصغيراً ورقماً ورمزاً خاصاً.'
+              : 'Weak password: must be 8+ chars with uppercase, lowercase, number, and symbol.';
+          }
+          return;
+        }
+        if (adminAccMsg) adminAccMsg.style.color = 'var(--primary)';
         const res = await apiJson('/api/v1/account/profile', {
           method: 'PATCH',
           body: JSON.stringify({ scope: 'admin', name, newPassword: newPassword || undefined })

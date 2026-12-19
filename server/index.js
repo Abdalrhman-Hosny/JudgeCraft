@@ -236,6 +236,13 @@ function formatLastSeen(db, u) {
   return { ar: u.lastLoginAr || u.lastAr || 'لم يسجل بعد', en: u.lastLoginEn || u.lastEn || 'Never' };
 }
 
+function isStrongPassword(pw) {
+  const s = String(pw || '');
+  return s.length >= 8 && /[A-Z]/.test(s) && /[a-z]/.test(s) && /[0-9]/.test(s) && /[^A-Za-z0-9]/.test(s);
+}
+
+const STRONG_PW_MSG_AR = 'كلمة المرور ضعيفة: يجب أن لا تقل عن 8 أحرف وتحتوي على حرف كبير، حرف صغير، رقم، ورمز خاص (مثل @ أو #).';
+
 function getCollegeAbbr(db) {
   const raw = String(db?.collegeSettings?.collegeAbbr || 'batechu').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
   return raw || 'batechu';
@@ -708,8 +715,11 @@ async function sendTelegramNotification(db, ntf) {
       const preferredLanguage = ['C++', 'Python', 'Java', 'C'].includes(body.preferredLanguage) ? body.preferredLanguage : 'C++';
       const initialLevel = 1;
 
-      if (!name || !academicNumber || password.length < 6) {
-        return sendJson(res, 400, { error: 'يرجى إدخال الاسم والرقم الأكاديمي وكلمة مرور لا تقل عن 6 أحرف.' });
+      if (!name || !academicNumber || !password) {
+        return sendJson(res, 400, { error: 'يرجى إدخال الاسم والرقم الأكاديمي وكلمة المرور.' });
+      }
+      if (!isStrongPassword(password)) {
+        return sendJson(res, 400, { field: 'password', error: STRONG_PW_MSG_AR });
       }
       if (!/^[A-Za-z\s.'-]+$/.test(name)) {
         return sendJson(res, 400, { field: 'name', error: 'يرجى كتابة الاسم بالإنجليزية فقط.' });
@@ -856,8 +866,8 @@ async function sendTelegramNotification(db, ntf) {
       }
       if (body.newPassword) {
         const newPass = String(body.newPassword);
-        if (newPass.length < 4) {
-          return sendJson(res, 400, { error: 'كلمة المرور يجب أن تكون 4 أحرف على الأقل.' });
+        if (!isStrongPassword(newPass)) {
+          return sendJson(res, 400, { error: STRONG_PW_MSG_AR });
         }
         if (body.currentPassword && !verifyPassword(String(body.currentPassword), targetUser.passwordHash)) {
           return sendJson(res, 400, { error: 'كلمة المرور الحالية غير صحيحة.' });
@@ -1988,12 +1998,16 @@ function buildContestStandings(db, contest) {
         existing.scope = body.scope || 'all';
         existing.permissions = Array.isArray(body.permissions) ? body.permissions : [];
         existing.forceChange = !!body.forceChange;
-        if (body.password) existing.passwordHash = hashPassword(body.password);
+        if (body.password) {
+          if (!isStrongPassword(body.password)) return sendJson(res, 400, { error: STRONG_PW_MSG_AR });
+          existing.passwordHash = hashPassword(body.password);
+        }
         addAudit(db, activeAdmin?.email, `تحديث صلاحيات الأدمن: ${email}`, `Updated admin permissions: ${email}`);
         writeLocalDb(db);
         return sendJson(res, 200, { admin: sanitizeUser(existing) });
       }
       if (!body.password) return sendJson(res, 400, { error: 'يرجى إدخال كلمة المرور.' });
+      if (!isStrongPassword(body.password)) return sendJson(res, 400, { error: STRONG_PW_MSG_AR });
       const newAdm = {
         id: body.id || 'adm-' + Date.now(),
         name: body.name || email.split('@')[0],

@@ -312,8 +312,11 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
     setFieldError('errRegAcademicNumber', ar ? 'برجاء إدخال الرقم الأكاديمي بشكل صحيح.' : 'Please enter a valid academic number.', acadEl);
     hasErr = true;
   }
-  if (!password || password.length < 6) {
-    setFieldError('errRegPassword', ar ? 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.' : 'Password must be at least 6 characters.', passEl);
+  const isStrongPw = (pw) => pw.length >= 8 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /[0-9]/.test(pw) && /[^A-Za-z0-9]/.test(pw);
+  if (!password || !isStrongPw(password)) {
+    setFieldError('errRegPassword', ar
+      ? 'كلمة المرور يجب أن لا تقل عن 8 أحرف وتشمل حرفاً كبيراً وصغيراً ورقماً ورمزاً خاصاً.'
+      : 'Password must be 8+ chars with uppercase, lowercase, number, and symbol.', passEl);
     hasErr = true;
   }
   if (!challengeAnswer) {
@@ -335,8 +338,8 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
         loadBotChallenge('register');
       } else if (data.field === 'academicNumber' || data.field === 'email') {
         setFieldError('errRegAcademicNumber', data.error, acadEl);
-      } else if (data.field === 'phone') {
-        setFieldError('errRegPhone', data.error, phoneEl);
+      } else if (data.field === 'password') {
+        setFieldError('errRegPassword', data.error, passEl);
       } else {
         setFieldError('errRegGeneral', data.error || (ar ? 'فشل إنشاء الحساب' : 'Registration failed'), null);
       }

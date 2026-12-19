@@ -1968,6 +1968,16 @@ async function renderStudentPage(pageKey) {
         const preferredLanguage = document.getElementById('stuAccPrefLang')?.value || 'C++';
         const newPassword = document.getElementById('stuAccNewPass').value;
         const msgEl = document.getElementById('stuAccMsg');
+        const isStrongPw = (pw) => pw.length >= 8 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /[0-9]/.test(pw) && /[^A-Za-z0-9]/.test(pw);
+        if (newPassword && !isStrongPw(newPassword)) {
+          if (msgEl) {
+            msgEl.style.color = '#dc2626';
+            msgEl.textContent = ar
+              ? 'كلمة المرور ضعيفة: يجب أن لا تقل عن 8 أحرف وتشمل حرفاً كبيراً وصغيراً ورقماً ورمزاً خاصاً.'
+              : 'Weak password: must be 8+ chars with uppercase, lowercase, number, and symbol.';
+          }
+          return;
+        }
         try {
           const res = await apiFetch('/api/v1/account/profile', {
             method: 'PATCH',
