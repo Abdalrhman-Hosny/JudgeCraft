@@ -571,7 +571,7 @@ function renderPage(pageKey) {
           <option value="disabled">${ar ? 'معطل' : 'Disabled'}</option>
         </select>
 
-        <input type="text" id="studentSearchInput" class="prob-filter-control" placeholder="${ar ? 'ابحث عن طالب' : 'Search for a student'}" />
+        <input type="text" id="studentSearchInput" class="prob-filter-control" placeholder="${ar ? 'ابحث بالاسم أو الرقم الأكاديمي أو الإيميل' : 'Search by name, academic ID, or email'}" />
       </div>
 
       <div class="kpi-grid-5">
@@ -1847,8 +1847,10 @@ function bindPageEvents(pageKey) {
         const levelOk = selectedLevel === 'all' || String(s.level) === selectedLevel;
         const st = s.status || 'active';
         const statusOk = selectedStatus === 'all' || st === selectedStatus;
-        const label = (ar ? (s.nameAr || s.name || s.nameEn || '') : (s.nameEn || s.name || s.nameAr || '')).toLowerCase();
-        const searchOk = !q || label.includes(q) || String(s.rank || '').includes(q);
+        const label = `${s.nameAr || ''} ${s.name || ''} ${s.nameEn || ''}`.toLowerCase();
+        const acad = String(s.academicNumber || '').toLowerCase();
+        const mail = String(s.email || '').toLowerCase();
+        const searchOk = !q || label.includes(q) || acad.includes(q) || mail.includes(q) || String(s.rank || '').includes(q);
         return levelOk && statusOk && searchOk;
       });
 
