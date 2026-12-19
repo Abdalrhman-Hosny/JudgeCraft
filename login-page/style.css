@@ -577,6 +577,22 @@ html[dir="rtl"] .auth-container.active .toggle-panel.toggle-right {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 480px) {
+  .bot-check-box {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .bot-check-question {
+    font-size: 0.78rem;
+  }
+  .bot-check-input {
+    width: 50px;
+  }
 }
 
 .bot-check-input {

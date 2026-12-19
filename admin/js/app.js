@@ -313,9 +313,9 @@ function updateStatsDOM() {
   const valProbBreakdown = document.getElementById('statPublishedBreakdown');
   if (valProbBreakdown && stats.publishedByLevel) {
     const b = stats.publishedByLevel;
-    valProbBreakdown.textContent = ar
-      ? `م1: ${b[1]} • م2: ${b[2]} • م3: ${b[3]} • م4: ${b[4]}`
-      : `L1: ${b[1]} • L2: ${b[2]} • L3: ${b[3]} • L4: ${b[4]}`;
+    valProbBreakdown.innerHTML = [1, 2, 3, 4].map(lv =>
+      `<span style="display:inline-block; background:var(--surface-soft); border:1px solid var(--border); border-radius:999px; padding:2px 8px; margin:2px 3px 0 0; font-size:0.72rem; font-weight:700;">${ar ? `المستوى ${lv}: ${b[lv]}` : `Level ${lv}: ${b[lv]}`}</span>`
+    ).join('');
   }
   const lvNote = document.getElementById('statsLevelRateNote');
   if (lvNote) {
@@ -351,14 +351,19 @@ function updateStatsDOM() {
     { lv: 4, arLabel: '04 - المتقدم', enLabel: '04 - Advanced' }
   ];
 
+  const stuCountsByLv = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  getStudentsStore().forEach(s => { const l = Number(s.level) || 1; if (stuCountsByLv[l] !== undefined) stuCountsByLv[l]++; });
+
   const listContainer = document.getElementById('statsLevelBarsList');
   if (listContainer) {
     listContainer.innerHTML = levelMeta.map(item => {
       const pct = stats.levelRates[item.lv] ?? 0;
+      const lvStuCount = stuCountsByLv[item.lv] || 0;
+      const stuBadge = ar ? `(${lvStuCount} طالب)` : `(${lvStuCount} students)`;
       return `
         <div class="bar-row">
           <div class="bar-top">
-            <span>${ar ? item.arLabel : item.enLabel}</span>
+            <span>${ar ? item.arLabel : item.enLabel} <small style="color:var(--text-muted); font-weight:600;">${stuBadge}</small></span>
             <strong>${pct}%</strong>
           </div>
           <div class="progress-track">
@@ -435,11 +440,6 @@ function renderPage(pageKey) {
           <strong id="statActiveContestsVal">0</strong>
           <small style="display:block; margin-top:4px; font-size:0.73rem; color:var(--text-muted);">${ar ? 'متاحة للحجز أو المشاركة الآن' : 'Available for booking or participation'}</small>
         </div>
-        <div class="stat-card">
-          <span>${ar ? 'متوسط حل المسائل (AC)' : 'Avg Problem Solve Rate'}</span>
-          <strong id="statAcceptanceRateVal">0%</strong>
-          <small style="display:block; margin-top:4px; font-size:0.73rem; color:var(--text-muted);">${ar ? 'نسبة المحاولات الصحيحة الكاملة' : 'Full accepted submissions ratio'}</small>
-        </div>
       </div>
       <div class="two-col-equal">
         <div class="panel" style="margin-bottom:0;">
@@ -509,41 +509,37 @@ function renderPage(pageKey) {
       <div class="two-col-equal" style="margin-bottom:16px;">
         <div class="panel rep-card" style="margin-bottom:0;">
           <h3 class="rep-card-title">${ar ? 'ملخص النشاط في الفترة' : 'Period Activity Summary'}</h3>
-          <p class="field-hint" id="repPeriodSubtitle" style="margin-bottom:10px;">${ar ? 'من 2026-12-11 إلى 2026-12-18' : 'From 2026-12-11 to 2026-12-18'}</p>
+          <p class="field-hint" id="repPeriodSubtitle" style="margin-bottom:10px;"></p>
           <div class="rep-list-rows">
-            <div class="rep-kv-row"><span>${ar ? 'إجمالي تسليمات الأكواد' : 'Code Submissions'}</span><strong id="repPeriodAttempts">0</strong></div>
-            <div class="rep-kv-row"><span>${ar ? 'نسبة الحل الصحيح (AC)' : 'Success Rate (AC)'}</span><strong id="repPeriodSuccess">0%</strong></div>
-            <div class="rep-kv-row"><span>${ar ? 'طلبة تفاعلوا في الفترة' : 'Active Students'}</span><strong id="repPeriodActive">0</strong></div>
-            <div class="rep-kv-row"><span>${ar ? 'نسبة اجتياز الكويز' : 'Quiz Pass Rate'}</span><strong id="repPeriodQuiz">0%</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'إجمالي تسليمات الأكواد' : 'Total Code Submissions'}</span><strong id="repPeriodAttempts">0</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'مسائل تم حلها بنجاح (AC)' : 'Problems Solved (AC)'}</span><strong id="repPeriodSolvedCount">0</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'طلبة نشطون في الفترة' : 'Active Submitting Students'}</span><strong id="repPeriodActive">0</strong></div>
+            <div class="rep-kv-row"><span>${ar ? 'محاولات الكويزات في الفترة' : 'Quiz Attempts in Period'}</span><strong id="repPeriodQuiz">0</strong></div>
           </div>
         </div>
 
         <div class="panel rep-card" style="margin-bottom:0;">
           <h3 class="rep-card-title">${ar ? 'اللغات المستخدمة في الحلول' : 'Languages Used'}</h3>
-          <div class="rep-lang-list">
-            <div class="rep-lang-row"><div class="rep-lang-meta"><span>C++</span><strong>0%</strong></div><div class="rep-lang-track"><div class="rep-lang-fill striped" style="width:0%;"></div></div></div>
-            <div class="rep-lang-row"><div class="rep-lang-meta"><span>Python</span><strong>0%</strong></div><div class="rep-lang-track"><div class="rep-lang-fill solid" style="width:0%;"></div></div></div>
-            <div class="rep-lang-row"><div class="rep-lang-meta"><span>Java</span><strong>0%</strong></div><div class="rep-lang-track"><div class="rep-lang-fill striped" style="width:0%;"></div></div></div>
-          </div>
+          <div class="rep-lang-list" id="repLanguagesList"></div>
         </div>
       </div>
 
       <div class="rep-mid-grid">
         <div class="panel rep-card">
           <h3 class="rep-card-title">${ar ? 'طلبة منقطعون (+7 أيام)' : 'Inactive Students (>7 Days)'}</h3>
-          <div class="rep-list-rows">
+          <div class="rep-list-rows" id="repInactiveStudentsList">
             <p class="field-hint">${ar ? 'لا يوجد طلبة منقطعون حالياً.' : 'No inactive students yet.'}</p>
           </div>
         </div>
         <div class="panel rep-card">
           <h3 class="rep-card-title">${ar ? 'أكثر التوبيكس أخطاءً' : 'Topics with Most Errors'}</h3>
-          <div class="rep-list-rows">
+          <div class="rep-list-rows" id="repTopicErrorsList">
             <p class="field-hint">${ar ? 'لا توجد أخطاء مسجلة بعد.' : 'No recorded topic errors yet.'}</p>
           </div>
         </div>
         <div class="panel rep-card">
           <h3 class="rep-card-title">${ar ? 'أصعب المسائل الحالية' : 'Hardest Problems'}</h3>
-          <div class="rep-list-rows">
+          <div class="rep-list-rows" id="repHardestProbsList">
             <p class="field-hint">${ar ? 'ستظهر هنا بعد وجود محاولات للطلبة.' : 'Will appear after student submissions.'}</p>
           </div>
         </div>
@@ -1604,6 +1600,9 @@ function bindPageEvents(pageKey) {
 
   if (pageKey === 'reports') {
     const students = getStudentsStore();
+    const problems = getProblemsStore();
+    const allSubs = Array.isArray(window.__serverSubmissions) ? window.__serverSubmissions : [];
+    const allQuizAttempts = Array.isArray(window.__serverQuizAttempts) ? window.__serverQuizAttempts : [];
     const total = students.length;
     const lvCounts = { 1: 0, 2: 0, 3: 0, 4: 0 };
     students.forEach(s => {
@@ -1615,58 +1614,172 @@ function bindPageEvents(pageKey) {
     if (elTotal) elTotal.textContent = String(total);
     [1, 2, 3, 4].forEach(lv => {
       const vEl = document.getElementById(`repLv${lv}Students`);
-      const bEl = document.getElementById(`repLv${lv}Bar`);
       if (vEl) vEl.textContent = String(lvCounts[lv]);
-      if (bEl) bEl.style.width = `${total ? Math.round((lvCounts[lv] / total) * 100) : 0}%`;
     });
 
     const fromInp = document.getElementById('repFromDate');
     const toInp = document.getElementById('repToDate');
     const subEl = document.getElementById('repPeriodSubtitle');
     const feedback = document.getElementById('repPeriodFeedback');
-    const presetBtns = document.querySelectorAll('#reportPresetPills .filter-pill-btn');
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const weekAgoIso = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+    if (fromInp) fromInp.value = weekAgoIso;
+    if (toInp) toInp.value = todayIso;
 
-    const periodPresets = {
-      '7d': { from: '2026-12-11', to: '2026-12-18', attempts: 84, success: '61%', active: 5, newStu: 2, solved: 55, quiz: '70%' },
-      '30d': { from: '2026-11-18', to: '2026-12-18', attempts: 312, success: '64%', active: 5, newStu: 4, solved: 198, quiz: '75%' },
-      'term': { from: '2026-09-15', to: '2026-12-18', attempts: 1240, success: '68%', active: 5, newStu: 5, solved: 760, quiz: '78%' }
-    };
+    let lastComputed = { attempts: 0, solvedUnique: 0, activeStu: 0, quizCount: 0 };
 
-    function applyPeriodStats(fromVal, toVal, presetKey) {
-      if (subEl) subEl.textContent = ar ? `من ${fromVal} إلى ${toVal}` : `From ${fromVal} to ${toVal}`;
-      const data = periodPresets[presetKey] || periodPresets['7d'];
-      const map = {
-        repPeriodAttempts: data.attempts,
-        repPeriodSuccess: data.success,
-        repPeriodActive: data.active,
-        repPeriodNew: data.newStu,
-        repPeriodSolved: data.solved,
-        repPeriodQuiz: data.quiz
-      };
-      Object.entries(map).forEach(([id, val]) => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = String(val);
+    function renderLiveReports(fromVal, toVal) {
+      if (subEl) subEl.textContent = ar ? `من ${fromVal || '—'} إلى ${toVal || '—'}` : `From ${fromVal || '—'} to ${toVal || '—'}`;
+      const fromMs = fromVal ? Date.parse(`${fromVal}T00:00:00`) : 0;
+      const toMs = toVal ? Date.parse(`${toVal}T23:59:59`) : Infinity;
+
+      const periodSubs = allSubs.filter(s => {
+        const ms = s.createdAt ? Date.parse(s.createdAt) : NaN;
+        if (Number.isNaN(ms)) return true;
+        return ms >= fromMs && ms <= toMs;
       });
+      const periodQuizzes = allQuizAttempts.filter(q => {
+        const ms = q.createdAt ? Date.parse(q.createdAt) : NaN;
+        if (Number.isNaN(ms)) return true;
+        return ms >= fromMs && ms <= toMs;
+      });
+
+      const solvedPairs = new Set(periodSubs.filter(s => s.verdict === 'AC').map(s => `${s.userId}:${s.problemId}`));
+      const activeUsers = new Set(periodSubs.map(s => s.userId).filter(Boolean));
+      lastComputed = {
+        attempts: periodSubs.length,
+        solvedUnique: solvedPairs.size,
+        activeStu: activeUsers.size,
+        quizCount: periodQuizzes.length
+      };
+
+      const elAttempts = document.getElementById('repPeriodAttempts');
+      const elSolved = document.getElementById('repPeriodSolvedCount');
+      const elActive = document.getElementById('repPeriodActive');
+      const elQuiz = document.getElementById('repPeriodQuiz');
+      if (elAttempts) elAttempts.textContent = String(lastComputed.attempts);
+      if (elSolved) elSolved.textContent = String(lastComputed.solvedUnique);
+      if (elActive) elActive.textContent = String(lastComputed.activeStu);
+      if (elQuiz) elQuiz.textContent = String(lastComputed.quizCount);
+
+      const langWrap = document.getElementById('repLanguagesList');
+      if (langWrap) {
+        const langCounts = { 'C++': 0, Python: 0, Java: 0, C: 0 };
+        periodSubs.forEach(s => {
+          const l = s.language || 'C++';
+          langCounts[l] = (langCounts[l] || 0) + 1;
+        });
+        const totalLang = periodSubs.length;
+        langWrap.innerHTML = ['C++', 'Python', 'Java', 'C'].map((lang, idx) => {
+          const pct = totalLang ? Math.round(((langCounts[lang] || 0) / totalLang) * 100) : 0;
+          return `
+            <div class="rep-lang-row">
+              <div class="rep-lang-meta"><span>${escapeHtml(lang)}</span><strong>${pct}%</strong></div>
+              <div class="rep-lang-track"><div class="rep-lang-fill ${idx % 2 === 0 ? 'striped' : 'solid'}" style="width:${pct}%;"></div></div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const inactiveWrap = document.getElementById('repInactiveStudentsList');
+      if (inactiveWrap) {
+        const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+        const now = Date.now();
+        const inactive = students.filter(s => {
+          const seenMs = s.lastSeenAt ? Date.parse(s.lastSeenAt) : NaN;
+          if (!Number.isNaN(seenMs)) return (now - seenMs) >= sevenDaysMs;
+          const stamp = String(s.lastAr || '');
+          const m = stamp.match(/^(\d{4}-\d{2}-\d{2})/);
+          if (m) return (now - Date.parse(m[1])) >= sevenDaysMs;
+          return false;
+        });
+        if (!inactive.length) {
+          inactiveWrap.innerHTML = `<p class="field-hint">${ar ? 'لا يوجد طلبة منقطعون حالياً.' : 'No inactive students yet.'}</p>`;
+        } else {
+          inactiveWrap.innerHTML = inactive.map(stu => `
+            <div class="rep-kv-row" style="gap:8px; flex-wrap:wrap;">
+              <div>
+                <strong>${escapeHtml(ar ? (stu.nameAr || stu.name) : (stu.nameEn || stu.name))}</strong>
+                <div class="field-hint">${escapeHtml(ar ? (stu.lastAr || '—') : (stu.lastEn || '—'))}</div>
+              </div>
+              <button type="button" class="btn-outline send-inactive-tg-btn" data-stu-id="${escapeHtml(stu.id)}" data-stu-name="${escapeHtml(stu.nameEn || stu.name)}" style="padding:4px 10px; font-size:0.76rem;" ${stu.telegramLinked ? '' : 'disabled title="Telegram not linked"'}>
+                ${ar ? 'إرسال تيليجرام' : 'Send Telegram'}
+              </button>
+            </div>
+          `).join('');
+
+          inactiveWrap.querySelectorAll('.send-inactive-tg-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const sid = btn.dataset.stuId;
+              const sName = btn.dataset.stuName || 'Student';
+              btn.disabled = true;
+              btn.textContent = ar ? 'جاري الإرسال...' : 'Sending...';
+              const res = await apiJson(`/api/v1/admin/students/${encodeURIComponent(sid)}/telegram`, {
+                method: 'POST',
+                body: JSON.stringify({
+                  title: 'JudgeCraft Study Reminder',
+                  message: `Hi ${sName}, we noticed you haven't solved problems in a while. Log back into JudgeCraft and continue your progress!`
+                })
+              });
+              btn.textContent = (res && res.ok) ? (ar ? 'تم الإرسال ✓' : 'Sent ✓') : (ar ? 'تعذر الإرسال' : 'Failed');
+            });
+          });
+        }
+      }
+
+      const topicErrWrap = document.getElementById('repTopicErrorsList');
+      if (topicErrWrap) {
+        const errByTopic = {};
+        periodSubs.filter(s => s.verdict !== 'AC').forEach(s => {
+          const prob = problems.find(p => p.id === s.problemId);
+          const tName = prob ? (ar ? (prob.topicAr || prob.topicEn) : (prob.topicEn || prob.topicAr)) : (s.problemTitle || 'General');
+          if (!tName) return;
+          errByTopic[tName] = (errByTopic[tName] || 0) + 1;
+        });
+        const topTopics = Object.entries(errByTopic).sort((a, b) => b[1] - a[1]).slice(0, 5);
+        topicErrWrap.innerHTML = topTopics.length
+          ? topTopics.map(([name, cnt]) => `<div class="rep-kv-row"><span>${escapeHtml(name)}</span><strong style="color:var(--danger-text);">${cnt} ${ar ? 'خطأ' : 'errors'}</strong></div>`).join('')
+          : `<p class="field-hint">${ar ? 'لا توجد أخطاء مسجلة بعد.' : 'No recorded topic errors yet.'}</p>`;
+      }
+
+      const hardWrap = document.getElementById('repHardestProbsList');
+      if (hardWrap) {
+        const probStats = {};
+        periodSubs.forEach(s => {
+          const pid = s.problemId || s.problemTitle;
+          if (!pid) return;
+          if (!probStats[pid]) {
+            const pObj = problems.find(p => p.id === s.problemId);
+            probStats[pid] = {
+              title: pObj ? (ar ? pObj.titleAr : pObj.titleEn) : (s.problemTitle || pid),
+              topic: pObj ? (ar ? (pObj.topicAr || pObj.topicEn) : (pObj.topicEn || pObj.topicAr)) : '',
+              level: pObj ? pObj.level : '',
+              total: 0,
+              fails: 0
+            };
+          }
+          probStats[pid].total++;
+          if (s.verdict !== 'AC') probStats[pid].fails++;
+        });
+        const hardest = Object.values(probStats)
+          .filter(x => x.fails > 0)
+          .sort((a, b) => (b.fails / b.total) - (a.fails / a.total) || b.fails - a.fails)
+          .slice(0, 5);
+        hardWrap.innerHTML = hardest.length
+          ? hardest.map(h => {
+              const failPct = Math.round((h.fails / h.total) * 100);
+              return `<div class="rep-kv-row"><div><strong>${escapeHtml(h.title)}</strong>${h.topic ? `<div class="field-hint">${escapeHtml(h.topic)}${h.level ? ` • L${h.level}` : ''}</div>` : ''}</div><strong style="color:var(--danger-text);">${failPct}% ${ar ? 'خطأ' : 'fail'}</strong></div>`;
+            }).join('')
+          : `<p class="field-hint">${ar ? 'ستظهر هنا بعد وجود محاولات للطلبة.' : 'Will appear after student submissions.'}</p>`;
+      }
     }
 
-    presetBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        presetBtns.forEach(b => b.classList.toggle('active', b === btn));
-        const key = btn.dataset.preset;
-        if (periodPresets[key] && fromInp && toInp) {
-          fromInp.value = periodPresets[key].from;
-          toInp.value = periodPresets[key].to;
-          applyPeriodStats(fromInp.value, toInp.value, key);
-        }
-      });
-    });
+    renderLiveReports(fromInp ? fromInp.value : weekAgoIso, toInp ? toInp.value : todayIso);
 
     const applyBtn = document.getElementById('applyReportPeriodBtn');
     if (applyBtn) {
       applyBtn.addEventListener('click', () => {
-        const activeBtn = document.querySelector('#reportPresetPills .filter-pill-btn.active');
-        const key = activeBtn ? activeBtn.dataset.preset : '7d';
-        applyPeriodStats(fromInp ? fromInp.value : '', toInp ? toInp.value : '', key);
+        renderLiveReports(fromInp ? fromInp.value : '', toInp ? toInp.value : '');
         if (feedback) feedback.textContent = ar ? 'تم تحديث بيانات الفترة.' : 'Period data updated.';
       });
     }
@@ -1682,7 +1795,10 @@ function bindPageEvents(pageKey) {
           `Level 3,${lvCounts[3]}`,
           `Level 4,${lvCounts[4]}`,
           `Period,${fromInp ? fromInp.value : ''} to ${toInp ? toInp.value : ''}`,
-          `Acceptance Rate,61%`
+          `Code Submissions,${lastComputed.attempts}`,
+          `Problems Solved (AC),${lastComputed.solvedUnique}`,
+          `Active Submitting Students,${lastComputed.activeStu}`,
+          `Quiz Attempts,${lastComputed.quizCount}`
         ].join('\n');
         const blob = new Blob([csvLines], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);

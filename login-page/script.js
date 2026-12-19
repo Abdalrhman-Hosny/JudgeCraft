@@ -1,3 +1,7 @@
+if (window.location.hash) {
+  try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (_) {}
+}
+
 const translations = {
   en: {
     langBtn: 'العربية',
@@ -193,11 +197,11 @@ async function loadBotChallenge(target) {
     if (target === 'login') {
       loginChallengeToken = data.token;
       const qEl = document.getElementById('loginChallengeQ');
-      if (qEl) qEl.textContent = (currentLang === 'ar' ? 'تحقق بشري: ' : 'Human check: ') + data.question;
+      if (qEl) qEl.innerHTML = `${currentLang === 'ar' ? 'تحقق بشري: ' : 'Human check: '}<span dir="ltr" style="display:inline-block; unicode-bidi:isolate;">${data.question}</span>`;
     } else {
       regChallengeToken = data.token;
       const qEl = document.getElementById('regChallengeQ');
-      if (qEl) qEl.textContent = (currentLang === 'ar' ? 'تحقق بشري: ' : 'Human check: ') + data.question;
+      if (qEl) qEl.innerHTML = `${currentLang === 'ar' ? 'تحقق بشري: ' : 'Human check: '}<span dir="ltr" style="display:inline-block; unicode-bidi:isolate;">${data.question}</span>`;
     }
   } catch (_) {}
 }
