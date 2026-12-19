@@ -1315,9 +1315,14 @@ async function sendTelegramNotification(db, ntf) {
       const now = Date.now();
       const contests = (db.contests || []).map(c => {
         const startMs = getContestStartMs(c);
+        const endDate = c.endDate || c.date;
+        const endTime = c.endTime || '';
+        const endMs = (endDate && endTime) ? Date.parse(`${endDate}T${endTime}:00`) : NaN;
+        const effectiveStatus = (c.status !== 'draft' && !Number.isNaN(endMs) && now >= endMs) ? 'ended' : c.status;
         const canCancel = startMs === null ? true : (startMs - now > 24 * 60 * 60 * 1000);
         return {
           ...c,
+          status: effectiveStatus,
           isRegistered: (c.registeredUserIds || []).includes(activeStudent?.id),
           canCancel
         };

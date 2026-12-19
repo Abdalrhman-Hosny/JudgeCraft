@@ -3538,27 +3538,49 @@ function bindPageEvents(pageKey) {
           </div>
         </div>
 
+        ${(() => {
+          const cSubs = (window.__serverSubmissions || []).filter(s => s.contestId === contest.id);
+          const regCount = Number(contest.registered || 0);
+          const partSet = new Set(cSubs.map(s => String(s.userEmail || s.userId || '')));
+          const partCount = partSet.size || Number(contest.participants || 0);
+          const totalSolvedAcross = probs.reduce((acc, p) => acc + Number(p.solved || 0), 0);
+          const avgSolved = partCount > 0 ? (totalSolvedAcross / partCount).toFixed(1) : '0';
+          const standingsMap = {};
+          for (const s of cSubs) {
+            const key = String(s.userEmail || s.userId || '');
+            if (!key) continue;
+            if (!standingsMap[key]) standingsMap[key] = { name: s.userName || key.split('@')[0], solvedSet: new Set(), time: 0 };
+            if (s.verdict === 'AC') {
+              standingsMap[key].solvedSet.add(String(s.problemId || s.problemTitle || ''));
+              standingsMap[key].time += Number(s.timeMs || 0);
+            }
+          }
+          const standingsRows = Object.values(standingsMap)
+            .sort((a, b) => (b.solvedSet.size - a.solvedSet.size) || (a.time - b.time));
+
+          return `
         <div class="student-kpis-grid">
           <div class="student-kpi-card">
             <span class="student-kpi-label">${ar ? 'الطلبة المسجلون' : 'Registered Students'}</span>
-            <strong class="student-kpi-val">${contest.registered ?? 0}</strong>
-            <div class="student-kpi-bar"><div class="student-kpi-fill green" style="width:75%;"></div></div>
+            <strong class="student-kpi-val">${regCount}</strong>
+            <div class="student-kpi-bar"><div class="student-kpi-fill green" style="width:${regCount ? Math.min(100, Math.round((regCount / Math.max(1, Number(contest.capacity || 40))) * 100)) : 0}%;"></div></div>
           </div>
           <div class="student-kpi-card">
             <span class="student-kpi-label">${ar ? 'شاركوا فعلاً' : 'Actual Participants'}</span>
-            <strong class="student-kpi-val">${contest.participants ?? 0}</strong>
-            <div class="student-kpi-bar"><div class="student-kpi-fill green" style="width:65%;"></div></div>
+            <strong class="student-kpi-val">${partCount}</strong>
+            <div class="student-kpi-bar"><div class="student-kpi-fill green" style="width:${regCount ? Math.min(100, Math.round((partCount / regCount) * 100)) : 0}%;"></div></div>
           </div>
           <div class="student-kpi-card">
             <span class="student-kpi-label">${ar ? 'متوسط المسائل المحلولة' : 'Avg. Problems Solved'}</span>
-            <strong class="student-kpi-val">2.6</strong>
-            <div class="student-kpi-bar"><div class="student-kpi-fill gold" style="width:58%;"></div></div>
+            <strong class="student-kpi-val">${avgSolved}</strong>
+            <div class="student-kpi-bar"><div class="student-kpi-fill gold" style="width:${probs.length ? Math.min(100, Math.round((Number(avgSolved) / probs.length) * 100)) : 0}%;"></div></div>
           </div>
         </div>
 
         <div class="two-col-equal" style="margin-bottom:16px;">
           <div class="panel" style="margin-bottom:0; overflow-x:auto;">
             <h3 class="settings-card-title">${ar ? 'ترتيب الطلبة' : 'Student Standings'}</h3>
+            ${standingsRows.length ? `
             <table class="data-table">
               <thead>
                 <tr>
@@ -3566,17 +3588,12 @@ function bindPageEvents(pageKey) {
                   <th>${ar ? 'الطالب' : 'Student'}</th>
                   <th>${ar ? 'حل' : 'Solved'}</th>
                   <th>${ar ? 'الوقت' : 'Time'}</th>
-                  <th>A</th>
-                  <th>B</th>
-                  <th>C</th>
                 </tr>
               </thead>
               <tbody>
-                <tr><td>1</td><td><strong>${ar ? 'طالب (1)' : 'Student (1)'}</strong></td><td>3</td><td>142</td><td>+12</td><td>+48</td><td>+82</td></tr>
-                <tr><td>2</td><td><strong>${ar ? 'طالب (2)' : 'Student (2)'}</strong></td><td>3</td><td>171</td><td>+20</td><td>+61</td><td>+90</td></tr>
-                <tr><td>3</td><td><strong>${ar ? 'طالب (3)' : 'Student (3)'}</strong></td><td>2</td><td>75</td><td>+15</td><td>+60</td><td>-1</td></tr>
+                ${standingsRows.map((r, idx) => `<tr><td>${idx + 1}</td><td><strong>${escapeHtml(r.name)}</strong></td><td>${r.solvedSet.size}</td><td>${r.time} ms</td></tr>`).join('')}
               </tbody>
-            </table>
+            </table>` : `<p class="field-hint">${ar ? 'لا توجد محاولات مسجلة في هذه المسابقة بعد.' : 'No submissions recorded in this contest yet.'}</p>`}
           </div>
 
           <div class="panel" style="margin-bottom:0; overflow-x:auto;">
@@ -3611,26 +3628,8 @@ function bindPageEvents(pageKey) {
             <p class="field-hint" style="margin-top:4px;">${ar ? 'إعادة التصحيح بتعيد تشغيل كل محاولات المسألة على الاختبارات الحالية وبتحدّث النتائج ولوحة الترتيب.' : 'Rejudge reruns all submissions against current tests and updates standings.'}</p>
             <span id="cdRejudgeMsg" class="field-hint" style="display:block; margin-top:6px; color:var(--primary); font-weight:700;"></span>
           </div>
-        </div>
-
-        <div class="panel" style="overflow-x:auto;">
-          <h3 class="settings-card-title">${ar ? 'تشابه الأكواد (اختياري)' : 'Code Similarity (Optional)'}</h3>
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>${ar ? 'الطالب الأول' : 'Student 1'}</th>
-                <th>${ar ? 'الطالب الثاني' : 'Student 2'}</th>
-                <th>${ar ? 'المسألة' : 'Problem'}</th>
-                <th>${ar ? 'نسبة التشابه' : 'Similarity'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr><td>${ar ? 'طالب (2)' : 'Student (2)'}</td><td>${ar ? 'طالب (3)' : 'Student (3)'}</td><td>B</td><td><span class="pill-danger">92%</span></td></tr>
-              <tr><td>${ar ? 'طالب (5)' : 'Student (5)'}</td><td>${ar ? 'طالب (7)' : 'Student (7)'}</td><td>A</td><td><span class="pill-warn">81%</span></td></tr>
-            </tbody>
-          </table>
-          <p class="field-hint" style="margin-top:10px;">${ar ? 'التشابه العالي مؤشر يستاهل المراجعة، مش دليل غش لوحده.' : 'High similarity indicates a pair worth reviewing, not proof of cheating alone.'}</p>
-        </div>
+        </div>`;
+        })()}
 
         <div class="panel">
           <h3 class="settings-card-title">${ar ? 'أسئلة الطلبة' : 'Student Questions'}</h3>

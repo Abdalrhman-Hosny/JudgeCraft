@@ -440,7 +440,7 @@ async function renderStudentPage(pageKey) {
               }
             </div>
 
-            <div class="panel">
+            <div class="panel stu-notif-panel">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                 <h3 class="settings-card-title" style="margin:0;">${ar ? 'الإشعارات' : 'Notifications'}</h3>
                 <button type="button" class="prob-action-link" id="dashAllNotifsBtn">${ar ? 'كل الإشعارات' : 'All Notifications'}</button>
@@ -541,6 +541,12 @@ async function renderStudentPage(pageKey) {
             ? `<button type="button" class="btn-outline" id="takeLevelQuizBtn">${ar ? `اختبار الانتقال للمستوى ${data.level + 1}` : `Level ${data.level + 1} Promotion Quiz`}</button>`
             : ''
           }
+        </div>
+
+        <div class="panel" style="margin-bottom:16px; background:var(--primary-soft); border-color:var(--primary);">
+          <p style="margin:0; font-size:0.86rem; font-weight:700; color:var(--primary);">
+            ${ar ? 'ملاحظة: الملفات والمصادر المرفقة لتعلم التوبيكس مخصصة للغة C++ لأنها اللغة الشائعة في الـ Problem Solving.' : 'Note: Attached files and learning resources for these topics are in C++, as it is the standard language in problem solving.'}
+          </p>
         </div>
 
         <div class="panel">
@@ -1087,18 +1093,38 @@ async function renderStudentPage(pageKey) {
         const ms = d ? Date.parse(`${d}T${t}:00`) : NaN;
         return Number.isNaN(ms) ? null : ms;
       };
+      const parseEnd = (c) => {
+        const d = c.endDate || c.date;
+        const t = c.endTime || '';
+        const ms = (d && t) ? Date.parse(`${d}T${t}:00`) : NaN;
+        return Number.isNaN(ms) ? null : ms;
+      };
+      const isContestEnded = (c) => {
+        if (c.status === 'ended') return true;
+        if (c.status === 'draft') return false;
+        const eMs = parseEnd(c);
+        return eMs !== null && now >= eMs;
+      };
+      const formatLeft = (ms) => {
+        if (ms === null || ms <= 0) return ar ? 'انتهت' : 'Ended';
+        const totalSec = Math.floor(ms / 1000);
+        const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+        const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+        const s = String(totalSec % 60).padStart(2, '0');
+        return ar ? `باقي ${h}:${m}:${s}` : `${h}:${m}:${s} left`;
+      };
       const liveList = data.contests.filter(c => {
-        if (c.status !== 'open') return false;
+        if (c.status !== 'open' || isContestEnded(c)) return false;
         const sMs = parseStart(c);
         return c.isRegistered && (sMs === null || sMs <= now);
       });
       const upcomingList = data.contests.filter(c => {
-        if (c.status === 'ended') return false;
+        if (isContestEnded(c)) return false;
         if (c.status === 'draft') return true;
         const sMs = parseStart(c);
         return !c.isRegistered || (sMs !== null && sMs > now);
       });
-      const pastList = data.contests.filter(c => c.status === 'ended');
+      const pastList = data.contests.filter(c => isContestEnded(c));
       state.hasActiveContest = liveList.length > 0 || upcomingList.length > 0;
       if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
 
@@ -1112,17 +1138,20 @@ async function renderStudentPage(pageKey) {
 
         <div class="two-col-equal" style="margin-bottom:16px;">
           ${(liveList.length || upcomingList.length) ? `
-            ${liveList.map(c => `
+            ${liveList.map(c => {
+              const eMs = parseEnd(c);
+              const leftTxt = eMs !== null ? formatLeft(eMs - now) : (ar ? 'جارية الآن' : 'Active');
+              return `
               <div class="panel" style="margin-bottom:0;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                   <span class="pill-ok">${ar ? 'جاري الآن' : 'Live Now'}</span>
-                  <span class="pill-warn">${ar ? 'باقي 01:24:10' : '01:24:10 left'}</span>
+                  <span class="pill-warn">${escapeHtml(leftTxt)}</span>
                 </div>
                 <h3 class="settings-card-title" style="margin-bottom:4px;">${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</h3>
                 <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(c.level)} • ${(c.problems || []).length} ${ar ? 'مسائل' : 'problems'}</p>
                 <button type="button" class="btn-primary enter-live-cnt-btn" data-id="${c.id}">${ar ? 'ادخل المسابقة' : 'Enter Contest'}</button>
-              </div>
-            `).join('')}
+              </div>`;
+            }).join('')}
 
             ${upcomingList.map(c => `
               <div class="panel" style="margin-bottom:0;">

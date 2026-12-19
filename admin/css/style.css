@@ -2403,3 +2403,13 @@ body.telegram-gate-active .main-content {
   max-width: 720px;
   margin: 0 auto;
 }
+
+.stu-notif-panel {
+  background: #f1f5f9 !important;
+  border: 1.5px solid #cbd5e1 !important;
+}
+
+body.dark-mode .stu-notif-panel {
+  background: #1b2822 !important;
+  border: 1.5px solid #334e41 !important;
+}
