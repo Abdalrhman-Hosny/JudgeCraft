@@ -1507,6 +1507,10 @@ function buildContestStandings(db, contest) {
       const cid = cntRegMatch[1];
       const contest = (db.contests || []).find(c => c.id === cid);
       if (!contest) return sendJson(res, 404, { error: 'Contest not found' });
+      const startMs = getContestStartMs(contest);
+      if (startMs !== null && Date.now() >= startMs) {
+        return sendJson(res, 400, { error: 'عذراً، بدأت المسابقة بالفعل ولا يمكن التسجيل بعد بدايتها.' });
+      }
       contest.registeredUserIds = contest.registeredUserIds || [];
       if (!contest.registeredUserIds.includes(activeStudent.id)) {
         if ((contest.registered || 0) >= (contest.capacity || 40)) {
@@ -1542,20 +1546,25 @@ function buildContestStandings(db, contest) {
       const contest = (db.contests || []).find(c => c.id === cid);
       if (!contest) return sendJson(res, 404, { error: 'Contest not found' });
       const body = await readBody(req);
+      const probCode = String(body.problem || 'A');
+      const probObj = (contest.problems || []).find(p => p.code === probCode);
       const q = {
         id: 'cq-' + Date.now(),
         userId: activeStudent.id,
         student: activeStudent.name,
-        problem: String(body.problem || 'A'),
+        problem: probCode,
+        problemTitle: probObj ? probObj.title : '',
         question: String(body.question || '').trim(),
         answered: false,
         reply: '',
-        audience: 'student'
+        audience: 'student',
+        createdAt: new Date().toISOString()
       };
       if (!q.question) return sendJson(res, 400, { error: 'يرجى كتابة السؤال.' });
       contest.questions = contest.questions || [];
       contest.questions.unshift(q);
       writeLocalDb(db);
+      broadcastEvent('contest-question', { contestId: cid, question: q });
       return sendJson(res, 201, { question: q });
     }
 
@@ -1811,12 +1820,19 @@ function buildContestStandings(db, contest) {
       if (!cnt) return sendJson(res, 404, { error: 'Contest not found' });
       const q = (cnt.questions || []).find(x => x.id === body.questionId);
       if (q) {
-        q.reply = String(body.reply || '');
+        if (q.answered) {
+          return sendJson(res, 400, { error: 'تم إرسال الرد على هذا السؤال بالفعل ولا يمكن تعديله.' });
+        }
+        const probObj = (cnt.problems || []).find(p => p.code === q.problem);
+        q.problemTitle = q.problemTitle || (probObj ? probObj.title : '');
+        q.reply = String(body.reply || '').trim();
         q.audience = body.audience || 'student';
         q.answered = true;
+        q.repliedAt = new Date().toISOString();
         writeLocalDb(db);
+        broadcastEvent('contest-reply', { contestId: cnt.id, question: q });
       }
-      return sendJson(res, 200, { ok: true });
+      return sendJson(res, 200, { ok: true, question: q });
     }
 
     if (pathname === '/api/v1/admin/notifications' && req.method === 'POST') {

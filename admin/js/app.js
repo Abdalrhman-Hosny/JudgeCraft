@@ -2233,7 +2233,7 @@ function bindPageEvents(pageKey) {
               body: JSON.stringify({ level: num })
             });
             stu.level = num;
-            students = students.map(s => Number(s.rank) === Number(stu.rank) ? stu : s);
+            students = students.map(s => (s.id === stu.id || Number(s.rank) === Number(stu.rank)) ? stu : s);
             setStudentsStore(students);
             renderStudentProfile();
             const f2 = document.getElementById('studentActionFeedback');
@@ -3263,11 +3263,19 @@ function bindPageEvents(pageKey) {
         const cap = Number(c.capacity) || 40;
         const reg = Number(c.registered) || 0;
         const st = c.status || 'open';
-        const statusBadge = st === 'open' || st === 'active'
-          ? `<span class="pill-ok">${ar ? 'مفتوحة للحجز' : 'Open'}</span>`
-          : st === 'draft'
-            ? `<span class="pill-neutral">${ar ? 'مسودة' : 'Draft'}</span>`
-            : `<span class="pill-warn">${ar ? 'منتهية' : 'Ended'}</span>`;
+        const nowMs = Date.now();
+        const sMs = (c.startDate || c.date) && (c.startTime || c.time) ? Date.parse(`${c.startDate || c.date}T${c.startTime || c.time}:00`) : NaN;
+        const eMs = (c.endDate || c.date) && c.endTime ? Date.parse(`${c.endDate || c.date}T${c.endTime}:00`) : NaN;
+        let statusBadge;
+        if (st === 'draft') {
+          statusBadge = `<span class="pill-neutral">${ar ? 'مسودة' : 'Draft'}</span>`;
+        } else if (st === 'ended' || (!Number.isNaN(eMs) && nowMs >= eMs)) {
+          statusBadge = `<span class="pill-warn">${ar ? 'منتهية' : 'Ended'}</span>`;
+        } else if (!Number.isNaN(sMs) && nowMs >= sMs) {
+          statusBadge = `<span class="pill-ok">${ar ? 'جارية الآن' : 'Live Now'}</span>`;
+        } else {
+          statusBadge = `<span class="pill-ok">${ar ? 'مفتوحة للحجز' : 'Open for Registration'}</span>`;
+        }
         const levelPill = c.level === 'كل المستويات'
           ? `<span class="prob-source-pill">${ar ? 'كل المستويات' : 'All Levels'}</span>`
           : `<span class="prob-level-pill">${escapeHtml(c.level)}</span>`;
@@ -3774,11 +3782,19 @@ function bindPageEvents(pageKey) {
     function renderDetails() {
       const title = ar ? (contest.title || contest.titleEn) : (contest.titleEn || contest.title);
       const st = contest.status || 'ended';
-      const statusBadge = st === 'open' || st === 'active'
-        ? `<span class="pill-ok">${ar ? 'مفتوحة للحجز' : 'Open'}</span>`
-        : st === 'draft'
-          ? `<span class="pill-neutral">${ar ? 'مسودة' : 'Draft'}</span>`
-          : `<span class="pill-warn">${ar ? 'منتهية' : 'Ended'}</span>`;
+      const nowMs = Date.now();
+      const sMs = (contest.startDate || contest.date) && (contest.startTime || contest.time) ? Date.parse(`${contest.startDate || contest.date}T${contest.startTime || contest.time}:00`) : NaN;
+      const eMs = (contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN;
+      let statusBadge;
+      if (st === 'draft') {
+        statusBadge = `<span class="pill-neutral">${ar ? 'مسودة' : 'Draft'}</span>`;
+      } else if (st === 'ended' || (!Number.isNaN(eMs) && nowMs >= eMs)) {
+        statusBadge = `<span class="pill-warn">${ar ? 'منتهية' : 'Ended'}</span>`;
+      } else if (!Number.isNaN(sMs) && nowMs >= sMs) {
+        statusBadge = `<span class="pill-ok">${ar ? 'جارية الآن' : 'Live Now'}</span>`;
+      } else {
+        statusBadge = `<span class="pill-ok">${ar ? 'مفتوحة للحجز' : 'Open for Registration'}</span>`;
+      }
       const probs = contest.problems || DEFAULT_CONTESTS[2].problems;
       const filteredQs = questionsState.filter(q => qFilter === 'all' || (qFilter === 'unanswered' ? !q.answered : q.answered));
 
@@ -3925,24 +3941,37 @@ function bindPageEvents(pageKey) {
             </tbody>
           </table>
 
-          <form id="cdReplyForm" class="settings-stack">
-            <div class="form-group">
-              <label for="cdReplyText">${ar ? 'الرد' : 'Reply'}</label>
-              <textarea id="cdReplyText" rows="3" placeholder="${ar ? 'اكتب الرد' : 'Write reply'}">${escapeHtml((questionsState.find(q => q.id === activeReplyQId) || {}).reply || '')}</textarea>
-            </div>
-            <div class="form-grid" style="align-items:end;">
-              <div class="form-group">
-                <select id="cdReplyAudience">
-                  <option value="student">${ar ? 'للطالب بس' : 'To Student Only'}</option>
-                  <option value="all">${ar ? 'لكل المشاركين' : 'To All Participants'}</option>
-                </select>
-              </div>
-              <div class="form-group" style="flex-direction:row; gap:10px; align-items:center;">
-                <button type="submit" class="btn-primary">${ar ? 'إرسال الرد' : 'Send Reply'}</button>
-                <span id="cdReplyMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
-              </div>
-            </div>
-          </form>
+          ${(() => {
+            const activeQ = questionsState.find(q => q.id === activeReplyQId) || null;
+            if (!questionsState.length || !activeQ) {
+              return `<p class="field-hint">${ar ? 'لا توجد أسئلة من الطلبة حتى الآن.' : 'No student questions yet.'}</p>`;
+            }
+            const isLocked = !!activeQ.answered;
+            return `
+              <form id="cdReplyForm" class="settings-stack">
+                <div class="form-group">
+                  <label for="cdReplyText">${isLocked ? (ar ? 'الرد المرسل (للقراءة فقط)' : 'Sent Reply (Read-only)') : (ar ? 'الرد' : 'Reply')}</label>
+                  <textarea id="cdReplyText" rows="3" placeholder="${ar ? 'اكتب الرد' : 'Write reply'}" ${isLocked ? 'readonly disabled style="opacity:0.8;"' : 'required'}>${escapeHtml(activeQ.reply || '')}</textarea>
+                </div>
+                ${isLocked ? `
+                  <p class="field-hint" style="color:var(--primary); font-weight:700; margin:0;">${ar ? 'تم إرسال الرد على هذا السؤال بالفعل ولا يمكن تعديله.' : 'Reply already sent and locked.'}</p>
+                ` : `
+                  <div class="form-grid" style="align-items:end;">
+                    <div class="form-group">
+                      <select id="cdReplyAudience">
+                        <option value="student">${ar ? 'للطالب بس' : 'To Student Only'}</option>
+                        <option value="all">${ar ? 'لكل المشاركين' : 'To All Participants'}</option>
+                      </select>
+                    </div>
+                    <div class="form-group" style="flex-direction:row; gap:10px; align-items:center;">
+                      <button type="submit" class="btn-primary">${ar ? 'إرسال الرد' : 'Send Reply'}</button>
+                      <span id="cdReplyMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
+                    </div>
+                  </div>
+                `}
+              </form>
+            `;
+          })()}
         </div>
       `;
 
@@ -3996,22 +4025,55 @@ function bindPageEvents(pageKey) {
           renderDetails();
         });
       });
-      document.getElementById('cdReplyForm')?.addEventListener('submit', (e) => {
+      document.getElementById('cdReplyForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const txt = document.getElementById('cdReplyText').value.trim();
+        const audience = document.getElementById('cdReplyAudience')?.value || 'student';
         if (!txt) return;
         const target = questionsState.find(q => q.id === activeReplyQId);
-        if (target) {
+        if (!target || target.answered) return;
+        const res = await apiJson(`/api/v1/admin/contests/${encodeURIComponent(contest.id)}/reply`, {
+          method: 'POST',
+          body: JSON.stringify({ questionId: activeReplyQId, reply: txt, audience })
+        });
+        if (res && res.ok) {
           target.reply = txt;
+          target.audience = audience;
           target.answered = true;
+          contest.questions = questionsState;
+          setContestsStore(contests);
+          renderDetails();
+          const rm = document.getElementById('cdReplyMsg');
+          if (rm) rm.textContent = ar ? 'تم إرسال الرد بنجاح.' : 'Reply sent.';
         }
-        renderDetails();
-        const rm = document.getElementById('cdReplyMsg');
-        if (rm) rm.textContent = ar ? 'تم إرسال الرد بنجاح.' : 'Reply sent.';
       });
     }
 
     renderDetails();
+
+    if (window.__adminContestQTimer) clearInterval(window.__adminContestQTimer);
+    window.__adminContestQTimer = setInterval(async () => {
+      if (currentPage !== 'contest-details') {
+        clearInterval(window.__adminContestQTimer);
+        window.__adminContestQTimer = null;
+        return;
+      }
+      try {
+        const fresh = await apiJson('/api/v1/admin/overview');
+        const updatedCnt = (fresh?.contests || []).find(c => c.id === contest.id);
+        if (updatedCnt && Array.isArray(updatedCnt.questions)) {
+          const prevLen = questionsState.length;
+          const prevKey = questionsState.map(q => `${q.id}:${q.answered}`).join('|');
+          const nextKey = updatedCnt.questions.map(q => `${q.id}:${q.answered}`).join('|');
+          if (prevKey !== nextKey || updatedCnt.questions.length !== prevLen) {
+            questionsState = updatedCnt.questions;
+            contest.questions = questionsState;
+            if (!activeReplyQId && questionsState[0]) activeReplyQId = questionsState[0].id;
+            renderDetails();
+          }
+        }
+      } catch (_) {}
+    }, 4000);
   }
 
   if (pageKey === 'notifications') {

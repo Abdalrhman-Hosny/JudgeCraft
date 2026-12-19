@@ -183,6 +183,7 @@ function navigate(pageKey, opts = {}) {
 
 function updateUserHeader(user, notifCount) {
   if (!user) return;
+  state.userId = user.id;
   const ar = currentLang === 'ar';
   const name = ar ? user.name : (user.nameEn || user.name);
   const ptsText = ar ? `${Number(user.points || 0).toLocaleString()} نقطة` : `${Number(user.points || 0).toLocaleString()} pts`;
@@ -1214,17 +1215,23 @@ async function renderStudentPage(pageKey) {
               </div>`;
             }).join('')}
 
-            ${upcomingList.map(c => `
+            ${upcomingList.map(c => {
+              const sMs = parseStart(c);
+              const alreadyStarted = c.status === 'open' && sMs !== null && now >= sMs;
+              return `
               <div class="panel" style="margin-bottom:0;">
-                <div style="margin-bottom:10px;"><span class="prob-level-pill">${ar ? 'قادمة' : 'Upcoming'}</span></div>
+                <div style="margin-bottom:10px;"><span class="${alreadyStarted ? 'pill-warn' : 'prob-level-pill'}">${alreadyStarted ? (ar ? 'بدأت بالفعل' : 'Already Started') : (ar ? 'قادمة' : 'Upcoming')}</span></div>
                 <h3 class="settings-card-title" style="margin-bottom:4px;">${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</h3>
                 <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(c.date)} • ${c.registered} / ${c.capacity} ${ar ? 'مقعد' : 'seats'}</p>
                 <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-                  <button type="button" class="${c.isRegistered ? 'btn-outline' : 'btn-primary'} book-cnt-btn" data-id="${c.id}" ${c.isRegistered ? 'disabled' : ''}>
-                    ${c.isRegistered ? (ar ? 'تم حجز مقعدك ✓' : 'Seat Reserved ✓') : (ar ? 'احجز مقعدي' : 'Reserve Seat')}
-                  </button>
+                  ${alreadyStarted && !c.isRegistered ? `
+                    <span class="pill-neutral">${ar ? 'انتهى وقت التسجيل (بدأت المسابقة)' : 'Registration closed (contest started)'}</span>
+                  ` : `
+                    <button type="button" class="${c.isRegistered ? 'btn-outline' : 'btn-primary'} book-cnt-btn" data-id="${c.id}" ${c.isRegistered ? 'disabled' : ''}>
+                      ${c.isRegistered ? (ar ? 'تم حجز مقعدك ✓' : 'Seat Reserved ✓') : (ar ? 'احجز مقعدي' : 'Reserve Seat')}
+                    </button>
+                  `}
                   ${c.isRegistered ? (() => {
-                    const sMs = parseStart(c);
                     const diffMs = sMs !== null ? (sMs - now) : null;
                     if (c.canCancel) {
                       return `<button type="button" class="btn-outline cancel-cnt-btn" data-id="${c.id}" style="color:var(--danger-text); border-color:var(--danger-text);">${ar ? 'إلغاء الحجز' : 'Cancel Reservation'}</button>`;
@@ -1236,8 +1243,8 @@ async function renderStudentPage(pageKey) {
                     return `<span style="font-size:0.78rem; color:var(--text-muted);">${ar ? (hrsLeft ? `لا يمكن الإلغاء (تبدأ خلال ${hrsLeft} ساعة)` : 'لا يمكن الإلغاء قبل الهاكاثون بأقل من 24 ساعة') : (hrsLeft ? `Cancellation locked (starts in ${hrsLeft}h)` : 'Cancellation locked within 24h')}</span>`;
                   })() : ''}
                 </div>
-              </div>
-            `).join('')}
+              </div>`;
+            }).join('')}
           ` : `
             <div class="panel" style="grid-column:1 / -1; margin-bottom:0;">
               <p class="field-hint" style="margin:0;">${ar ? 'لا توجد مسابقات أو هاكاثونات متاحة حالياً.' : 'No live or upcoming hackathons/contests available yet.'}</p>
@@ -1518,6 +1525,36 @@ async function renderStudentPage(pageKey) {
             </div>
           </div>
         `}
+
+        ${(!activeProb && !state.contestScoreboardView) ? (() => {
+          const myQs = (contest.questions || []).filter(q => !state.userId || q.userId === state.userId || q.audience === 'all');
+          return `
+            <div class="panel">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h3 class="settings-card-title" style="margin:0;">${ar ? 'الأسئلة وردود الحكم' : 'Questions & Judge Replies'}</h3>
+                <span class="pill-neutral">${myQs.length}</span>
+              </div>
+              ${myQs.length ? `
+                <div class="settings-stack">
+                  ${myQs.map(q => {
+                    const pObj = probs.find(pr => pr.code === q.problem);
+                    const pLabel = `${q.problem}${pObj ? `: ${pObj.title}` : (q.problemTitle ? `: ${q.problemTitle}` : '')}`;
+                    return `
+                      <div style="padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--surface-soft);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+                          <strong>${escapeHtml(pLabel)}</strong>
+                          <span class="${q.answered ? 'pill-ok' : 'pill-warn'}">${q.answered ? (ar ? 'تم الرد' : 'Answered') : (ar ? 'بانتظار الرد' : 'Pending')}</span>
+                        </div>
+                        <p style="margin:0 0 6px; font-weight:600;">${ar ? 'السؤال:' : 'Q:'} ${escapeHtml(q.question)}</p>
+                        ${q.answered ? `<p style="margin:0; color:var(--primary); font-weight:700; padding-top:6px; border-top:1px dashed var(--border);">${ar ? 'رد الحكم:' : 'Judge Reply:'} ${escapeHtml(q.reply)}</p>` : ''}
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              ` : `<p class="field-hint" style="margin:0;">${ar ? 'لم ترسل أي أسئلة للحكم بعد.' : 'No questions sent to the judge yet.'}</p>`}
+            </div>
+          `;
+        })() : ''}
 
         ${(activeProb && !state.contestScoreboardView) ? `
           <div class="panel">
@@ -1994,7 +2031,50 @@ try {
       window.__refreshLiveStandings();
     }
   });
+  evt.addEventListener('contest-reply', (e) => {
+    try {
+      const payload = JSON.parse(e.data || '{}');
+      const q = payload.question;
+      if (!q) return;
+      if (q.audience === 'all' || (state.userId && q.userId === state.userId)) {
+        showJudgeReplyModal(q);
+        if (currentPage === 'contest-live') renderStudentPage('contest-live');
+      }
+    } catch (_) {}
+  });
 } catch (_) {}
+
+function showJudgeReplyModal(q) {
+  const ar = currentLang === 'ar';
+  const old = document.getElementById('judgeReplyPopupModal');
+  if (old) old.remove();
+  const probLabel = `${q.problem || ''}${q.problemTitle ? `: ${q.problemTitle}` : ''}`;
+  const modal = document.createElement('div');
+  modal.id = 'judgeReplyPopupModal';
+  modal.className = 'jc-modal-backdrop';
+  modal.innerHTML = `
+    <div class="jc-modal-card" style="max-width:480px; border-top:4px solid var(--primary);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <span class="pill-ok">${ar ? 'رد جديد من الحكم' : 'New Judge Reply'}</span>
+        <span class="pill-neutral" dir="ltr">${escapeHtml(probLabel)}</span>
+      </div>
+      <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px;">
+        <div class="field-hint" style="margin-bottom:4px;">${ar ? 'سؤالك:' : 'Your Question:'}</div>
+        <p style="margin:0; font-weight:600; line-height:1.6;">${escapeHtml(q.question || '')}</p>
+      </div>
+      <div style="background:var(--primary-soft); border:1px solid var(--primary); border-radius:10px; padding:12px; margin-bottom:16px;">
+        <div class="field-hint" style="color:var(--primary); font-weight:700; margin-bottom:4px;">${ar ? 'رد الحكم:' : 'Judge Reply:'}</div>
+        <p style="margin:0; font-weight:700; line-height:1.6;">${escapeHtml(q.reply || '')}</p>
+      </div>
+      <div style="display:flex; justify-content:flex-end;">
+        <button type="button" class="btn-primary" id="closeJudgeReplyModalBtn">${ar ? 'حسناً' : 'Got it'}</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+  document.getElementById('closeJudgeReplyModalBtn')?.addEventListener('click', () => modal.remove());
+}
 
 applyTheme();
 applyLanguage({ skipRender: true });
