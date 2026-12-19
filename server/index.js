@@ -235,6 +235,7 @@ function sanitizeUser(u) {
     nameEn: u.nameEn || u.name,
     email: u.email,
     academicNumber: u.academicNumber || '',
+    preferredLanguage: u.preferredLanguage || 'C++',
     telegramLinked: !!u.telegramLinked,
     telegramUsername: u.telegramUsername || '',
     role: u.role,
@@ -686,6 +687,7 @@ async function sendTelegramNotification(db, ntf) {
         : String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
       const requestedLevel = Math.max(1, Math.min(4, Number(body.level) || 1));
+      const preferredLanguage = ['C++', 'Python', 'Java', 'C'].includes(body.preferredLanguage) ? body.preferredLanguage : 'C++';
       const initialLevel = 1;
 
       if (!name || !academicNumber || password.length < 6) {
@@ -711,6 +713,7 @@ async function sendTelegramNotification(db, ntf) {
         nameEn: name,
         email,
         academicNumber,
+        preferredLanguage,
         telegramLinked: false,
         telegramChatId: '',
         telegramUsername: '',
@@ -816,6 +819,9 @@ async function sendTelegramNotification(db, ntf) {
       if (newName) {
         targetUser.name = newName;
         targetUser.nameEn = newName;
+      }
+      if (body.preferredLanguage && ['C++', 'Python', 'Java', 'C'].includes(body.preferredLanguage)) {
+        targetUser.preferredLanguage = body.preferredLanguage;
       }
       if (body.phone !== undefined) {
         const newPhone = String(body.phone || '').trim();
@@ -1240,31 +1246,52 @@ async function sendTelegramNotification(db, ntf) {
       ];
 
       const weakest = fallbackWeak[0]?.topic || 'DP أساسي';
-      const levelSummaryText = levelBreakdown.map(b => `المستوى ${b.level}: ${b.pct}%`).join('، ');
-      const fallbackReport = quizType === 'placement'
-        ? `نتيجتك الإجمالية ${scorePct}% (${levelSummaryText}). تم فتح المستوى ${unlockedLevel} لك، وننصحك بمراجعة (${weakest}) أولاً لتقوية أساسك.`
+      const levelSummaryAr = levelBreakdown.map(b => `المستوى ${b.level}: ${b.pct}%`).join('، ');
+      const levelSummaryEn = levelBreakdown.map(b => `Level ${b.level}: ${b.pct}%`).join(', ');
+      const fallbackReportAr = quizType === 'placement'
+        ? `نتيجتك الإجمالية ${scorePct}% (${levelSummaryAr}). تم فتح المستوى ${unlockedLevel} لك، وننصحك بمراجعة (${weakest}) أولاً لتقوية أساسك.`
         : (passed
           ? `مبروك! حققت ${scorePct}% ونجحت في اجتياز اختبار الانتقال إلى المستوى ${unlockedLevel}.`
-          : `حصلت على ${scorePct}% (المطلوب 50% للانتقال). ركّز على مراجعة (${weakest}) ثم أعد المحاولة.`);
+          : `حصلت على ${scorePct}% (المطلوب ${cfg.stayPct || 50}% للانتقال). ركّز على مراجعة (${weakest}) ثم أعد المحاولة.`);
+      const fallbackReportEn = quizType === 'placement'
+        ? `Your overall score is ${scorePct}% (${levelSummaryEn}). Level ${unlockedLevel} is unlocked for you; focus on reviewing (${weakest}) first.`
+        : (passed
+          ? `Congratulations! You scored ${scorePct}% and passed the promotion quiz to Level ${unlockedLevel}.`
+          : `You scored ${scorePct}% (${cfg.stayPct || 50}% required to advance). Focus on reviewing (${weakest}) and try again.`);
 
-      const aiQuizReport = await callAbliteratorAI(
+      const aiQuizReportAr = await callAbliteratorAI(
         [
           {
             role: 'system',
-            content: 'Write a concise 2-3 sentence Arabic assessment for a student quiz. Mention their per-level percentages if placement quiz, which level is opened for them, and specific topics to review.'
+            content: 'Write a concise 2-3 sentence Arabic assessment for a student quiz. Mention their per-level percentages if placement quiz, which level is opened for them, and specific topics to review. Do not mention grading rules.'
           },
           {
             role: 'user',
-            content: `Quiz Type: ${quizType}\nTarget Level: ${targetLevel}\nUnlocked Level: ${unlockedLevel}\nTotal Score: ${scorePct}%\nPer-Level Breakdown: ${levelSummaryText || 'N/A'}\nTopic Error Rates: ${fallbackWeak.map(w => `${w.topic}: ${w.errorPct}%`).join(', ')}`
+            content: `Quiz Type: ${quizType}\nTarget Level: ${targetLevel}\nUnlocked Level: ${unlockedLevel}\nTotal Score: ${scorePct}%\nPer-Level Breakdown: ${levelSummaryEn || 'N/A'}\nTopic Error Rates: ${fallbackWeak.map(w => `${w.topic}: ${w.errorPct}%`).join(', ')}`
           }
         ],
-        { temperature: 0.3, maxTokens: 600 }
+        { temperature: 0.3, maxTokens: 500 }
       );
-      const aiReport = aiQuizReport || fallbackReport;
+      const aiQuizReportEn = await callAbliteratorAI(
+        [
+          {
+            role: 'system',
+            content: 'Write a concise 2-3 sentence English assessment for a student quiz. Mention their per-level percentages if placement quiz, which level is unlocked for them, and specific topics to review. Do not mention grading rules.'
+          },
+          {
+            role: 'user',
+            content: `Quiz Type: ${quizType}\nTarget Level: ${targetLevel}\nUnlocked Level: ${unlockedLevel}\nTotal Score: ${scorePct}%\nPer-Level Breakdown: ${levelSummaryEn || 'N/A'}\nTopic Error Rates: ${fallbackWeak.map(w => `${w.topic}: ${w.errorPct}%`).join(', ')}`
+          }
+        ],
+        { temperature: 0.3, maxTokens: 500 }
+      );
+      const aiReportAr = aiQuizReportAr || fallbackReportAr;
+      const aiReportEn = aiQuizReportEn || fallbackReportEn;
 
       const attempt = {
         id: 'qa-' + Date.now(),
         userId: activeStudent?.id || 'usr-stu-3',
+        userEmail: activeStudent?.email || '',
         quizType,
         targetLevel,
         unlockedLevel,
@@ -1272,8 +1299,9 @@ async function sendTelegramNotification(db, ntf) {
         passed,
         levelBreakdown,
         weakTopics: fallbackWeak,
-        aiReport,
-        rulesNote: `قواعد النقل (${cfg.stayPct || 50}% للنجاح و ${cfg.promotePct || 100}% للترقية الأعلى) بيحددها الادمن لكل كلية`,
+        aiReport: aiReportAr,
+        aiReportAr,
+        aiReportEn,
         createdAt: new Date().toISOString()
       };
       db.quizAttempts = db.quizAttempts || [];

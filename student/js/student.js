@@ -1045,16 +1045,15 @@ async function renderStudentPage(pageKey) {
     if (pageKey === 'quiz-result') {
       const r = state.quizResult || {
         targetLevel: state.quizLevel,
-        scorePct: 70,
-        passed: true,
-        weakTopics: [
-          { topic: 'DP أساسي', errorPct: 60 },
-          { topic: 'رسوم أساسية', errorPct: 40 },
-          { topic: 'Backtracking وبناء', errorPct: 20 }
-        ],
-        aiReport: 'أداؤك كويس في الرياضيات والترتيب، لكن غلطاتك بتركّز في البرمجة الديناميكية. ابدأ توبيك DP أساسي من أول مسألة فيه، وبعدها قفّل الرسوم.',
-        rulesNote: 'قواعد النقل (50% و 100%) بيحددها الادمن لكل كلية.'
+        unlockedLevel: state.level || 1,
+        scorePct: 0,
+        passed: false,
+        weakTopics: [],
+        aiReportAr: 'لم يتم العثور على نتيجة اختبار.',
+        aiReportEn: 'No quiz result found.'
       };
+      const unlockedLv = r.unlockedLevel || 1;
+      const reportText = ar ? (r.aiReportAr || r.aiReport || '') : (r.aiReportEn || r.aiReport || '');
 
       container.innerHTML = `
         <div class="two-col-equal" style="margin-bottom:16px;">
@@ -1062,16 +1061,16 @@ async function renderStudentPage(pageKey) {
             <div>
               <span class="field-hint">${ar ? `نتيجتك في كويز المستوى ${r.targetLevel}` : `Level ${r.targetLevel} Quiz Result`}</span>
               <div class="${r.passed ? 'pill-ok' : 'pill-warn'}" style="margin:10px 0;">
-                ${r.passed ? (ar ? `تقدر تدخل المستوى ${r.targetLevel}، وركّز على التوبيكس الضعيفة` : `You can enter Level ${r.targetLevel}`) : (ar ? 'ننصح بمراجعة الأساسيات أولاً' : 'Review basics first')}
+                ${r.passed ? (ar ? `تقدر تدخل المستوى ${unlockedLv}، وركّز على التوبيكس الضعيفة` : `You unlocked Level ${unlockedLv}!`) : (ar ? `ننصح بمراجعة أساسيات المستوى ${unlockedLv} أولاً` : `Review Level ${unlockedLv} basics first`)}
               </div>
-              <button type="button" class="btn-primary" id="enterLevelAfterQuizBtn">${ar ? `ادخل المستوى ${r.targetLevel}` : `Enter Level ${r.targetLevel}`}</button>
+              <button type="button" class="btn-primary" id="enterLevelAfterQuizBtn">${r.passed ? (ar ? `ادخل المستوى ${unlockedLv}` : `Enter Level ${unlockedLv}`) : (ar ? `متابعة في المستوى ${unlockedLv}` : `Continue Level ${unlockedLv}`)}</button>
             </div>
             <div class="quiz-ring" style="--pct:${r.scorePct};" data-label="${r.scorePct}%"></div>
           </div>
 
           <div class="panel" style="margin-bottom:0;">
             <h3 class="settings-card-title">${ar ? 'التوبيكس اللي محتاجة مذاكرة' : 'Topics Needing Practice'}</h3>
-            ${r.weakTopics.map(w => `
+            ${(r.weakTopics || []).map(w => `
               <div class="bar-row">
                 <div class="bar-top"><span>${escapeHtml(w.topic)}</span><strong>${ar ? `${w.errorPct}% غلط` : `${w.errorPct}% error`}</strong></div>
                 <div class="progress-track"><div class="progress-fill" style="width:${w.errorPct}%; background:${w.errorPct >= 50 ? 'var(--danger-text)' : '#f48c24'};"></div></div>
@@ -1087,13 +1086,13 @@ async function renderStudentPage(pageKey) {
               ${r.levelBreakdown.map(b => `<span class="${b.pct >= 50 ? 'pill-ok' : 'pill-warn'}">${ar ? `المستوى ${b.level}: ${b.pct}%` : `Level ${b.level}: ${b.pct}%`}</span>`).join('')}
             </div>
           ` : ''}
-          <p style="line-height:1.8; margin-bottom:10px;">${escapeHtml(r.aiReport)}</p>
-          <p class="field-hint">${escapeHtml(r.rulesNote || '')}</p>
+          <p style="line-height:1.8; margin-bottom:0;">${escapeHtml(reportText)}</p>
         </div>
       `;
 
       document.getElementById('enterLevelAfterQuizBtn')?.addEventListener('click', () => {
-        state.level = r.unlockedLevel || r.targetLevel;
+        state.level = unlockedLv;
+        localStorage.setItem('judge_student_level', String(unlockedLv));
         navigate('level-map');
       });
       return;
@@ -1652,6 +1651,12 @@ async function renderStudentPage(pageKey) {
               <small class="field-hint">${ar ? 'لا يمكن تعديله من حساب الطالب.' : 'Cannot be edited by student.'}</small>
             </div>
             <div class="form-group">
+              <label for="stuAccPrefLang">${ar ? 'لغة البرمجة المفضلة للحل' : 'Preferred Programming Language'}</label>
+              <select id="stuAccPrefLang">
+                ${['C++', 'Python', 'Java', 'C'].map(l => `<option value="${l}" ${(u.preferredLanguage || 'C++') === l ? 'selected' : ''}>${l}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group">
               <label for="stuAccNewPass">${ar ? 'كلمة المرور الجديدة (اختياري)' : 'New Password (Optional)'}</label>
               <input id="stuAccNewPass" type="password" placeholder="••••••" />
             </div>
@@ -1679,12 +1684,13 @@ async function renderStudentPage(pageKey) {
       document.getElementById('studentAccountForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = document.getElementById('stuAccName').value.trim();
+        const preferredLanguage = document.getElementById('stuAccPrefLang')?.value || 'C++';
         const newPassword = document.getElementById('stuAccNewPass').value;
         const msgEl = document.getElementById('stuAccMsg');
         try {
           const res = await apiFetch('/api/v1/account/profile', {
             method: 'PATCH',
-            body: JSON.stringify({ scope: 'student', name, newPassword: newPassword || undefined })
+            body: JSON.stringify({ scope: 'student', name, preferredLanguage, newPassword: newPassword || undefined })
           });
           if (res.user) {
             const sbName = document.getElementById('stuSidebarName');

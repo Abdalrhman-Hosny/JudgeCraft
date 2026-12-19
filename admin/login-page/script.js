@@ -26,6 +26,7 @@ const translations = {
     uniMansoura: 'Mansoura University',
     uniOther: 'Other University',
     levelLabel: 'Initial Programming Level',
+    prefLangLabel: 'Preferred Programming Language',
     lvl1: 'Level 1 - Basics (No Quiz)',
     lvl2: 'Level 2 - Core Algorithms (Placement Quiz)',
     lvl3: 'Level 3 - Intermediate (Placement Quiz)',
@@ -71,6 +72,7 @@ const translations = {
     uniMansoura: 'جامعة المنصورة',
     uniOther: 'جامعة أخرى',
     levelLabel: 'مستواك المبدئي في البرمجة',
+    prefLangLabel: 'لغة البرمجة المفضلة للحل',
     lvl1: 'المستوى 1 - الأساسيات (بدون كويز)',
     lvl2: 'المستوى 2 - الخوارزميات الأساسية (بكويز تحديد مستوى)',
     lvl3: 'المستوى 3 - المتوسط (بكويز تحديد مستوى)',
@@ -287,12 +289,14 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
   const nameEl = document.getElementById('regUsername');
   const acadEl = document.getElementById('regAcademicNumber');
   const levelEl = document.getElementById('initialLevel');
+  const prefLangEl = document.getElementById('preferredLanguage');
   const passEl = document.getElementById('regPassword');
   const ansEl = document.getElementById('regChallengeAns');
 
   const name = nameEl.value.trim();
   const academicNumber = acadEl ? acadEl.value.trim() : '';
   const level = levelEl ? Number(levelEl.value) : 1;
+  const preferredLanguage = prefLangEl ? prefLangEl.value : 'C++';
   const password = passEl.value;
   const challengeAnswer = ansEl ? ansEl.value.trim() : '';
 
@@ -322,7 +326,7 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
     const res = await fetch('/api/v1/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, academicNumber, password, level, challengeToken: regChallengeToken, challengeAnswer })
+      body: JSON.stringify({ name, academicNumber, password, level, preferredLanguage, challengeToken: regChallengeToken, challengeAnswer })
     });
     const data = await res.json();
     if (!res.ok) {

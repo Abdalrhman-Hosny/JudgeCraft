@@ -1926,9 +1926,11 @@ function bindPageEvents(pageKey) {
 
         ${(() => {
           const stuEmail = String(stu.email || '').toLowerCase();
-          const stuSubs = (window.__serverSubmissions || []).filter(s => String(s.userEmail || '').toLowerCase() === stuEmail);
+          const stuSubs = (window.__serverSubmissions || []).filter(s =>
+            (s.userId && s.userId === stu.id) || String(s.userEmail || '').toLowerCase() === stuEmail
+          );
           const stuQuizzes = (window.__serverQuizAttempts || [])
-            .filter(q => String(q.userEmail || '').toLowerCase() === stuEmail)
+            .filter(q => (q.userId && q.userId === stu.id) || (stuEmail && String(q.userEmail || '').toLowerCase() === stuEmail))
             .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
           const allTopics = readJsonStorage(STORAGE_KEYS.topics, []);
           const levelTopics = allTopics.filter(t => Number(t.level) === Number(stu.level || 1));
@@ -1947,9 +1949,23 @@ function bindPageEvents(pageKey) {
             : `<p class="page-subtitle">${ar ? 'لا توجد توبيكس في هذا المستوى بعد.' : 'No topics in this level yet.'}</p>`;
 
           const lastQuiz = stuQuizzes[0];
+          const quizTypeLabel = lastQuiz
+            ? (lastQuiz.quizType === 'level_up'
+                ? (ar ? `انتقال للمستوى ${lastQuiz.targetLevel}` : `Level ${lastQuiz.targetLevel} Promotion Quiz`)
+                : (ar ? `تحديد مستوى ${lastQuiz.targetLevel}` : `Level ${lastQuiz.targetLevel} Placement Quiz`))
+            : '';
+          const lastQuizReport = lastQuiz
+            ? (ar ? (lastQuiz.aiReportAr || lastQuiz.aiReport || lastQuiz.report || '') : (lastQuiz.aiReportEn || lastQuiz.aiReport || lastQuiz.report || ''))
+            : '';
           const quizHtml = lastQuiz
-            ? `<div style="margin-bottom:10px;"><span class="${Number(lastQuiz.scorePct ?? lastQuiz.score ?? 0) >= 50 ? 'pill-ok' : 'pill-danger'}">${Number(lastQuiz.scorePct ?? lastQuiz.score ?? 0)}%</span></div>
-               <p class="page-subtitle" style="line-height:1.7;">${escapeHtml(lastQuiz.report || (ar ? 'تم تسجيل نتيجة الكويز.' : 'Quiz attempt recorded.'))}</p>`
+            ? `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                   <span class="${Number(lastQuiz.scorePct ?? lastQuiz.score ?? 0) >= 50 ? 'pill-ok' : 'pill-danger'}">${Number(lastQuiz.scorePct ?? lastQuiz.score ?? 0)}%</span>
+                   <span class="pill-neutral">${escapeHtml(quizTypeLabel)}</span>
+                 </div>
+                 <button type="button" class="prob-action-link" id="openQuizDetailsModalBtn">${ar ? 'التفاصيل' : 'Details'}</button>
+               </div>
+               <p class="page-subtitle" style="line-height:1.7;">${escapeHtml(lastQuizReport || (ar ? 'تم تسجيل نتيجة الكويز.' : 'Quiz attempt recorded.'))}</p>`
             : `<p class="page-subtitle">${ar ? 'لم يؤدِّ الطالب أي كويز بعد.' : 'No quiz attempts yet.'}</p>`;
 
           const acSubs = stuSubs.filter(s => s.verdict === 'AC');
@@ -2020,6 +2036,105 @@ function bindPageEvents(pageKey) {
       const disableBtn = document.getElementById('toggleDisableStudentBtn');
       const editStuForm = document.getElementById('adminEditStudentForm');
       const directTgForm = document.getElementById('adminDirectTgForm');
+      const openQuizBtn = document.getElementById('openQuizDetailsModalBtn');
+
+      if (openQuizBtn) {
+        openQuizBtn.addEventListener('click', () => {
+          const stuEmail = String(stu.email || '').toLowerCase();
+          const latestQ = (window.__serverQuizAttempts || [])
+            .filter(q => (q.userId && q.userId === stu.id) || (stuEmail && String(q.userEmail || '').toLowerCase() === stuEmail))
+            .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0];
+          if (!latestQ) return;
+          const qTypeLbl = latestQ.quizType === 'level_up'
+            ? (ar ? `كويز انتقال للمستوى ${latestQ.targetLevel}` : `Level ${latestQ.targetLevel} Promotion Quiz`)
+            : (ar ? `كويز تحديد مستوى ${latestQ.targetLevel}` : `Level ${latestQ.targetLevel} Placement Quiz`);
+          const scoreVal = Number(latestQ.scorePct ?? latestQ.score ?? 0);
+          const qReport = ar ? (latestQ.aiReportAr || latestQ.aiReport || '') : (latestQ.aiReportEn || latestQ.aiReport || '');
+          const guidanceTitle = `${qTypeLbl} (${scoreVal}%) — ${ar ? 'إرشادات' : 'Guidance'}`;
+
+          const oldM = document.getElementById('adminQuizDetailModal');
+          if (oldM) oldM.remove();
+          const modal = document.createElement('div');
+          modal.id = 'adminQuizDetailModal';
+          modal.className = 'jc-modal-backdrop';
+          modal.innerHTML = `
+            <div class="jc-modal-card" style="max-width:620px; max-height:90vh; overflow-y:auto;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
+                <div>
+                  <span class="pill-neutral">${escapeHtml(qTypeLbl)}</span>
+                  <h3 class="settings-card-title" style="margin:6px 0 0;">${escapeHtml(name)} — ${scoreVal}%</h3>
+                </div>
+                <button type="button" class="btn-outline" id="closeQuizDetailModalBtn">${ar ? 'إغلاق' : 'Close'}</button>
+              </div>
+
+              ${Array.isArray(latestQ.levelBreakdown) && latestQ.levelBreakdown.length ? `
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+                  ${latestQ.levelBreakdown.map(b => `<span class="${b.pct >= 50 ? 'pill-ok' : 'pill-warn'}">${ar ? `المستوى ${b.level}: ${b.pct}%` : `Level ${b.level}: ${b.pct}%`}</span>`).join('')}
+                </div>
+              ` : ''}
+
+              ${Array.isArray(latestQ.weakTopics) && latestQ.weakTopics.length ? `
+                <div style="margin-bottom:12px;">
+                  <strong style="display:block; margin-bottom:6px; font-size:0.88rem;">${ar ? 'التوبيكس المحتاجة مذاكرة:' : 'Topics Needing Practice:'}</strong>
+                  ${latestQ.weakTopics.map(w => `
+                    <div class="bar-row" style="margin-bottom:6px;">
+                      <div class="bar-top"><span>${escapeHtml(w.topic)}</span><strong>${ar ? `${w.errorPct}% غلط` : `${w.errorPct}% error`}</strong></div>
+                      <div class="progress-track"><div class="progress-fill" style="width:${w.errorPct}%; background:${w.errorPct >= 50 ? 'var(--danger-text)' : '#f48c24'};"></div></div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+
+              <div style="padding:10px 12px; border-radius:10px; background:var(--surface-soft); border:1px solid var(--border); margin-bottom:14px;">
+                <strong style="display:block; margin-bottom:4px; font-size:0.86rem;">${ar ? 'تقرير الذكاء الاصطناعي:' : 'AI Diagnostic Report:'}</strong>
+                <p style="margin:0; line-height:1.7; font-size:0.88rem;">${escapeHtml(qReport)}</p>
+              </div>
+
+              <form id="quizGuidanceTgForm" class="settings-stack" style="border-top:1px solid var(--border); padding-top:12px;">
+                <div class="form-group">
+                  <label>${ar ? 'عنوان رسالة التيليجرام (تلقائي)' : 'Telegram Title (Auto)'}</label>
+                  <input type="text" id="quizGuidanceTgTitle" value="${escapeHtml(guidanceTitle)}" readonly style="opacity:0.85;" />
+                </div>
+                <div class="form-group">
+                  <label for="quizGuidanceTgMsg">${ar ? 'إرشادات الأدمن للطالب (تُرسل على تيليجرام)' : 'Admin Guidance Message (Sent via Telegram)'}</label>
+                  <textarea id="quizGuidanceTgMsg" rows="3" required placeholder="${ar ? 'اكتب نصيحتك وإرشاداتك للطالب بناءً على نتيجة الكويز...' : 'Write your guidance based on the quiz result...'}" ${stu.telegramLinked ? '' : 'disabled'}></textarea>
+                </div>
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                  <button type="submit" class="btn-primary" style="background:linear-gradient(135deg,#2AABEE,#229ED9); border-color:#229ED9;" ${stu.telegramLinked ? '' : 'disabled'}>${ar ? 'إرسال الإرشادات على تيليجرام' : 'Send Guidance via Telegram'}</button>
+                  <span id="quizGuidanceTgFb" class="field-hint" style="font-weight:700;"></span>
+                </div>
+              </form>
+            </div>
+          `;
+          document.body.appendChild(modal);
+          modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+          document.getElementById('closeQuizDetailModalBtn')?.addEventListener('click', () => modal.remove());
+          document.getElementById('quizGuidanceTgForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const title = document.getElementById('quizGuidanceTgTitle')?.value || guidanceTitle;
+            const message = document.getElementById('quizGuidanceTgMsg')?.value.trim() || '';
+            const fbEl = document.getElementById('quizGuidanceTgFb');
+            if (!message) return;
+            try {
+              const resp = await fetch(`/api/v1/admin/students/${encodeURIComponent(stu.id)}/telegram`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ title, message })
+              });
+              const data = await resp.json().catch(() => ({}));
+              if (!resp.ok) {
+                if (fbEl) { fbEl.style.color = '#dc2626'; fbEl.textContent = data.error || (ar ? 'تعذر الإرسال.' : 'Failed.'); }
+                return;
+              }
+              if (fbEl) { fbEl.style.color = 'var(--primary)'; fbEl.textContent = ar ? 'تم إرسال الإرشادات للطالب على تيليجرام ✓' : 'Guidance sent via Telegram ✓'; }
+              document.getElementById('quizGuidanceTgMsg').value = '';
+            } catch (_) {
+              if (fbEl) { fbEl.style.color = '#dc2626'; fbEl.textContent = ar ? 'تعذر الاتصال بالسيرفر.' : 'Connection error.'; }
+            }
+          });
+        });
+      }
 
       if (directTgForm) {
         directTgForm.addEventListener('submit', async (e) => {
