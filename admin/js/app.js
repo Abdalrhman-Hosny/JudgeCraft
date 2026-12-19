@@ -647,12 +647,6 @@ function renderPage(pageKey) {
           <option value="4">${ar ? 'المستوى 4' : 'Level 4'}</option>
         </select>
 
-        <select id="probSourceFilter" class="prob-filter-control">
-          <option value="all">${ar ? 'كل المصادر' : 'All Sources'}</option>
-          <option value="topic">${ar ? 'توبيك' : 'Topic'}</option>
-          <option value="contest">${ar ? 'مسابقة' : 'Contest'}</option>
-        </select>
-
         <select id="probStatusFilter" class="prob-filter-control">
           <option value="all">${ar ? 'كل الحالات' : 'All Statuses'}</option>
           <option value="published">${ar ? 'منشورة' : 'Published'}</option>
@@ -2328,25 +2322,22 @@ function bindPageEvents(pageKey) {
 
     let problemsData = getProblemsStore();
     const levelSel = document.getElementById('probLevelFilter');
-    const sourceSel = document.getElementById('probSourceFilter');
     const statusSel = document.getElementById('probStatusFilter');
     const searchInput = document.getElementById('probSearchInput');
     const tbody = document.getElementById('problemsTableBody');
 
     function renderProblemsRows() {
       const lv = levelSel ? levelSel.value : 'all';
-      const src = sourceSel ? sourceSel.value : 'all';
       const st = statusSel ? statusSel.value : 'all';
       const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
 
       const filtered = problemsData.filter(p => {
         const okLv = lv === 'all' || String(p.level) === lv;
-        const okSrc = src === 'all' || p.sourceType === src;
         const okSt = st === 'all' || p.status === st;
         const t = (ar ? p.titleAr : p.titleEn).toLowerCase();
         const tp = (ar ? p.topicAr : p.topicEn).toLowerCase();
         const okQ = !q || t.includes(q) || tp.includes(q);
-        return okLv && okSrc && okSt && okQ;
+        return okLv && okSt && okQ;
       });
 
       if (!tbody) return;
