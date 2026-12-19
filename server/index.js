@@ -1366,8 +1366,14 @@ function buildContestStandings(db, contest) {
       if (!problem) return sendJson(res, 404, { error: 'Problem not found' });
 
       const sourceCode = String(body.sourceCode || '');
+      if (!sourceCode.trim()) {
+        return sendJson(res, 400, { error: 'يرجى كتابة كود الحل أو إرفاق ملف قبل الإرسال.' });
+      }
       if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(sourceCode)) {
         return sendJson(res, 400, { error: 'غير مسموح بكتابة أي حروف عربية داخل كود الحل أو الملف المرفوع.' });
+      }
+      if (/\b(system|popen|execve|execl|execvp|fork|vfork|os\.system|subprocess|__import__|Runtime\.getRuntime|ProcessBuilder|ctypes|syscall)\s*\(|\/etc\/passwd|\/proc\/self/i.test(sourceCode)) {
+        return sendJson(res, 400, { error: 'تم رفض الكود لأسباب أمنية (استخدام دوال نظام غير مسموحة).' });
       }
 
       const filename = String(body.filename || '');
@@ -1378,6 +1384,15 @@ function buildContestStandings(db, contest) {
         if (['.c', '.cpp', '.cc', '.cxx', '.py', '.java'].includes(ext) && extLang !== explicitLang) {
           return sendJson(res, 400, { error: `امتداد الملف (${ext}) لا يتطابق مع الكومبايلر المختار (${explicitLang}).` });
         }
+      }
+
+      let detectedCodeLang = '';
+      if (/\bpublic\s+class\b|System\.out\.print|public\s+static\s+void\s+main/.test(sourceCode)) detectedCodeLang = 'Java';
+      else if (/#include\s*<\s*(iostream|bits\/stdc\+\+\.h|vector|string|algorithm|map|set|queue|stack|cmath|cstring|iomanip|numeric|unordered_map|unordered_set|utility|tuple|array)\s*>|using\s+namespace\s+std\b|\bstd::|\bcin\s*>>|\bcout\s*<</.test(sourceCode)) detectedCodeLang = 'C++';
+      else if (/(^|\n)\s*(def\s+\w+\s*\(|from\s+\w+\s+import\b|import\s+(sys|math|collections|itertools|heapq|bisect)\b|print\s*\(|input\s*\()/m.test(sourceCode) && !/#include/.test(sourceCode) && !/;/.test(sourceCode)) detectedCodeLang = 'Python';
+      else if (/#include\s*<\s*stdio\.h\s*>/.test(sourceCode) && !/#include\s*<\s*(iostream|bits\/stdc\+\+\.h|vector|string)\s*>|using\s+namespace\s+std/.test(sourceCode)) detectedCodeLang = 'C';
+      if (detectedCodeLang && explicitLang && detectedCodeLang !== explicitLang) {
+        return sendJson(res, 400, { error: `الكود المكتوب بلغة ${detectedCodeLang}، برجاء اختيار كومبايلر ${detectedCodeLang}.` });
       }
 
       const language = detectLanguageFromFilename(filename, explicitLang);

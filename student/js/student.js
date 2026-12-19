@@ -84,25 +84,39 @@ function escapeHtml(str) {
 function getVerdictExplanation(verdict, ar) {
   const map = {
     CE: ar
-      ? 'معنى الخطأ (CE - Compile Error): الكود فيه خطأ في كتابة اللغة (Syntax) أو أقواس/فاصلة منقوطة ناقصة، ومترجم اللغة مقدرش يترجمه.'
-      : 'Compile Error (CE): Your code has a syntax error or missing include/semicolon and failed to compile.',
+      ? 'معنى الخطأ (CE - Compile Error): فشل المترجم (Compiler) في ترجمة الكود.'
+      : 'Compile Error (CE): The compiler failed to compile your code.',
     WA: ar
       ? 'معنى الخطأ (WA - Wrong Answer): الكود اشتغل، لكن الناتج اللي طبعه مختلف عن الناتج الصحيح المطلوب في الاختبار.'
       : 'Wrong Answer (WA): Your program ran, but its output did not match the expected output.',
     TLE: ar
-      ? 'معنى الخطأ (TLE - Time Limit Exceeded): الكود خد وقت أطول من الحد المسموح (ممكن حلقة لا نهائية أو خوارزمية أبطأ من المطلوب).'
-      : 'Time Limit Exceeded (TLE): Your code took longer than allowed (check for infinite loops or slow complexity).',
+      ? 'معنى الخطأ (TLE - Time Limit Exceeded): الكود استغرق وقتاً أطول من الحد المسموح به للمسألة.'
+      : 'Time Limit Exceeded (TLE): Your program exceeded the allowed time limit.',
     MLE: ar
       ? 'معنى الخطأ (MLE - Memory Limit Exceeded): الكود استهلك ذاكرة أكبر من الحد الأقصى المسموح للمسألة.'
       : 'Memory Limit Exceeded (MLE): Your program exceeded the allowed memory limit.',
     RE: ar
-      ? 'معنى الخطأ (RE - Runtime Error): البرنامج انهار أثناء التشغيل (مثل القسمة على صفر أو الخروج عن حدود المصفوفة).'
-      : 'Runtime Error (RE): Your program crashed during execution (e.g., division by zero or out-of-bounds access).'
+      ? 'معنى الخطأ (RE - Runtime Error): البرنامج انهار وتوقف بشكل غير متوقع أثناء التشغيل.'
+      : 'Runtime Error (RE): Your program crashed unexpectedly during execution.'
   };
   return map[verdict] || '';
 }
 
+function detectLanguageFromCode(code) {
+  const s = String(code || '').trim();
+  if (!s) return '';
+  if (/\bpublic\s+class\b|System\.out\.print|public\s+static\s+void\s+main/.test(s)) return 'Java';
+  if (/#include\s*<\s*(iostream|bits\/stdc\+\+\.h|vector|string|algorithm|map|set|queue|stack|cmath|cstring|iomanip|numeric|unordered_map|unordered_set|utility|tuple|array)\s*>|using\s+namespace\s+std\b|\bstd::|\bcin\s*>>|\bcout\s*<</.test(s)) return 'C++';
+  if (/(^|\n)\s*(def\s+\w+\s*\(|from\s+\w+\s+import\b|import\s+(sys|math|collections|itertools|heapq|bisect)\b|print\s*\(|input\s*\()/m.test(s) && !/#include/.test(s) && !/;/.test(s)) return 'Python';
+  if (/#include\s*<\s*stdio\.h\s*>/.test(s) && !/#include\s*<\s*(iostream|bits\/stdc\+\+\.h|vector|string)\s*>|using\s+namespace\s+std/.test(s)) return 'C';
+  return '';
+}
+
 function validateStudentCodeInput(code, filename, selectedLang, ar) {
+  const trimmed = String(code || '').trim();
+  if (!trimmed && !filename) {
+    return ar ? 'يرجى كتابة كود الحل أو إرفاق ملف قبل الإرسال.' : 'Please write your solution code or attach a file before submitting.';
+  }
   if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(String(code || ''))) {
     return ar ? 'غير مسموح بكتابة أي حروف عربية داخل كود الحل أو الملف المرفوع.' : 'Arabic characters are not allowed inside solution code or uploaded files.';
   }
@@ -111,9 +125,15 @@ function validateStudentCodeInput(code, filename, selectedLang, ar) {
     const extMap = { c: 'C', cpp: 'C++', cc: 'C++', cxx: 'C++', py: 'Python', java: 'Java' };
     if (extMap[ext] && extMap[ext] !== selectedLang) {
       return ar
-        ? `خطأ: امتداد الملف (.${ext}) خاص بلغة ${extMap[ext]} ولا يتطابق مع الكومبايلر المختار (${selectedLang}).`
-        : `Error: File extension (.${ext}) is for ${extMap[ext]} and does not match selected compiler (${selectedLang}).`;
+        ? `خطأ: امتداد الملف (.${ext}) خاص بلغة ${extMap[ext]}، برجاء اختيار كومبايلر ${extMap[ext]}.`
+        : `Error: File extension (.${ext}) is for ${extMap[ext]}, please select the ${extMap[ext]} compiler.`;
     }
+  }
+  const detectedCodeLang = detectLanguageFromCode(trimmed);
+  if (detectedCodeLang && selectedLang && detectedCodeLang !== selectedLang) {
+    return ar
+      ? `الكود المكتوب بلغة ${detectedCodeLang}، برجاء اختيار كومبايلر ${detectedCodeLang}.`
+      : `The code is written in ${detectedCodeLang}, please select the ${detectedCodeLang} compiler.`;
   }
   return '';
 }
@@ -822,8 +842,7 @@ async function renderStudentPage(pageKey) {
                 <div class="form-group">
                   <textarea id="solCodeInput" rows="5" class="code-block-dark" placeholder="// C++ / Python / Java code..."></textarea>
                 </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <span class="pill-neutral" id="detectedLangPill">${ar ? 'اللغة: C++ (من الامتداد)' : 'Language: C++'}</span>
+                <div style="display:flex; justify-content:flex-end; align-items:center; gap:8px; flex-wrap:wrap;">
                   <select id="solLangSelect" style="padding:6px 10px;">
                     ${data.allowedLanguages.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('')}
                   </select>
@@ -926,7 +945,6 @@ async function renderStudentPage(pageKey) {
       const fileInp = document.getElementById('solFileInput');
       const codeInp = document.getElementById('solCodeInput');
       const langSel = document.getElementById('solLangSelect');
-      const langPill = document.getElementById('detectedLangPill');
 
       if (fileInp) {
         fileInp.addEventListener('change', () => {
@@ -935,12 +953,19 @@ async function renderStudentPage(pageKey) {
           const ext = f.name.split('.').pop().toLowerCase();
           const detected = ext === 'py' ? 'Python' : ext === 'java' ? 'Java' : ext === 'c' ? 'C' : 'C++';
           if (langSel) langSel.value = detected;
-          if (langPill) langPill.textContent = ar ? `اللغة: ${detected} (من الامتداد)` : `Language: ${detected}`;
           const reader = new FileReader();
           reader.onload = () => {
             if (codeInp && typeof reader.result === 'string') codeInp.value = reader.result;
           };
           reader.readAsText(f);
+        });
+      }
+      if (codeInp && langSel) {
+        codeInp.addEventListener('input', () => {
+          const detected = detectLanguageFromCode(codeInp.value);
+          if (detected && Array.from(langSel.options).some(o => o.value === detected)) {
+            langSel.value = detected;
+          }
         });
       }
 
@@ -1726,9 +1751,20 @@ async function renderStudentPage(pageKey) {
       document.getElementById('cntInlineFile')?.addEventListener('change', (e) => {
         const f = e.target.files[0];
         if (!f) return;
+        const ext = f.name.split('.').pop().toLowerCase();
+        const detected = ext === 'py' ? 'Python' : ext === 'java' ? 'Java' : ext === 'c' ? 'C' : 'C++';
+        const cntLang = document.getElementById('cntInlineLang');
+        if (cntLang) cntLang.value = detected;
         const r = new FileReader();
         r.onload = () => { document.getElementById('cntInlineCode').value = String(r.result || ''); };
         r.readAsText(f);
+      });
+      document.getElementById('cntInlineCode')?.addEventListener('input', (e) => {
+        const detected = detectLanguageFromCode(e.target.value);
+        const cntLang = document.getElementById('cntInlineLang');
+        if (detected && cntLang && Array.from(cntLang.options).some(o => o.value === detected)) {
+          cntLang.value = detected;
+        }
       });
       document.getElementById('contestInlineSubmitForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();

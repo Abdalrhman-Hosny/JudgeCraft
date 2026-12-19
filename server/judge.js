@@ -87,7 +87,8 @@ function evaluateNatively(problem, language, sourceCode) {
         input: tc.input || '',
         encoding: 'utf8',
         timeout: timeLimit,
-        cwd: tmpDir
+        cwd: tmpDir,
+        env: { PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', HOME: tmpDir }
       });
       const elapsed = Math.max(8, Date.now() - start);
       maxMs = Math.max(maxMs, elapsed);
