@@ -1616,6 +1616,36 @@ async function sendTelegramNotification(db, ntf) {
       return sendJson(res, 200, { collegeSettings: db.collegeSettings });
     }
 
+    const adminStuTgMatch = pathname.match(/^\/api\/v1\/admin\/students\/([^/]+)\/telegram$/);
+    if (adminStuTgMatch && req.method === 'POST') {
+      const stuId = decodeURIComponent(adminStuTgMatch[1]);
+      const stu = (db.users || []).find(u => u.id === stuId && u.role === 'student');
+      if (!stu) return sendJson(res, 404, { error: 'Student not found' });
+      if (!stu.telegramLinked || !stu.telegramChatId) {
+        return sendJson(res, 400, { error: 'الطالب لم يربط حساب تيليجرام بعد.' });
+      }
+      const { token } = await getTelegramConfig(db);
+      if (!token) return sendJson(res, 400, { error: 'بوت تيليجرام غير مفعّل على السيرفر.' });
+      const body = await readBody(req);
+      const title = String(body.title || '').trim();
+      const message = String(body.message || '').trim();
+      if (!message && !title) return sendJson(res, 400, { error: 'يرجى كتابة نص الإشعار.' });
+      const text = `📩 ${title || 'رسالة من الإدارة'}\n\n${message}`.trim();
+      try {
+        const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: stu.telegramChatId, text })
+        });
+        if (!tgRes.ok) return sendJson(res, 502, { error: 'تعذر إرسال الرسالة عبر تيليجرام.' });
+      } catch (_) {
+        return sendJson(res, 502, { error: 'تعذر الاتصال بتيليجرام.' });
+      }
+      addAudit(db, activeAdmin?.email, `إرسال إشعار تيليجرام خاص إلى ${stu.email}`, `Sent direct Telegram message to ${stu.email}`);
+      writeLocalDb(db);
+      return sendJson(res, 200, { ok: true });
+    }
+
     const adminStuPatchMatch = pathname.match(/^\/api\/v1\/admin\/students\/([^/]+)$/);
     if (adminStuPatchMatch && req.method === 'PATCH') {
       const stuId = decodeURIComponent(adminStuPatchMatch[1]);

@@ -234,37 +234,42 @@ async function renderTelegramGate(userObj) {
     return;
   }
 
+  const tgLogoSvg = '<svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>';
   const startCmd = tgStatus.linkCode ? `/start ${tgStatus.linkCode}` : '';
   container.innerHTML = `
-    <div class="panel" style="max-width:560px; margin:24px auto; text-align:center; padding:28px 22px;">
-      <div style="width:58px; height:58px; margin:0 auto 14px; border-radius:50%; background:var(--primary-soft); color:var(--primary); display:flex; align-items:center; justify-content:center; font-size:1.7rem;">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+    <div class="panel" style="max-width:560px; margin:24px auto; text-align:center; padding:32px 24px; border-top:4px solid #229ED9;">
+      <div style="width:72px; height:72px; margin:0 auto 14px; border-radius:50%; background:linear-gradient(135deg,#2AABEE 0%,#229ED9 100%); color:#fff; display:flex; align-items:center; justify-content:center; box-shadow:0 10px 24px rgba(34,158,217,0.28);">
+        ${tgLogoSvg}
       </div>
-      <span class="section-chip" style="margin-bottom:8px;">${ar ? 'خطوة إلزامية' : 'Required Step'}</span>
-      <h1 class="page-title" style="margin-bottom:8px;">${ar ? 'ربط حساب تيليجرام أولاً' : 'Link Your Telegram Account'}</h1>
-      <p class="page-subtitle" style="line-height:1.7; margin-bottom:18px;">
+      <span class="section-chip" style="margin-bottom:8px; background:rgba(34,158,217,0.12); color:#0284c7;">${ar ? 'ربط تيليجرام الإلزامي' : 'Required Telegram Link'}</span>
+      <h1 class="page-title" style="margin-bottom:8px;">${ar ? 'اربط حسابك ببوت تيليجرام' : 'Link Your Telegram Account'}</h1>
+      <p class="page-subtitle" style="line-height:1.75; margin-bottom:20px;">
         ${ar
-          ? 'قبل الدخول إلى المنصة أو استخدام أي ميزة، يجب ربط حسابك ببوت تيليجرام الخاص بالمنصة لتأكيد الهوية واستلام التنبيهات.'
-          : 'Before accessing the platform, you must link your account with our official Telegram bot.'}
+          ? 'قبل الدخول إلى المنصة أو استخدام أي ميزة، اربط حسابك ببوت تيليجرام الرسمي لاستلام الإشعارات والتنبيهات الفورية.'
+          : 'Before accessing the platform, link your account with our official Telegram bot to receive instant notifications.'}
       </p>
 
       ${tgStatus.configured ? `
-        <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:12px; padding:16px; text-align:start; margin-bottom:16px;">
-          <p style="margin:0 0 8px; font-weight:700;">${ar ? '1. افتح البوت واضغط Start:' : '1. Open the bot and press Start:'}</p>
-          <a href="${escapeHtml(tgStatus.deepLink)}" target="_blank" rel="noopener" class="btn-primary" style="display:inline-flex; align-items:center; gap:8px; text-decoration:none; margin-bottom:12px;">
-            ${ar ? `فتح بوت تيليجرام (@${escapeHtml(tgStatus.botUsername)})` : `Open Telegram Bot (@${escapeHtml(tgStatus.botUsername)})`}
+        <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:14px; padding:18px; text-align:start; margin-bottom:18px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+            <strong style="font-size:0.95rem;">${ar ? '1. افتح البوت واضغط Start:' : '1. Open the bot & press Start:'}</strong>
+            <span class="pill-neutral" style="direction:ltr;">@${escapeHtml(tgStatus.botUsername)}</span>
+          </div>
+          <a href="${escapeHtml(tgStatus.deepLink)}" target="_blank" rel="noopener" class="btn-primary" style="width:100%; justify-content:center; display:inline-flex; align-items:center; gap:10px; text-decoration:none; margin-bottom:14px; background:linear-gradient(135deg,#2AABEE 0%,#229ED9 100%); border-color:#229ED9; padding:11px 16px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>
+            <span>${ar ? `فتح في تيليجرام (@${escapeHtml(tgStatus.botUsername)})` : `Open in Telegram (@${escapeHtml(tgStatus.botUsername)})`}</span>
           </a>
-          <p style="margin:8px 0 6px; font-weight:700;">${ar ? '2. أو انسخ الأمر التالي وأرسله للبوت:' : '2. Or send this command to the bot:'}</p>
+          <p style="margin:6px 0 8px; font-weight:700; font-size:0.9rem;">${ar ? '2. أو انسخ الكود وأرسله في محادثة البوت:' : '2. Or copy & send this command to the bot:'}</p>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <code style="padding:8px 12px; border-radius:8px; background:var(--surface); border:1px solid var(--border); font-weight:700; direction:ltr;">${escapeHtml(startCmd)}</code>
-            <button type="button" class="btn-outline" id="copyTgCmdBtn">${ar ? 'نسخ' : 'Copy'}</button>
+            <code style="flex:1; padding:9px 12px; border-radius:10px; background:var(--surface); border:1px solid var(--border); font-weight:700; direction:ltr; text-align:center;">${escapeHtml(startCmd)}</code>
+            <button type="button" class="btn-outline" id="copyTgCmdBtn">${ar ? 'نسخ الأمر' : 'Copy'}</button>
           </div>
         </div>
-        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
-          <button type="button" class="btn-primary" id="verifyTgLinkBtn">${ar ? 'تم الربط — تحقق الآن' : 'I Linked It — Verify Now'}</button>
+        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+          <button type="button" class="btn-primary" id="verifyTgLinkBtn">${ar ? 'تحقق من الربط الآن ✓' : 'Verify Link Now ✓'}</button>
           <button type="button" class="btn-outline" id="tgGateLogoutBtn" style="color:var(--danger-text); border-color:var(--danger-text);">${ar ? 'تسجيل خروج' : 'Log Out'}</button>
         </div>
-        <p id="tgLinkStatusMsg" class="field-hint">${ar ? 'في انتظار تأكيد الضغط على Start في تيليجرام...' : 'Waiting for you to press Start in Telegram...'}</p>
+        <p id="tgLinkStatusMsg" class="field-hint" style="margin:0;">${ar ? 'في انتظار الضغط على Start في تيليجرام (يتم التحقق تلقائياً)...' : 'Waiting for you to press Start in Telegram (auto-checking)...'}</p>
       ` : `
         <div style="background:#fef3c7; color:#92400e; border:1px solid #f59e0b; border-radius:12px; padding:14px; margin-bottom:16px; font-weight:600;">
           ${ar
@@ -1591,10 +1596,18 @@ async function renderStudentPage(pageKey) {
               <input id="stuAccName" type="text" value="${escapeHtml(u.name || '')}" required />
             </div>
             <div class="form-group">
-              <label>${ar ? 'ربط تيليجرام' : 'Telegram Link'}</label>
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-soft);">
-                <span style="font-weight:700; color:var(--primary);">${u.telegramLinked ? (ar ? `مربوط (${escapeHtml(u.telegramUsername || 'Telegram')})` : `Linked (${escapeHtml(u.telegramUsername || 'Telegram')})`) : (ar ? 'غير مربوط' : 'Not linked')}</span>
-                ${u.telegramLinked ? `<button type="button" class="btn-outline" id="unlinkTelegramBtn" style="color:var(--danger-text); border-color:var(--danger-text); padding:6px 10px; font-size:0.8rem;">${ar ? 'فك الربط' : 'Unlink'}</button>` : ''}
+              <label>${ar ? 'حساب تيليجرام المربوط' : 'Linked Telegram Account'}</label>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border:1px solid rgba(34,158,217,0.35); border-radius:12px; background:rgba(34,158,217,0.07);">
+                <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                  <span style="width:32px; height:32px; flex-shrink:0; border-radius:50%; background:linear-gradient(135deg,#2AABEE,#229ED9); color:#fff; display:inline-flex; align-items:center; justify-content:center;">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>
+                  </span>
+                  <div style="min-width:0;">
+                    <div style="font-weight:800; color:#0284c7; overflow:hidden; text-overflow:ellipsis;">${u.telegramLinked ? escapeHtml(u.telegramUsername || 'Telegram') : (ar ? 'غير مربوط' : 'Not linked')}</div>
+                    <div style="font-size:0.75rem; color:var(--text-muted);">${u.telegramLinked ? (ar ? 'مفعل لاستلام الإشعارات' : 'Active for notifications') : ''}</div>
+                  </div>
+                </div>
+                ${u.telegramLinked ? `<button type="button" class="btn-outline" id="unlinkTelegramBtn" style="color:var(--danger-text); border-color:var(--danger-text); padding:6px 10px; font-size:0.8rem; flex-shrink:0;">${ar ? 'فك الربط' : 'Unlink'}</button>` : ''}
               </div>
               <small class="field-hint">${ar ? 'في حالة فك الربط، سيُطلب منك ربط حساب تيليجرام إجبارياً قبل متابعة استخدام الموقع.' : 'If unlinked, you must link Telegram again before using the platform.'}</small>
             </div>

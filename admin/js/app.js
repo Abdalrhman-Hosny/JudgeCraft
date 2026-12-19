@@ -1877,12 +1877,41 @@ function bindPageEvents(pageKey) {
               <input id="editStuAcademic" type="text" value="${escapeHtml(stu.academicNumber || '')}" />
             </div>
             <div class="form-group">
-              <label for="editStuPhone">${ar ? 'رقم التليفون' : 'Phone Number'}</label>
-              <input id="editStuPhone" type="tel" value="${escapeHtml(stu.phone || '')}" />
+              <label>${ar ? 'تيليجرام' : 'Telegram'}</label>
+              <input type="text" value="${escapeHtml(stu.telegramLinked ? (stu.telegramUsername || 'Linked') : (ar ? 'غير مربوط' : 'Not linked'))}" disabled readonly style="opacity:0.75;" />
             </div>
             <div class="form-group full" style="flex-direction:row; align-items:center; gap:12px;">
               <button type="submit" class="btn-primary">${ar ? 'حفظ التعديلات' : 'Save Changes'}</button>
               <span id="adminEditStuMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span style="width:34px; height:34px; border-radius:50%; background:linear-gradient(135deg,#2AABEE,#229ED9); color:#fff; display:inline-flex; align-items:center; justify-content:center;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>
+              </span>
+              <div>
+                <h3 class="settings-card-title" style="margin:0;">${ar ? 'إرسال إشعار خاص للطالب على تيليجرام' : 'Send Direct Telegram Notification'}</h3>
+                <span class="field-hint">${stu.telegramLinked ? (ar ? `سيصل فوراً إلى ${escapeHtml(stu.telegramUsername || 'حساب الطالب')}` : `Delivers directly to ${escapeHtml(stu.telegramUsername || 'student')}`) : (ar ? 'الطالب لم يربط حساب تيليجرام بعد' : 'Student has not linked Telegram yet')}</span>
+              </div>
+            </div>
+            <span class="${stu.telegramLinked ? 'pill-ok' : 'pill-neutral'}">${stu.telegramLinked ? (ar ? 'مربوط' : 'Linked') : (ar ? 'غير مربوط' : 'Unlinked')}</span>
+          </div>
+          <form id="adminDirectTgForm" class="form-grid">
+            <div class="form-group">
+              <label for="directTgTitle">${ar ? 'عنوان الإشعار' : 'Title'}</label>
+              <input id="directTgTitle" type="text" placeholder="${ar ? 'مثال: تنبيه بخصوص مستواك' : 'e.g., Level Reminder'}" ${stu.telegramLinked ? '' : 'disabled'} />
+            </div>
+            <div class="form-group full">
+              <label for="directTgMsg">${ar ? 'نص الرسالة' : 'Message'}</label>
+              <textarea id="directTgMsg" rows="3" required placeholder="${ar ? 'اكتب الرسالة التي ستصل للطالب على تيليجرام...' : 'Write the message to send on Telegram...'}" ${stu.telegramLinked ? '' : 'disabled'}></textarea>
+            </div>
+            <div class="form-group full" style="flex-direction:row; align-items:center; gap:12px;">
+              <button type="submit" class="btn-primary" style="background:linear-gradient(135deg,#2AABEE,#229ED9); border-color:#229ED9;" ${stu.telegramLinked ? '' : 'disabled'}>${ar ? 'إرسال على تيليجرام' : 'Send via Telegram'}</button>
+              <span id="directTgFeedback" class="field-hint" style="font-weight:700;"></span>
             </div>
           </form>
         </div>
@@ -1982,17 +2011,53 @@ function bindPageEvents(pageKey) {
       const resetBtn = document.getElementById('resetStudentPassBtn');
       const disableBtn = document.getElementById('toggleDisableStudentBtn');
       const editStuForm = document.getElementById('adminEditStudentForm');
+      const directTgForm = document.getElementById('adminDirectTgForm');
+
+      if (directTgForm) {
+        directTgForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const title = document.getElementById('directTgTitle')?.value.trim() || '';
+          const message = document.getElementById('directTgMsg')?.value.trim() || '';
+          const fbEl = document.getElementById('directTgFeedback');
+          if (!message) return;
+          try {
+            const resp = await fetch(`/api/v1/admin/students/${encodeURIComponent(stu.id)}/telegram`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify({ title, message })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+              if (fbEl) {
+                fbEl.style.color = '#dc2626';
+                fbEl.textContent = data.error || (ar ? 'تعذر الإرسال.' : 'Failed to send.');
+              }
+              return;
+            }
+            if (fbEl) {
+              fbEl.style.color = 'var(--primary)';
+              fbEl.textContent = ar ? 'تم إرسال الإشعار للطالب على تيليجرام بنجاح ✓' : 'Sent Telegram notification to student ✓';
+            }
+            directTgForm.reset();
+          } catch (_) {
+            if (fbEl) {
+              fbEl.style.color = '#dc2626';
+              fbEl.textContent = ar ? 'تعذر الاتصال بالسيرفر.' : 'Server connection error.';
+            }
+          }
+        });
+      }
 
       if (editStuForm) {
         editStuForm.addEventListener('submit', async (e) => {
           e.preventDefault();
           const email = document.getElementById('editStuEmail').value.trim().toLowerCase();
           const academicNumber = document.getElementById('editStuAcademic').value.trim();
-          const phone = document.getElementById('editStuPhone').value.trim();
           const msgEl = document.getElementById('adminEditStuMsg');
           const res = await apiJson(`/api/v1/admin/students/${encodeURIComponent(stu.id)}`, {
             method: 'PATCH',
-            body: JSON.stringify({ email, academicNumber, phone })
+            body: JSON.stringify({ email, academicNumber })
           });
           if (res && res.student) {
             stu = { ...stu, ...res.student };
