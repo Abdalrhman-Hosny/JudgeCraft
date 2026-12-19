@@ -2051,7 +2051,7 @@ navItems.forEach(item => {
 
 document.getElementById('studentLogoutBtn')?.addEventListener('click', async () => {
   try { await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' }); } catch (_) {}
-  window.location.href = '../admin/login-page/index.html';
+  window.location.href = '/login-page/index.html';
 });
 
 try {

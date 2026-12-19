@@ -342,8 +342,8 @@ function serveStatic(req, res, pathname) {
     res.writeHead(204, SECURITY_HEADERS);
     return res.end();
   }
-  if (pathname === '/' || pathname === '/login' || pathname === '/login/') {
-    res.writeHead(302, { Location: '/admin/login-page/index.html', ...SECURITY_HEADERS });
+  if (pathname === '/' || pathname === '/login' || pathname === '/login/' || pathname === '/login-page' || pathname === '/login-page/' || pathname === '/admin/login-page' || pathname === '/admin/login-page/index.html') {
+    res.writeHead(302, { Location: '/login-page/index.html', ...SECURITY_HEADERS });
     return res.end();
   }
 
@@ -353,7 +353,7 @@ function serveStatic(req, res, pathname) {
   if (isAdminHtml) {
     const auth = getSessionUser(req, ensureLocalDb());
     if (!auth || !isAdminUser(auth.user)) {
-      res.writeHead(302, { Location: '/admin/login-page/index.html', 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+      res.writeHead(302, { Location: '/login-page/index.html', 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
       return res.end();
     }
     if (pathname === '/admin' || pathname === '/admin/') {
@@ -365,7 +365,7 @@ function serveStatic(req, res, pathname) {
   if (isStudentHtml) {
     const auth = getSessionUser(req, ensureLocalDb());
     if (!auth) {
-      res.writeHead(302, { Location: '/admin/login-page/index.html', 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+      res.writeHead(302, { Location: '/login-page/index.html', 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
       return res.end();
     }
     if (pathname === '/student' || pathname === '/student/') {
@@ -378,7 +378,7 @@ function serveStatic(req, res, pathname) {
 
   const safePath = path.normalize(decodeURIComponent(relPath)).replace(/^(\.\.[/\\])+/, '');
   const normalizedForward = safePath.replace(/\\/g, '/');
-  if (!normalizedForward.startsWith('/admin/') && !normalizedForward.startsWith('/student/')) {
+  if (!normalizedForward.startsWith('/admin/') && !normalizedForward.startsWith('/student/') && !normalizedForward.startsWith('/login-page/')) {
     res.writeHead(403, SECURITY_HEADERS);
     return res.end('Forbidden');
   }
@@ -2091,7 +2091,7 @@ function buildContestStandings(db, contest) {
 ensureLocalDb();
 server.listen(PORT, () => {
   console.log(`JudgeCraft Server running on http://localhost:${PORT}`);
-  console.log(`- Login:   http://localhost:${PORT}/admin/login-page/index.html`);
+  console.log(`- Login:   http://localhost:${PORT}/login-page/index.html`);
   console.log(`- Student: http://localhost:${PORT}/student/index.html`);
   console.log(`- Admin:   http://localhost:${PORT}/admin/index.html`);
 });

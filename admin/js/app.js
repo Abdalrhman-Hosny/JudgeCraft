@@ -4793,7 +4793,7 @@ if (sidebarLogoutBtn) {
       const msg = currentLang === 'ar' ? 'تم تسجيل الخروج بنجاح.' : 'Logged out successfully.';
       alert(msg);
     } else {
-      window.location.href = '/admin/login-page/index.html';
+      window.location.href = '/login-page/index.html';
     }
   });
 }

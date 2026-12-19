@@ -9,6 +9,7 @@ COPY server ./server
 COPY migrations ./migrations
 COPY admin ./admin
 COPY student ./student
+COPY login-page ./login-page
 
 EXPOSE 3000
 CMD ["node", "server/index.js"]
