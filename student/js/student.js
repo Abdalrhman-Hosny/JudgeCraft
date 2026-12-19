@@ -126,7 +126,9 @@ function applyTheme() {
   localStorage.setItem('judge_theme', currentDark ? 'dark' : 'light');
 }
 
-function applyLanguage() {
+let renderSeq = 0;
+
+function applyLanguage(opts = {}) {
   const dict = studentI18n[currentLang];
   document.documentElement.lang = currentLang;
   document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
@@ -136,7 +138,7 @@ function applyLanguage() {
     if (dict[key]) el.textContent = dict[key];
   });
   localStorage.setItem('judge_lang', currentLang);
-  renderStudentPage(currentPage);
+  if (!opts.skipRender) renderStudentPage(currentPage);
 }
 
 function navigate(pageKey, opts = {}) {
@@ -289,6 +291,7 @@ async function renderTelegramGate(userObj) {
     try {
       const s = await apiFetch('/api/v1/student/telegram/status');
       if (s.linked) {
+        state.telegramLinked = true;
         if (tgPollTimer) { clearInterval(tgPollTimer); tgPollTimer = null; }
         document.body.classList.remove('telegram-gate-active');
         const pm = (window.location.hash || '').replace(/^#/, '').match(/^placement-quiz-(\d+)$/);
@@ -323,20 +326,27 @@ async function renderTelegramGate(userObj) {
 async function renderStudentPage(pageKey) {
   const ar = currentLang === 'ar';
   if (!container) return;
+  const mySeq = ++renderSeq;
 
   try {
-    if (pageKey !== 'telegram-link') {
+    if (pageKey !== 'telegram-link' && state.telegramLinked !== true) {
       const meCheck = await apiFetch('/api/v1/student/dashboard');
-      if (meCheck.user && meCheck.user.role === 'student' && !meCheck.user.telegramLinked) {
-        updateUserHeader(meCheck.user, meCheck.unreadCount);
-        await renderTelegramGate(meCheck.user);
-        return;
+      if (mySeq !== renderSeq || currentPage !== pageKey) return;
+      if (meCheck.user && meCheck.user.role === 'student') {
+        state.telegramLinked = !!meCheck.user.telegramLinked;
+        if (!meCheck.user.telegramLinked) {
+          updateUserHeader(meCheck.user, meCheck.unreadCount);
+          await renderTelegramGate(meCheck.user);
+          return;
+        }
       }
       document.body.classList.remove('telegram-gate-active');
     }
 
     if (pageKey === 'dashboard') {
       const data = await apiFetch('/api/v1/student/dashboard');
+      if (mySeq !== renderSeq || currentPage !== pageKey) return;
+      if (data.user) state.telegramLinked = !!data.user.telegramLinked;
       state.hasActiveContest = Array.isArray(data.upcomingContests) && data.upcomingContests.length > 0;
       updateUserHeader(data.user, data.unreadCount);
       state.level = data.user.level || 1;
@@ -1612,6 +1622,7 @@ async function renderStudentPage(pageKey) {
       document.getElementById('unlinkTelegramBtn')?.addEventListener('click', async () => {
         try {
           await apiFetch('/api/v1/student/telegram/unlink', { method: 'POST' });
+          state.telegramLinked = false;
           await renderTelegramGate({ ...(u || {}), telegramLinked: false });
         } catch (err) {
           const msgEl = document.getElementById('stuAccMsg');
@@ -1688,7 +1699,7 @@ try {
 } catch (_) {}
 
 applyTheme();
-applyLanguage();
+applyLanguage({ skipRender: true });
 syncStudentHeader();
 
 window.addEventListener('popstate', (e) => {
