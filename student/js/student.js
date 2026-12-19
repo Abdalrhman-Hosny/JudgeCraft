@@ -1400,6 +1400,7 @@ async function renderStudentPage(pageKey) {
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             ${(activeProb || state.contestScoreboardView) ? `<button type="button" class="btn-outline" id="toggleContestScoreboardBtn">${state.contestScoreboardView ? (ar ? '← العودة للمسائل' : '← Back to Problems') : (ar ? 'عرض لوحة النتائج' : 'View Scoreboard')}</button>` : ''}
+            <span class="pill-warn" id="contestLiveCountdown">${escapeHtml(liveLeftTxt)}</span>
           </div>
         </div>
 
@@ -1532,6 +1533,30 @@ async function renderStudentPage(pageKey) {
         if (currentPage === 'contest-live') window.__refreshLiveStandings();
         else { clearInterval(window.__contestStandingsTimer); window.__contestStandingsTimer = null; }
       }, 5000);
+
+      if (window.__contestClockTimer) clearInterval(window.__contestClockTimer);
+      if (!Number.isNaN(endMs)) {
+        window.__contestClockTimer = setInterval(() => {
+          const el = document.getElementById('contestLiveCountdown');
+          if (!el || currentPage !== 'contest-live') {
+            clearInterval(window.__contestClockTimer);
+            window.__contestClockTimer = null;
+            return;
+          }
+          const diff = endMs - Date.now();
+          if (diff <= 0) {
+            el.textContent = ar ? 'انتهت' : 'Ended';
+            clearInterval(window.__contestClockTimer);
+            window.__contestClockTimer = null;
+            return;
+          }
+          const sec = Math.floor(diff / 1000);
+          const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+          const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+          const s = String(sec % 60).padStart(2, '0');
+          el.textContent = ar ? `باقي ${h}:${m}:${s}` : `${h}:${m}:${s} left`;
+        }, 1000);
+      }
 
       document.getElementById('toggleContestScoreboardBtn')?.addEventListener('click', () => {
         if (state.contestScoreboardView) {
