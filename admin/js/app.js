@@ -2319,12 +2319,13 @@ function bindPageEvents(pageKey) {
         return;
       }
       topicEl.innerHTML = lvTopics.map(t => {
-        const val = t.name || t.titleEn || t.titleAr || '';
-        const lbl = ar ? (t.titleAr || t.name || t.titleEn || '') : (t.titleEn || t.name || t.titleAr || '');
+        const val = t.nameEn || t.nameAr || t.name || t.titleEn || t.titleAr || '';
+        const lbl = ar ? (t.nameAr || t.titleAr || t.name || t.nameEn || t.titleEn || '') : (t.nameEn || t.titleEn || t.name || t.nameAr || t.titleAr || '');
         return `<option value="${escapeHtml(val)}">${escapeHtml(lbl)}</option>`;
       }).join('');
-      if (preferredTopic && lvTopics.some(t => [t.name, t.titleAr, t.titleEn].includes(preferredTopic))) {
-        topicEl.value = preferredTopic;
+      if (preferredTopic && lvTopics.some(t => [t.name, t.nameAr, t.nameEn, t.titleAr, t.titleEn].includes(preferredTopic))) {
+        const matched = lvTopics.find(t => [t.name, t.nameAr, t.nameEn, t.titleAr, t.titleEn].includes(preferredTopic));
+        topicEl.value = matched.nameEn || matched.nameAr || matched.name || matched.titleEn || matched.titleAr || preferredTopic;
       }
     }
 
