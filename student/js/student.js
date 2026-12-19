@@ -1250,7 +1250,6 @@ async function renderStudentPage(pageKey) {
               <div class="panel" style="margin-bottom:0;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                   <span class="pill-ok">${ar ? 'جاري الآن' : 'Live Now'}</span>
-                  <span class="pill-warn">${escapeHtml(leftTxt)}</span>
                 </div>
                 <h3 class="settings-card-title" style="margin-bottom:4px;">${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</h3>
                 <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(formatContestLevel(c.level, ar))} • ${(c.problems || []).length} ${ar ? 'مسائل' : 'problems'}</p>
@@ -1331,6 +1330,8 @@ async function renderStudentPage(pageKey) {
       container.querySelectorAll('.enter-live-cnt-btn').forEach(b => {
         b.addEventListener('click', () => {
           state.contestId = b.dataset.id;
+          state.contestProblemCode = null;
+          state.contestScoreboardView = false;
           navigate('contest-live');
         });
       });
@@ -1681,6 +1682,32 @@ async function renderStudentPage(pageKey) {
         }, 1000);
       }
 
+      if (window.__contestSyncTimer) { clearInterval(window.__contestSyncTimer); window.__contestSyncTimer = null; }
+      window.__seenJudgeReplyIds = window.__seenJudgeReplyIds || new Set(
+        (contest.questions || []).filter(q => q.answered && (q.audience === 'all' || q.userId === state.userId)).map(q => q.id)
+      );
+      if (!isContestEnded) {
+        window.__contestSyncTimer = setInterval(async () => {
+          if (currentPage !== 'contest-live') {
+            clearInterval(window.__contestSyncTimer);
+            window.__contestSyncTimer = null;
+            return;
+          }
+          try {
+            const syncRes = await apiFetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/questions/sync`);
+            const qs = Array.isArray(syncRes?.questions) ? syncRes.questions : [];
+            for (const q of qs) {
+              if (q && q.id && q.answered && !window.__seenJudgeReplyIds.has(q.id)) {
+                window.__seenJudgeReplyIds.add(q.id);
+                showJudgeReplyModal(q);
+                renderStudentPage('contest-live');
+                break;
+              }
+            }
+          } catch (_) {}
+        }, 4000);
+      }
+
       document.getElementById('toggleContestScoreboardBtn')?.addEventListener('click', () => {
         if (state.contestScoreboardView) {
           state.contestScoreboardView = false;
@@ -1688,6 +1715,7 @@ async function renderStudentPage(pageKey) {
         } else {
           state.contestScoreboardView = true;
         }
+        try { history.pushState({ page: 'contest-live', contestId: state.contestId, problemCode: state.contestProblemCode, scoreboard: state.contestScoreboardView }, '', '#contest-live'); } catch (_) {}
         renderStudentPage('contest-live');
       });
       document.getElementById('backToContestsBtn')?.addEventListener('click', () => {
@@ -1760,6 +1788,8 @@ async function renderStudentPage(pageKey) {
       container.querySelectorAll('.live-cnt-prob').forEach(r => {
         r.addEventListener('click', () => {
           state.contestProblemCode = r.dataset.code;
+          state.contestScoreboardView = false;
+          try { history.pushState({ page: 'contest-live', contestId: state.contestId, problemCode: r.dataset.code, scoreboard: false }, '', '#contest-live'); } catch (_) {}
           renderStudentPage('contest-live');
         });
       });
@@ -2195,6 +2225,14 @@ syncStudentHeader();
 
 window.addEventListener('popstate', (e) => {
   const target = e.state?.page || window.location.hash.replace('#', '') || 'dashboard';
+  if (target === 'contest-live') {
+    state.contestProblemCode = e.state?.problemCode || null;
+    state.contestScoreboardView = !!e.state?.scoreboard;
+    if (e.state?.contestId) state.contestId = e.state.contestId;
+  } else {
+    state.contestProblemCode = null;
+    state.contestScoreboardView = false;
+  }
   if (!target.startsWith('placement-quiz-')) {
     navigate(target, { pushHistory: false });
   }

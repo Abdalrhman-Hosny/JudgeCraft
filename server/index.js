@@ -600,6 +600,7 @@ const server = http.createServer(async (req, res) => {
       ...SECURITY_HEADERS
     });
     if (typeof res.flushHeaders === 'function') res.flushHeaders();
+    res.write(`: ${' '.repeat(2048)}\n\n`);
     res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
     const keepAlive = setInterval(() => {
       try { res.write(': keepalive\n\n'); } catch (_) {}
@@ -1683,6 +1684,17 @@ function buildContestStandings(db, contest) {
         writeLocalDb(db);
       }
       return sendJson(res, 200, { ok: true, registered: contest.registered, capacity: contest.capacity });
+    }
+
+    const cntQSyncMatch = pathname.match(/^\/api\/v1\/contests\/([^/]+)\/questions\/sync$/);
+    if (cntQSyncMatch && req.method === 'GET') {
+      const cid = decodeURIComponent(cntQSyncMatch[1]);
+      const contest = (db.contests || []).find(c => c.id === cid);
+      if (!contest) return sendJson(res, 404, { error: 'Contest not found' });
+      const list = activeAdmin
+        ? (contest.questions || [])
+        : (contest.questions || []).filter(q => q.audience === 'all' || (activeStudent && q.userId === activeStudent.id));
+      return sendJson(res, 200, { questions: list });
     }
 
     const cntQMatch = pathname.match(/^\/api\/v1\/contests\/([^/]+)\/questions$/);

@@ -4132,17 +4132,6 @@ function bindPageEvents(pageKey) {
     };
 
     if (!window.__adminSseBound) {
-      window.__adminSseBound = true;
-      try {
-        const adminEvt = new EventSource('/api/v1/events');
-        adminEvt.addEventListener('contest-question', (e) => {
-          try {
-            const data = JSON.parse(e.data || '{}');
-            if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
-          } catch (_) {}
-        });
-      } catch (_) {}
-    }
           const rm = document.getElementById('cdReplyMsg');
           if (rm) rm.textContent = ar ? 'تم إرسال الرد بنجاح.' : 'Reply sent.';
         }
@@ -4179,6 +4168,27 @@ function bindPageEvents(pageKey) {
       clearInterval(window.__adminContestQTimer);
       window.__adminContestQTimer = null;
     }
+    window.__adminContestQTimer = setInterval(async () => {
+      if (currentPage !== 'contest-details') {
+        clearInterval(window.__adminContestQTimer);
+        window.__adminContestQTimer = null;
+        return;
+      }
+      try {
+        const syncRes = await apiJson(`/api/v1/contests/${encodeURIComponent(contest.id)}/questions/sync`);
+        const nextQs = Array.isArray(syncRes?.questions) ? syncRes.questions : null;
+        if (nextQs) {
+          const prevKey = questionsState.map(q => `${q.id}:${q.answered}`).join('|');
+          const nextKey = nextQs.map(q => `${q.id}:${q.answered}`).join('|');
+          if (prevKey !== nextKey || nextQs.length !== questionsState.length) {
+            questionsState = nextQs;
+            contest.questions = questionsState;
+            if (!activeReplyQId && questionsState[0]) activeReplyQId = questionsState[0].id;
+            renderDetails();
+          }
+        }
+      } catch (_) {}
+    }, 4000);
   }
 
   if (pageKey === 'notifications') {

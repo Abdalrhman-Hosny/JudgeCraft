@@ -26,6 +26,138 @@ function detectLanguageFromFilename(filename = '', explicitLang = '') {
   return 'C++';
 }
 
+function evaluateNatively(problem, language, sourceCode) {
+  const supported = ['C', 'C++', 'Python', 'Java'];
+  if (!supported.includes(language)) {
+    return {
+      verdict: 'CE',
+      runtimeMs: 0,
+      memoryMb: 0,
+      failedTest: null,
+      failedLabel: 'لغة غير مدعومة',
+      actualOutput: '',
+      expectedOutput: '',
+      cases: []
+    };
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jc-native-'));
+  const tests = Array.isArray(problem.testCases) && problem.testCases.length
+    ? problem.testCases
+    : [{ index: 1, input: problem.examples?.[0]?.input || '', expected: problem.examples?.[0]?.output || '', visible: true, label: 'مثال المسألة' }];
+
+  try {
+    const fileMap = { C: 'main.c', 'C++': 'main.cpp', Python: 'main.py', Java: 'Main.java' };
+    const srcPath = path.join(tmpDir, fileMap[language]);
+    const binPath = path.join(tmpDir, 'main');
+    fs.writeFileSync(srcPath, sourceCode, 'utf8');
+
+    if (language === 'C' || language === 'C++' || language === 'Java') {
+      const compBin = language === 'C' ? 'gcc' : language === 'C++' ? 'g++' : 'javac';
+      const compArgs = language === 'C'
+        ? ['-O2', srcPath, '-o', binPath]
+        : language === 'C++'
+          ? ['-O2', '-std=c++17', srcPath, '-o', binPath]
+          : [srcPath];
+      const comp = spawnSync(compBin, compArgs, { encoding: 'utf8', timeout: 15000, cwd: tmpDir });
+      if (comp.error || comp.status !== 0) {
+        return {
+          verdict: 'CE',
+          runtimeMs: 0,
+          memoryMb: 0,
+          failedTest: null,
+          failedLabel: 'خطأ في الترجمة (Compile Error)',
+          actualOutput: (comp.stderr || comp.stdout || comp.error?.message || '').slice(0, 500),
+          expectedOutput: '',
+          cases: []
+        };
+      }
+    }
+
+    const cases = [];
+    let maxMs = 0;
+    const timeLimit = Number(problem.timeLimit) || 1000;
+    const memMb = Number(problem.memoryLimit) || 256;
+
+    for (const tc of tests) {
+      const start = Date.now();
+      const runBin = language === 'Python' ? 'python3' : language === 'Java' ? 'java' : binPath;
+      const runArgs = language === 'Python' ? [srcPath] : language === 'Java' ? ['-cp', tmpDir, 'Main'] : [];
+      const run = spawnSync(runBin, runArgs, {
+        input: tc.input || '',
+        encoding: 'utf8',
+        timeout: timeLimit,
+        cwd: tmpDir
+      });
+      const elapsed = Math.max(8, Date.now() - start);
+      maxMs = Math.max(maxMs, elapsed);
+
+      if (run.error && run.error.code === 'ETIMEDOUT') {
+        cases.push({ index: tc.index, verdict: 'TLE', runtimeMs: timeLimit, memoryMb: 3 });
+        return {
+          verdict: 'TLE',
+          runtimeMs: timeLimit,
+          memoryMb: 3,
+          failedTest: tc.index,
+          failedLabel: tc.label || 'تجاوز الوقت المسموح',
+          actualOutput: '',
+          expectedOutput: tc.visible ? (tc.expected || '') : '',
+          failedInput: tc.visible ? (tc.input || '') : '',
+          cases
+        };
+      }
+
+      if (run.error || run.status !== 0) {
+        const verdict = run.status === 137 ? 'MLE' : 'RE';
+        cases.push({ index: tc.index, verdict, runtimeMs: elapsed, memoryMb: verdict === 'MLE' ? memMb : 4 });
+        return {
+          verdict,
+          runtimeMs: elapsed,
+          memoryMb: verdict === 'MLE' ? memMb : 4,
+          failedTest: tc.index,
+          failedLabel: verdict === 'MLE' ? 'تجاوز الذاكرة' : 'خطأ أثناء التشغيل (Runtime Error)',
+          actualOutput: (run.stderr || run.error?.message || '').slice(0, 300),
+          expectedOutput: tc.visible ? (tc.expected || '') : '',
+          failedInput: tc.visible ? (tc.input || '') : '',
+          cases
+        };
+      }
+
+      const normActual = normalizeOutput(run.stdout || '', problem.compareMode || 'trim');
+      const normExpected = normalizeOutput(tc.expected || '', problem.compareMode || 'trim');
+      if (normActual !== normExpected) {
+        cases.push({ index: tc.index, verdict: 'WA', runtimeMs: elapsed, memoryMb: 3 });
+        return {
+          verdict: 'WA',
+          runtimeMs: elapsed,
+          memoryMb: 3,
+          failedTest: tc.index,
+          failedLabel: tc.visible ? 'مثال ظاهر' : (tc.label || 'اختبار مخفي'),
+          actualOutput: tc.visible ? (run.stdout || '').trim() : '',
+          expectedOutput: tc.visible ? (tc.expected || '').trim() : '',
+          failedInput: tc.visible ? (tc.input || '') : '',
+          cases
+        };
+      }
+
+      cases.push({ index: tc.index, verdict: 'AC', runtimeMs: elapsed, memoryMb: 3 });
+    }
+
+    return {
+      verdict: 'AC',
+      runtimeMs: maxMs,
+      memoryMb: 3,
+      failedTest: null,
+      failedLabel: '',
+      actualOutput: '',
+      expectedOutput: '',
+      cases
+    };
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+  }
+}
+
 function evaluateWithDocker(problem, language, sourceCode) {
   const supported = ['C', 'C++', 'Python', 'Java'];
   if (!supported.includes(language)) {
@@ -280,7 +412,14 @@ function evaluateLocally(problem, language, sourceCode) {
 function judgeSubmission(problem, language, sourceCode) {
   const mode = (process.env.JUDGE_MODE || 'local').toLowerCase();
   if (mode === 'docker') {
-    return evaluateWithDocker(problem, language, sourceCode);
+    const dockerCheck = spawnSync('docker', ['--version'], { encoding: 'utf8', timeout: 2000 });
+    if (!dockerCheck.error && dockerCheck.status === 0 && !fs.existsSync('/.dockerenv')) {
+      return evaluateWithDocker(problem, language, sourceCode);
+    }
+    return evaluateNatively(problem, language, sourceCode);
+  }
+  if (mode === 'native') {
+    return evaluateNatively(problem, language, sourceCode);
   }
   return evaluateLocally(problem, language, sourceCode);
 }
