@@ -1854,18 +1854,25 @@ function bindPageEvents(pageKey) {
         return;
       }
 
-      tbody.innerHTML = filtered.map(s => `
+      tbody.innerHTML = filtered.map(s => {
+        const rawLast = String(ar ? (s.lastAr || '—') : (s.lastEn || '—'));
+        const dtMatch = rawLast.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})$/);
+        const lastHtml = dtMatch
+          ? `<div style="white-space:nowrap;">${escapeHtml(dtMatch[1])}</div><div style="font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">${escapeHtml(dtMatch[2])}</div>`
+          : `<span style="white-space:nowrap;">${escapeHtml(rawLast)}</span>`;
+        return `
         <tr class="clickable-row student-detail-row" data-rank="${s.rank}">
           <td>${s.rank}</td>
           <td>
-            <strong>${escapeHtml(ar ? (s.nameAr || s.name || s.nameEn || '') : (s.nameEn || s.name || s.nameAr || ''))}</strong>
+            <strong style="white-space:nowrap;">${escapeHtml(ar ? (s.nameAr || s.name || s.nameEn || '') : (s.nameEn || s.name || s.nameAr || ''))}</strong>
             ${s.status === 'disabled' ? `<span class="pill-danger" style="margin-inline-start:6px;">${ar ? 'معطل' : 'Disabled'}</span>` : ''}
           </td>
           <td><span class="level-circle-badge">${s.level}</span></td>
           <td>${Number(s.points).toLocaleString()}</td>
-          <td class="last-activity-cell">${escapeHtml(ar ? s.lastAr : s.lastEn)}</td>
+          <td class="last-activity-cell">${lastHtml}</td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
 
       tbody.querySelectorAll('.student-detail-row').forEach(row => {
         row.addEventListener('click', () => {
@@ -3923,6 +3930,7 @@ function bindPageEvents(pageKey) {
     let questionsState = Array.isArray(contest.questions) ? contest.questions : [];
     let qFilter = 'all';
     let activeReplyQId = questionsState[0]?.id || '';
+    let editingReplyQId = '';
 
     function renderDetails() {
       const title = ar ? (contest.title || contest.titleEn) : (contest.titleEn || contest.title);
@@ -4111,27 +4119,48 @@ function bindPageEvents(pageKey) {
               return `<p class="field-hint">${ar ? 'لا توجد أسئلة من الطلبة حتى الآن.' : 'No student questions yet.'}</p>`;
             }
             if (isEnded && !activeQ.answered) {
-              return `<p class="field-hint">${ar ? 'انتهت المسابقة، لا يمكن إرسال ردود جديدة.' : 'Contest ended; replies are closed.'}</p>`;
+              return `
+                <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:12px; padding:14px;">
+                  <div class="field-hint" style="margin-bottom:4px;">${ar ? 'سؤال الطالب:' : 'Student Question:'} (${escapeHtml(activeQ.student || '')} • ${escapeHtml(activeQ.problem || '')})</div>
+                  <p style="margin:0 0 10px; font-weight:600;">${escapeHtml(activeQ.question || '—')}</p>
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <span class="field-hint">${ar ? 'انتهت المسابقة، لا يمكن إرسال ردود جديدة.' : 'Contest ended; replies are closed.'}</span>
+                    <button type="button" class="btn-danger-outline" id="cdDeleteQuestionBtn" data-qid="${escapeHtml(activeQ.id)}">${ar ? 'حذف السؤال' : 'Delete Question'}</button>
+                  </div>
+                </div>
+              `;
             }
-            const isLocked = !!activeQ.answered;
+            const isEditingThis = !isEnded && editingReplyQId === activeQ.id;
+            const isLocked = !!activeQ.answered && !isEditingThis;
             return `
-              <form id="cdReplyForm" class="settings-stack">
+              <form id="cdReplyForm" class="settings-stack" style="background:var(--surface-soft); border:1px solid var(--border); border-radius:12px; padding:14px;">
+                <div class="form-group" style="margin-bottom:6px;">
+                  <label>${ar ? 'سؤال الطالب:' : 'Student Question:'} <span class="field-hint" style="font-weight:600;">(${escapeHtml(activeQ.student || '')} • ${escapeHtml(activeQ.problem || '')})</span></label>
+                  <div style="padding:10px 12px; background:var(--surface); border:1px solid var(--border); border-radius:10px; font-weight:600; line-height:1.6;">${escapeHtml(activeQ.question || (activeQ.isAnnouncement ? (ar ? 'تنويه عام' : 'General Announcement') : '—'))}</div>
+                </div>
                 <div class="form-group">
-                  <label for="cdReplyText">${isLocked ? (ar ? 'الرد المرسل (للقراءة فقط)' : 'Sent Reply (Read-only)') : (ar ? 'الرد' : 'Reply')}</label>
-                  <textarea id="cdReplyText" rows="3" placeholder="${ar ? 'اكتب الرد' : 'Write reply'}" ${isLocked ? 'readonly disabled style="opacity:0.8;"' : 'required'}>${escapeHtml(activeQ.reply || '')}</textarea>
+                  <label for="cdReplyText">${isEditingThis ? (ar ? 'تعديل الرد' : 'Edit Reply') : isLocked ? (ar ? 'رد الحكم' : 'Judge Reply') : (ar ? 'الرد' : 'Reply')}</label>
+                  <textarea id="cdReplyText" rows="3" placeholder="${ar ? 'اكتب الرد' : 'Write reply'}" ${isLocked ? 'readonly disabled style="opacity:0.85;"' : 'required'}>${escapeHtml(activeQ.reply || '')}</textarea>
                 </div>
                 ${isLocked ? `
-                  <p class="field-hint" style="color:var(--primary); font-weight:700; margin:0;">${ar ? 'تم إرسال الرد على هذا السؤال بالفعل ولا يمكن تعديله.' : 'Reply already sent and locked.'}</p>
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <p class="field-hint" style="color:var(--primary); font-weight:700; margin:0;">${activeQ.edited ? (ar ? 'تم تعديل الرد وإرساله للطالب.' : 'Reply edited and sent.') : (ar ? 'تم إرسال الرد على هذا السؤال.' : 'Reply sent.')}</p>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                      ${!isEnded ? `<button type="button" class="btn-outline" id="cdEditReplyBtn" data-qid="${escapeHtml(activeQ.id)}">${ar ? 'تعديل الرد' : 'Edit Reply'}</button>` : ''}
+                      ${isEnded ? `<button type="button" class="btn-danger-outline" id="cdDeleteQuestionBtn" data-qid="${escapeHtml(activeQ.id)}">${ar ? 'حذف السؤال' : 'Delete Question'}</button>` : ''}
+                    </div>
+                  </div>
                 ` : `
                   <div class="form-grid" style="align-items:end;">
                     <div class="form-group">
                       <select id="cdReplyAudience">
-                        <option value="student">${ar ? 'للطالب بس' : 'To Student Only'}</option>
-                        <option value="all">${ar ? 'لكل المشاركين' : 'To All Participants'}</option>
+                        <option value="student" ${activeQ.audience !== 'all' ? 'selected' : ''}>${ar ? 'للطالب بس' : 'To Student Only'}</option>
+                        <option value="all" ${activeQ.audience === 'all' ? 'selected' : ''}>${ar ? 'لكل المشاركين' : 'To All Participants'}</option>
                       </select>
                     </div>
-                    <div class="form-group" style="flex-direction:row; gap:10px; align-items:center;">
-                      <button type="submit" class="btn-primary">${ar ? 'إرسال الرد' : 'Send Reply'}</button>
+                    <div class="form-group" style="flex-direction:row; gap:10px; align-items:center; flex-wrap:wrap;">
+                      <button type="submit" class="btn-primary">${isEditingThis ? (ar ? 'حفظ التعديل' : 'Save Edit') : (ar ? 'إرسال الرد' : 'Send Reply')}</button>
+                      ${isEditingThis ? `<button type="button" class="btn-outline" id="cdCancelEditReplyBtn">${ar ? 'إلغاء' : 'Cancel'}</button>` : ''}
                       <span id="cdReplyMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
                     </div>
                   </div>
@@ -4382,26 +4411,51 @@ function bindPageEvents(pageKey) {
           if (am) am.textContent = ar ? 'تم إرسال التعليق العام لجميع المشاركين ✓' : 'Announcement sent to all participants ✓';
         }
       });
+      document.getElementById('cdEditReplyBtn')?.addEventListener('click', (e) => {
+        editingReplyQId = e.currentTarget.dataset.qid || activeReplyQId;
+        renderDetails();
+      });
+      document.getElementById('cdCancelEditReplyBtn')?.addEventListener('click', () => {
+        editingReplyQId = '';
+        renderDetails();
+      });
+      document.getElementById('cdDeleteQuestionBtn')?.addEventListener('click', (e) => {
+        const qid = e.currentTarget.dataset.qid || activeReplyQId;
+        confirmDeleteAction(ar ? 'هل أنت متأكد من حذف هذا السؤال؟' : 'Delete this question?', async () => {
+          const res = await apiJson(`/api/v1/admin/contests/${encodeURIComponent(contest.id)}/questions/${encodeURIComponent(qid)}`, { method: 'DELETE' });
+          if (res && res.ok) {
+            questionsState = questionsState.filter(q => q.id !== qid);
+            contest.questions = questionsState;
+            activeReplyQId = questionsState[0]?.id || '';
+            editingReplyQId = '';
+            setContestsStore(contests);
+            renderDetails();
+          }
+        });
+      });
       document.getElementById('cdReplyForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const txt = document.getElementById('cdReplyText').value.trim();
         const audience = document.getElementById('cdReplyAudience')?.value || 'student';
         if (!txt) return;
         const target = questionsState.find(q => q.id === activeReplyQId);
-        if (!target || target.answered) return;
+        const isEdit = editingReplyQId === activeReplyQId;
+        if (!target || (target.answered && !isEdit)) return;
         const res = await apiJson(`/api/v1/admin/contests/${encodeURIComponent(contest.id)}/reply`, {
           method: 'POST',
-          body: JSON.stringify({ questionId: activeReplyQId, reply: txt, audience })
+          body: JSON.stringify({ questionId: activeReplyQId, reply: txt, audience, isEdit })
         });
         if (res && res.ok) {
           target.reply = txt;
           target.audience = audience;
           target.answered = true;
+          if (isEdit) target.edited = true;
+          editingReplyQId = '';
           contest.questions = questionsState;
           setContestsStore(contests);
           renderDetails();
           const rm = document.getElementById('cdReplyMsg');
-          if (rm) rm.textContent = ar ? 'تم إرسال الرد بنجاح.' : 'Reply sent.';
+          if (rm) rm.textContent = isEdit ? (ar ? 'تم تعديل الرد بنجاح.' : 'Reply updated.') : (ar ? 'تم إرسال الرد بنجاح.' : 'Reply sent.');
         }
       });
     }
@@ -4978,6 +5032,30 @@ function bindPageEvents(pageKey) {
   }
 }
 
+function updateTopbarGreetingAndDate() {
+  const now = new Date();
+  const hr = now.getHours();
+  const ar = currentLang === 'ar';
+  const greetingEl = document.querySelector('.greeting-sub');
+  if (greetingEl) {
+    if (ar) {
+      greetingEl.textContent = hr >= 5 && hr < 12 ? 'صباح الخير' : 'مساء الخير';
+    } else {
+      greetingEl.textContent = hr >= 5 && hr < 12 ? 'Good Morning' : hr >= 12 && hr < 17 ? 'Good Afternoon' : 'Good Evening';
+    }
+  }
+  const dateEl = document.getElementById('liveDateText');
+  if (dateEl) {
+    try {
+      dateEl.textContent = now.toLocaleDateString(ar ? 'ar-EG' : 'en-US', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'short'
+      });
+    } catch (_) {}
+  }
+}
+
 function applyLanguage() {
   const dict = i18n[currentLang];
   document.documentElement.lang = currentLang;
@@ -4988,6 +5066,7 @@ function applyLanguage() {
     const key = el.getAttribute('data-i18n');
     if (dict[key]) el.textContent = dict[key];
   });
+  updateTopbarGreetingAndDate();
 
   if (window.__currentAdmin && window.__currentAdmin.name) {
     document.querySelectorAll('.ta-profile-name, .greeting-name').forEach(el => { el.textContent = window.__currentAdmin.name; });

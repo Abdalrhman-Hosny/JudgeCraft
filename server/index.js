@@ -2170,19 +2170,30 @@ function buildContestStandings(db, contest) {
       if (!cnt) return sendJson(res, 404, { error: 'Contest not found' });
       const q = (cnt.questions || []).find(x => x.id === body.questionId);
       if (q) {
-        if (q.answered) {
-          return sendJson(res, 400, { error: 'تم إرسال الرد على هذا السؤال بالفعل ولا يمكن تعديله.' });
+        if (q.answered && !body.isEdit) {
+          return sendJson(res, 400, { error: 'تم إرسال الرد على هذا السؤال بالفعل.' });
         }
         const probObj = (cnt.problems || []).find(p => p.code === q.problem);
         q.problemTitle = q.problemTitle || (probObj ? probObj.title : '');
+        if (q.answered && body.isEdit) q.edited = true;
         q.reply = String(body.reply || '').trim();
-        q.audience = body.audience || 'student';
+        q.audience = body.audience || q.audience || 'student';
         q.answered = true;
         q.repliedAt = new Date().toISOString();
         writeLocalDb(db);
         broadcastEvent('contest-reply', { contestId: cnt.id, registeredUserIds: cnt.registeredUserIds || [], question: q });
       }
       return sendJson(res, 200, { ok: true, question: q });
+    }
+
+    const adminCntQDel = pathname.match(/^\/api\/v1\/admin\/contests\/([^/]+)\/questions\/([^/]+)$/);
+    if (adminCntQDel && req.method === 'DELETE') {
+      const cnt = (db.contests || []).find(c => c.id === decodeURIComponent(adminCntQDel[1]));
+      if (!cnt) return sendJson(res, 404, { error: 'Contest not found' });
+      const qid = decodeURIComponent(adminCntQDel[2]);
+      cnt.questions = (cnt.questions || []).filter(x => x.id !== qid);
+      writeLocalDb(db);
+      return sendJson(res, 200, { ok: true });
     }
 
     const adminCntAnnounce = pathname.match(/^\/api\/v1\/admin\/contests\/([^/]+)\/announce$/);
