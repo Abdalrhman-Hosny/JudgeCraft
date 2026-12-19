@@ -513,8 +513,10 @@ function renderPage(pageKey) {
           <div class="rep-list-rows">
             <div class="rep-kv-row"><span>${ar ? 'إجمالي تسليمات الأكواد' : 'Total Code Submissions'}</span><strong id="repPeriodAttempts">0</strong></div>
             <div class="rep-kv-row"><span>${ar ? 'نسبة القبول (AC)' : 'Acceptance Rate (AC)'}</span><strong id="repPeriodAcRate">0%</strong></div>
-            <div class="rep-kv-row"><span>${ar ? 'طلبة لم يسلموا أي كود' : 'Students with 0 Submissions'}</span><strong id="repPeriodZeroSubs">0</strong></div>
-            <div class="rep-kv-row"><span>${ar ? 'نسبة اجتياز الكويزات' : 'Quiz Pass Rate'}</span><strong id="repPeriodQuizPassRate">0%</strong></div>
+            <div class="rep-kv-row" id="repZeroSubsRow" role="button" tabindex="0" style="cursor:pointer;" title="${ar ? 'اضغط لعرض الطلبة' : 'Click to view students'}">
+              <span style="color:var(--primary); font-weight:700; text-decoration:underline; text-underline-offset:3px;">${ar ? 'طلبة لم يسلموا أي كود' : 'Students with 0 Submissions'}</span>
+              <strong id="repPeriodZeroSubs" style="color:var(--primary);">0</strong>
+            </div>
           </div>
         </div>
 
@@ -1203,12 +1205,12 @@ function renderPage(pageKey) {
         <div>
           <span class="section-chip">${ar ? 'العمليات' : 'Operations'}</span>
           <h1 class="page-title">${ar ? 'الإشعارات' : 'Notifications'}</h1>
-          <p class="page-subtitle">${ar ? 'إرسال إعلانات للطلبة، إدارة الإشعارات التلقائية، ومراجعة السجل.' : 'Send announcements to students, manage automatic alerts, and review history.'}</p>
+          <p class="page-subtitle">${ar ? 'إرسال إعلانات للطلبة ومراجعة سجل الإشعارات.' : 'Send announcements to students and review notification history.'}</p>
         </div>
       </div>
 
-        <div class="two-col-asymmetric" style="align-items:stretch;">
-        <div class="panel" style="overflow-x:auto; overflow-y:auto; min-height:480px; max-height:calc(100vh - 200px); display:flex; flex-direction:column; justify-content:space-between;">
+      <div class="two-col-asymmetric" style="align-items:stretch;">
+        <div class="panel" style="margin-bottom:0; overflow-x:auto; overflow-y:auto; min-height:480px; max-height:calc(100vh - 200px); display:flex; flex-direction:column; justify-content:space-between;">
           <table class="data-table">
             <thead>
               <tr>
@@ -1225,50 +1227,30 @@ function renderPage(pageKey) {
           <p class="field-hint" style="margin-top:10px;">${ar ? 'حذف الإشعار بيشيله من عند الطلبة كمان.' : 'Deleting a notification removes it for students as well.'}</p>
         </div>
 
-        <div>
-          <div class="panel">
-            <h3 class="settings-card-title">${ar ? 'إرسال إعلان' : 'Send Announcement'}</h3>
-            <form class="notif-form" id="newNotifForm">
-              <div class="form-group">
-                <label for="notifTitle">${ar ? 'العنوان' : 'Title'}</label>
-                <input id="notifTitle" type="text" required placeholder="${ar ? 'عنوان الإعلان' : 'Announcement title'}" />
-              </div>
-              <div class="form-group">
-                <label for="notifMessage">${ar ? 'الرسالة' : 'Message'}</label>
-                <textarea id="notifMessage" rows="3" required placeholder="${ar ? 'نص الرسالة...' : 'Message body...'}"></textarea>
-              </div>
-              <div class="form-group">
-                <label for="notifAudience">${ar ? 'الجمهور' : 'Audience'}</label>
-                <select id="notifAudience">
-                  <option value="كل الطلبة">${ar ? 'كل الطلبة' : 'All Students'}</option>
-                  <option value="المستوى 1">${ar ? 'المستوى 1' : 'Level 1'}</option>
-                  <option value="المستوى 2">${ar ? 'المستوى 2' : 'Level 2'}</option>
-                  <option value="المستوى 3">${ar ? 'المستوى 3' : 'Level 3'}</option>
-                  <option value="المستوى 4">${ar ? 'المستوى 4' : 'Level 4'}</option>
-                </select>
-              </div>
-              <button type="submit" class="btn-primary">${ar ? 'إرسال' : 'Send'}</button>
-              <span id="notifStatusMsg" style="font-size:0.84rem; font-weight:700; color:var(--primary);"></span>
-            </form>
-          </div>
-
-          <div class="panel">
-            <h3 class="settings-card-title">${ar ? 'الإشعارات التلقائية' : 'Automatic Notifications'}</h3>
-            <div class="settings-stack">
-              <label class="inline-check-label">
-                <input type="checkbox" id="autoNotifNewProb" />
-                <span>${ar ? 'عند نشر مسألة جديدة' : 'When a new problem is published'}</span>
-              </label>
-              <label class="inline-check-label">
-                <input type="checkbox" id="autoNotifContestOpen" />
-                <span>${ar ? 'عند فتح مسابقة' : 'When a contest opens'}</span>
-              </label>
-              <label class="inline-check-label">
-                <input type="checkbox" id="autoNotifContestEnd" />
-                <span>${ar ? 'قبل انتهاء المسابقة بساعة' : '1 hour before contest ends'}</span>
-              </label>
+        <div class="panel" style="margin-bottom:0; min-height:480px; max-height:calc(100vh - 200px); display:flex; flex-direction:column;">
+          <h3 class="settings-card-title">${ar ? 'إرسال إعلان' : 'Send Announcement'}</h3>
+          <form class="notif-form" id="newNotifForm" style="flex:1; display:flex; flex-direction:column; gap:12px;">
+            <div class="form-group">
+              <label for="notifTitle">${ar ? 'العنوان' : 'Title'}</label>
+              <input id="notifTitle" type="text" required placeholder="${ar ? 'عنوان الإعلان' : 'Announcement title'}" />
             </div>
-          </div>
+            <div class="form-group" style="flex:1; display:flex; flex-direction:column;">
+              <label for="notifMessage">${ar ? 'الرسالة' : 'Message'}</label>
+              <textarea id="notifMessage" rows="5" required placeholder="${ar ? 'نص الرسالة...' : 'Message body...'}" style="flex:1; min-height:140px;"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="notifAudience">${ar ? 'الجمهور' : 'Audience'}</label>
+              <select id="notifAudience">
+                <option value="كل الطلبة">${ar ? 'كل الطلبة' : 'All Students'}</option>
+                <option value="المستوى 1">${ar ? 'المستوى 1' : 'Level 1'}</option>
+                <option value="المستوى 2">${ar ? 'المستوى 2' : 'Level 2'}</option>
+                <option value="المستوى 3">${ar ? 'المستوى 3' : 'Level 3'}</option>
+                <option value="المستوى 4">${ar ? 'المستوى 4' : 'Level 4'}</option>
+              </select>
+            </div>
+            <button type="submit" class="btn-primary">${ar ? 'إرسال' : 'Send'}</button>
+            <span id="notifStatusMsg" style="font-size:0.84rem; font-weight:700; color:var(--primary);"></span>
+          </form>
         </div>
       </div>
     `,
@@ -1604,25 +1586,62 @@ function bindPageEvents(pageKey) {
       const acSubsInPeriod = periodSubs.filter(s => s.verdict === 'AC');
       const acRatePct = periodSubs.length ? Math.round((acSubsInPeriod.length / periodSubs.length) * 100) : 0;
       const activeUsers = new Set(periodSubs.map(s => s.userId).filter(Boolean));
-      const zeroSubStudents = Math.max(0, students.length - activeUsers.size);
-      const passedQuizzes = periodQuizzes.filter(q => Number(q.scorePct ?? q.score ?? 0) >= 50).length;
-      const quizPassRatePct = periodQuizzes.length ? Math.round((passedQuizzes / periodQuizzes.length) * 100) : 0;
+      const zeroSubList = students.filter(s => !activeUsers.has(s.id));
 
       lastComputed = {
         attempts: periodSubs.length,
-        acRate: `${acRatePct}% (${acSubsInPeriod.length}/${periodSubs.length})`,
-        zeroSubs: zeroSubStudents,
-        quizPassRate: `${quizPassRatePct}% (${passedQuizzes}/${periodQuizzes.length})`
+        acRate: periodSubs.length ? `${acRatePct}% (${acSubsInPeriod.length} AC / ${periodSubs.length})` : '0%',
+        zeroSubs: zeroSubList.length
       };
 
       const elAttempts = document.getElementById('repPeriodAttempts');
       const elAcRate = document.getElementById('repPeriodAcRate');
       const elZeroSubs = document.getElementById('repPeriodZeroSubs');
-      const elQuizPass = document.getElementById('repPeriodQuizPassRate');
       if (elAttempts) elAttempts.textContent = String(lastComputed.attempts);
-      if (elAcRate) elAcRate.textContent = periodSubs.length ? `${acRatePct}% (${acSubsInPeriod.length}/${periodSubs.length})` : '0%';
-      if (elZeroSubs) elZeroSubs.textContent = String(lastComputed.zeroSubs);
-      if (elQuizPass) elQuizPass.textContent = periodQuizzes.length ? `${quizPassRatePct}% (${passedQuizzes}/${periodQuizzes.length})` : '0%';
+      if (elAcRate) elAcRate.textContent = periodSubs.length ? (ar ? `${acRatePct}% (${acSubsInPeriod.length} ناجحة من ${periodSubs.length})` : `${acRatePct}% (${acSubsInPeriod.length} AC of ${periodSubs.length})`) : '0%';
+      if (elZeroSubs) elZeroSubs.textContent = String(zeroSubList.length);
+
+      const zeroRow = document.getElementById('repZeroSubsRow');
+      if (zeroRow) {
+        zeroRow.onclick = () => {
+          const oldM = document.getElementById('zeroSubsModal');
+          if (oldM) oldM.remove();
+          const modal = document.createElement('div');
+          modal.id = 'zeroSubsModal';
+          modal.className = 'jc-modal-backdrop';
+          modal.innerHTML = `
+            <div class="jc-modal-card" style="max-width:520px; max-height:85vh; display:flex; flex-direction:column;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
+                <h3 class="settings-card-title" style="margin:0;">${ar ? `طلبة لم يسلموا أي كود (${zeroSubList.length})` : `Students with 0 Submissions (${zeroSubList.length})`}</h3>
+                <button type="button" class="btn-outline" id="closeZeroSubsBtn">${ar ? 'إغلاق' : 'Close'}</button>
+              </div>
+              <div class="rep-list-rows" style="overflow-y:auto; max-height:60vh;">
+                ${zeroSubList.length ? zeroSubList.map(st => `
+                  <div class="rep-kv-row zero-sub-stu-item" data-rank="${st.rank}" role="button" tabindex="0" style="cursor:pointer; padding:10px 8px; border-radius:8px;">
+                    <div>
+                      <strong style="color:var(--primary);">${escapeHtml(ar ? (st.nameAr || st.name) : (st.nameEn || st.name))}</strong>
+                      <div class="field-hint">${escapeHtml(st.email || '—')}${st.academicNumber ? ` • ${escapeHtml(st.academicNumber)}` : ''}</div>
+                    </div>
+                    <span class="pill-neutral">${ar ? `المستوى ${st.level || 1}` : `Level ${st.level || 1}`}</span>
+                  </div>
+                `).join('') : `<p class="field-hint rep-empty-center">${ar ? 'جميع الطلبة سلموا أكواداً في هذه الفترة.' : 'All students submitted code in this period.'}</p>`}
+              </div>
+            </div>
+          `;
+          document.body.appendChild(modal);
+          modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+          document.getElementById('closeZeroSubsBtn')?.addEventListener('click', () => modal.remove());
+          modal.querySelectorAll('.zero-sub-stu-item').forEach(row => {
+            const goStu = () => {
+              selectedStudentRank = Number(row.dataset.rank);
+              modal.remove();
+              setActiveNav('student-details');
+            };
+            row.addEventListener('click', goStu);
+            row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goStu(); } });
+          });
+        };
+      }
 
       const langWrap = document.getElementById('repLanguagesList');
       if (langWrap) {
@@ -1694,14 +1713,14 @@ function bindPageEvents(pageKey) {
         const probStats = {};
         periodSubs.forEach(s => {
           if (s.verdict === 'AC') return;
-          const pObj = problems.find(p => p.id === s.problemId || p.titleEn === s.problemTitle || p.titleAr === s.problemTitle);
-          const pid = pObj ? pObj.id : (s.problemId || s.problemTitle);
-          if (!pid) return;
+          const pObj = problems.find(p => p.id === s.problemId || (p.titleEn && p.titleEn === s.problemTitle) || (p.titleAr && p.titleAr === s.problemTitle));
+          if (!pObj) return;
+          const pid = pObj.id;
           if (!probStats[pid]) {
             probStats[pid] = {
-              title: pObj ? (ar ? (pObj.titleAr || pObj.titleEn) : (pObj.titleEn || pObj.titleAr)) : (s.problemTitle || pid),
-              topic: pObj ? (ar ? (pObj.topicAr || pObj.topicEn) : (pObj.topicEn || pObj.topicAr)) : '',
-              level: pObj ? pObj.level : '',
+              title: ar ? (pObj.titleAr || pObj.titleEn) : (pObj.titleEn || pObj.titleAr),
+              topic: ar ? (pObj.topicAr || pObj.topicEn) : (pObj.topicEn || pObj.topicAr),
+              level: pObj.level || '',
               fails: 0
             };
           }
@@ -1947,8 +1966,12 @@ function bindPageEvents(pageKey) {
 
           const topicsHtml = levelTopics.length
             ? levelTopics.map((t, idx) => {
-                const tTitle = ar ? (t.titleAr || t.name || t.titleEn || '') : (t.titleEn || t.name || t.titleAr || '');
-                const tProbs = allProblems.filter(p => p.topic === t.name || p.topic === t.titleEn || p.topicId === t.id);
+                const tTitle = ar ? (t.nameAr || t.titleAr || t.nameEn || t.titleEn || '') : (t.nameEn || t.titleEn || t.nameAr || t.titleAr || '');
+                const tProbs = allProblems.filter(p =>
+                  (p.topicId && p.topicId === t.id)
+                  || (p.topicEn && t.nameEn && p.topicEn === t.nameEn)
+                  || (p.topicAr && t.nameAr && p.topicAr === t.nameAr)
+                );
                 const solvedCount = tProbs.filter(p => acProblemIds.has(String(p.id)) || acProblemIds.has(String(p.titleEn || p.title || ''))).length;
                 const pct = tProbs.length ? Math.round((solvedCount / tProbs.length) * 100) : 0;
                 const mb = idx === levelTopics.length - 1 ? ' style="margin-bottom:0;"' : '';
@@ -1956,48 +1979,78 @@ function bindPageEvents(pageKey) {
               }).join('')
             : `<p class="page-subtitle">${ar ? 'لا توجد توبيكس في هذا المستوى بعد.' : 'No topics in this level yet.'}</p>`;
 
-          const lastQuiz = stuQuizzes[0];
-          const quizTypeLabel = lastQuiz
-            ? (lastQuiz.quizType === 'level_up'
-                ? (ar ? `انتقال للمستوى ${lastQuiz.targetLevel}` : `Level ${lastQuiz.targetLevel} Promotion Quiz`)
-                : (ar ? `تحديد مستوى ${lastQuiz.targetLevel}` : `Level ${lastQuiz.targetLevel} Placement Quiz`))
-            : '';
-          const lastQuizReport = lastQuiz
-            ? (ar ? (lastQuiz.aiReportAr || lastQuiz.aiReport || lastQuiz.report || '') : (lastQuiz.aiReportEn || lastQuiz.aiReport || lastQuiz.report || ''))
-            : '';
-          const quizHtml = lastQuiz
-            ? `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                   <span class="${Number(lastQuiz.scorePct ?? lastQuiz.score ?? 0) >= 50 ? 'pill-ok' : 'pill-danger'}">${Number(lastQuiz.scorePct ?? lastQuiz.score ?? 0)}%</span>
-                   <span class="pill-neutral">${escapeHtml(quizTypeLabel)}</span>
-                 </div>
-                 <button type="button" class="prob-action-link" id="openQuizDetailsModalBtn">${ar ? 'التفاصيل' : 'Details'}</button>
-               </div>
-               <p class="page-subtitle" style="line-height:1.7;">${escapeHtml(lastQuizReport || (ar ? 'تم تسجيل نتيجة الكويز.' : 'Quiz attempt recorded.'))}</p>`
+          const quizHtml = stuQuizzes.length
+            ? `<div class="rep-list-rows" style="max-height:220px; overflow-y:auto; padding-inline-end:4px;">
+                ${stuQuizzes.map((qz, idx) => {
+                  const qTypeLabel = qz.quizType === 'level_up'
+                    ? (ar ? `انتقال للمستوى ${qz.targetLevel}` : `Level ${qz.targetLevel} Promotion`)
+                    : (ar ? `تحديد مستوى ${qz.targetLevel}` : `Level ${qz.targetLevel} Placement`);
+                  const scoreVal = Number(qz.scorePct ?? qz.score ?? 0);
+                  return `
+                    <div class="rep-kv-row" style="gap:8px;">
+                      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <span class="${scoreVal >= 50 ? 'pill-ok' : 'pill-danger'}">${scoreVal}%</span>
+                        <span class="pill-neutral">${escapeHtml(qTypeLabel)}</span>
+                      </div>
+                      <button type="button" class="prob-action-link open-quiz-detail-btn" data-quiz-idx="${idx}">${ar ? 'التفاصيل' : 'Details'}</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>`
             : `<p class="page-subtitle">${ar ? 'لم يؤدِّ الطالب أي كويز بعد.' : 'No quiz attempts yet.'}</p>`;
 
-          const acSubs = stuSubs.filter(s => s.verdict === 'AC');
-          const seenPts = new Set();
+          const ptsHistory = Array.isArray(stu.pointsHistory) ? stu.pointsHistory : [];
           const ptsRows = [];
-          for (const s of acSubs) {
-            const key = String(s.problemId || s.problemTitle || '');
-            if (seenPts.has(key)) continue;
-            seenPts.add(key);
-            const pts = Number(s.points || 0);
-            if (pts > 0) {
-              ptsRows.push(`<div class="rep-kv-row"><span>${escapeHtml(s.problemTitle || key)}</span><span class="rep-pts">+${pts}</span></div>`);
+          if (ptsHistory.length) {
+            ptsHistory.forEach(item => {
+              const delta = Number(item.delta || 0);
+              if (!delta) return;
+              const label = ar ? (item.reasonAr || item.reasonEn || 'نقاط') : (item.reasonEn || item.reasonAr || 'Points');
+              const dtStr = item.createdAt ? new Date(item.createdAt).toLocaleDateString(ar ? 'ar-EG' : 'en-US', { month: 'short', day: 'numeric' }) : '';
+              const cls = delta > 0 ? 'rep-pts' : 'rep-err';
+              const signStr = delta > 0 ? `+${delta}` : `${delta}`;
+              ptsRows.push(`<div class="rep-kv-row"><div><span>${escapeHtml(label)}</span>${dtStr ? `<div class="field-hint">${escapeHtml(dtStr)}</div>` : ''}</div><span class="${cls}">${signStr}</span></div>`);
+            });
+          } else {
+            const acSubs = stuSubs.filter(s => s.verdict === 'AC');
+            const seenPts = new Set();
+            for (const s of acSubs) {
+              const pObj = allProblems.find(p => p.id === s.problemId || (p.titleEn && p.titleEn === s.problemTitle) || (p.titleAr && p.titleAr === s.problemTitle));
+              if (!pObj) continue;
+              const key = String(pObj.id);
+              if (seenPts.has(key)) continue;
+              seenPts.add(key);
+              const pts = Number(s.points || pObj.points || 100);
+              if (pts > 0) {
+                const pName = ar ? (pObj.titleAr || pObj.titleEn) : (pObj.titleEn || pObj.titleAr);
+                ptsRows.push(`<div class="rep-kv-row"><span>${escapeHtml(pName)}</span><span class="rep-pts">+${pts}</span></div>`);
+              }
             }
           }
           const pointsHtml = ptsRows.length
-            ? `<div class="rep-list-rows">${ptsRows.slice(0, 6).join('')}</div>`
+            ? `<div class="rep-list-rows" style="max-height:220px; overflow-y:auto; padding-inline-end:4px;">${ptsRows.join('')}</div>`
             : `<p class="page-subtitle">${ar ? 'لا توجد نقاط مسجلة بعد.' : 'No points recorded yet.'}</p>`;
 
-          const subsRowsHtml = stuSubs.length
-            ? stuSubs.slice(0, 15).map(s => {
+          const realStuSubs = stuSubs.map(s => {
+            const pObj = allProblems.find(p => p.id === s.problemId || (p.titleEn && p.titleEn === s.problemTitle) || (p.titleAr && p.titleAr === s.problemTitle));
+            return pObj ? { sub: s, prob: pObj } : null;
+          }).filter(Boolean);
+
+          const subsRowsHtml = realStuSubs.length
+            ? realStuSubs.slice(0, 20).map(({ sub: s, prob: pObj }) => {
                 const v = String(s.verdict || 'PENDING');
                 const cls = v === 'AC' ? 'pill-ok' : (v === 'WA' || v === 'CE' || v === 'RE' ? 'pill-danger' : 'pill-warn');
-                const timeStr = s.timeMs != null ? `${s.timeMs} ms` : '—';
-                return `<tr><td>${escapeHtml(s.problemTitle || s.problemId || '—')}</td><td>${escapeHtml(s.language || '—')}</td><td><span class="${cls}">${escapeHtml(v)}</span></td><td>${escapeHtml(timeStr)}</td></tr>`;
+                const pTitle = ar ? (pObj.titleAr || pObj.titleEn) : (pObj.titleEn || pObj.titleAr);
+                const tName = ar ? (pObj.topicAr || pObj.topicEn || '') : (pObj.topicEn || pObj.topicAr || '');
+                const metaStr = [pObj.level ? (ar ? `المستوى ${pObj.level}` : `Level ${pObj.level}`) : '', tName].filter(Boolean).join(' • ');
+                let dateStr = '—';
+                if (s.createdAt) {
+                  try {
+                    const d = new Date(s.createdAt);
+                    dateStr = d.toLocaleString(ar ? 'ar-EG' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                  } catch (_) { dateStr = String(s.createdAt).slice(0, 16); }
+                }
+                return `<tr><td><strong>${escapeHtml(pTitle)}</strong>${metaStr ? `<div class="field-hint">${escapeHtml(metaStr)}</div>` : ''}</td><td>${escapeHtml(s.language || '—')}</td><td><span class="${cls}">${escapeHtml(v)}</span></td><td>${escapeHtml(dateStr)}</td></tr>`;
               }).join('')
             : `<tr><td colspan="4" style="text-align:center; color:var(--muted);">${ar ? 'لا توجد محاولات مسجلة لهذا الطالب بعد.' : 'No submissions recorded for this student yet.'}</td></tr>`;
 
@@ -2009,7 +2062,7 @@ function bindPageEvents(pageKey) {
           </div>
 
           <div class="panel" style="margin-bottom:0;">
-            <h3 class="settings-card-title">${ar ? 'آخر نتيجة كويز' : 'Last Quiz Result'}</h3>
+            <h3 class="settings-card-title">${ar ? 'نتائج الكويزات' : 'Quiz Results'}</h3>
             ${quizHtml}
           </div>
 
@@ -2027,7 +2080,7 @@ function bindPageEvents(pageKey) {
                 <th>${ar ? 'المسألة' : 'Problem'}</th>
                 <th>${ar ? 'اللغة' : 'Language'}</th>
                 <th>${ar ? 'النتيجة' : 'Verdict'}</th>
-                <th>${ar ? 'الوقت' : 'Time'}</th>
+                <th>${ar ? 'التاريخ' : 'Date'}</th>
               </tr>
             </thead>
             <tbody>
@@ -2045,14 +2098,15 @@ function bindPageEvents(pageKey) {
       const disableBtn = document.getElementById('toggleDisableStudentBtn');
       const editStuForm = document.getElementById('adminEditStudentForm');
       const directTgForm = document.getElementById('adminDirectTgForm');
-      const openQuizBtn = document.getElementById('openQuizDetailsModalBtn');
 
-      if (openQuizBtn) {
+      root.querySelectorAll('.open-quiz-detail-btn').forEach(openQuizBtn => {
         openQuizBtn.addEventListener('click', () => {
           const stuEmail = String(stu.email || '').toLowerCase();
-          const latestQ = (window.__serverQuizAttempts || [])
+          const stuQuizList = (window.__serverQuizAttempts || [])
             .filter(q => (q.userId && q.userId === stu.id) || (stuEmail && String(q.userEmail || '').toLowerCase() === stuEmail))
-            .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0];
+            .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+          const idx = Number(openQuizBtn.dataset.quizIdx || 0);
+          const latestQ = stuQuizList[idx];
           if (!latestQ) return;
           const qTypeLbl = latestQ.quizType === 'level_up'
             ? (ar ? `كويز انتقال للمستوى ${latestQ.targetLevel}` : `Level ${latestQ.targetLevel} Promotion Quiz`)
@@ -2143,7 +2197,7 @@ function bindPageEvents(pageKey) {
             }
           });
         });
-      }
+      });
 
       if (directTgForm) {
         directTgForm.addEventListener('submit', async (e) => {

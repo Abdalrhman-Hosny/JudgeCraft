@@ -394,7 +394,8 @@ function sanitizeUser(u) {
     lastLoginAr: u.lastLoginAr || 'اليوم',
     lastLoginEn: u.lastLoginEn || 'Today',
     forceChange: !!u.forceChange,
-    solvedProblemIds: u.solvedProblemIds || []
+    solvedProblemIds: u.solvedProblemIds || [],
+    pointsHistory: Array.isArray(u.pointsHistory) ? u.pointsHistory : []
   };
 }
 
@@ -1495,8 +1496,18 @@ function buildContestStandings(db, contest) {
       if (result.verdict === 'AC' && !body.contestId) {
         activeStudent.solvedProblemIds = activeStudent.solvedProblemIds || [];
         if (!activeStudent.solvedProblemIds.includes(problem.id)) {
+          const earnedPts = Number(problem.points) || 100;
           activeStudent.solvedProblemIds.push(problem.id);
-          activeStudent.points = (Number(activeStudent.points) || 0) + (Number(problem.points) || 100);
+          activeStudent.points = (Number(activeStudent.points) || 0) + earnedPts;
+          sub.points = earnedPts;
+          activeStudent.pointsHistory = Array.isArray(activeStudent.pointsHistory) ? activeStudent.pointsHistory : [];
+          activeStudent.pointsHistory.unshift({
+            id: 'pt-' + Date.now(),
+            reasonAr: problem.titleAr || problem.titleEn || 'حل مسألة',
+            reasonEn: problem.titleEn || problem.titleAr || 'Problem Solved',
+            delta: earnedPts,
+            createdAt: new Date().toISOString()
+          });
           problem.solved = (Number(problem.solved) || 0) + 1;
         }
       }
@@ -1964,7 +1975,20 @@ function buildContestStandings(db, contest) {
         stu.academicNumber = String(body.academicNumber || '').trim();
       }
       if (body.points !== undefined && body.points !== '' && !Number.isNaN(Number(body.points))) {
-        stu.points = Math.max(0, Math.round(Number(body.points)));
+        const oldPoints = Number(stu.points) || 0;
+        const nextPoints = Math.max(0, Math.round(Number(body.points)));
+        const delta = nextPoints - oldPoints;
+        stu.points = nextPoints;
+        if (delta !== 0) {
+          stu.pointsHistory = Array.isArray(stu.pointsHistory) ? stu.pointsHistory : [];
+          stu.pointsHistory.unshift({
+            id: 'pt-' + Date.now(),
+            reasonAr: 'تعديل من الإدارة',
+            reasonEn: 'Admin adjustment',
+            delta,
+            createdAt: new Date().toISOString()
+          });
+        }
       }
       if (body.level !== undefined) stu.level = Math.max(1, Math.min(4, Number(body.level) || 1));
       if (body.status !== undefined) stu.status = body.status === 'disabled' ? 'disabled' : 'active';
@@ -2024,7 +2048,7 @@ function buildContestStandings(db, contest) {
       if (idx > -1) db.problems[idx] = { ...db.problems[idx], ...prob };
       else db.problems.unshift(prob);
       addAudit(db, activeAdmin?.email, `حفظ/نشر المسألة: ${prob.titleAr}`);
-      if (prob.status === 'published' && db.notifSettings?.onNewProblem) {
+      if (prob.status === 'published' && db.notifSettings?.onNewProblem !== false) {
         const probName = prob.titleEn || prob.titleAr || 'New Problem';
         const topicEn = prob.topicEn || prob.topicAr || 'General';
         const autoNtf = {
