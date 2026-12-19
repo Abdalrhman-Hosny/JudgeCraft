@@ -3531,10 +3531,16 @@ function bindPageEvents(pageKey) {
               label: r[5] || 'اختبار'
             });
           }
+          let importedCount = 0;
+          let matchedProbs = 0;
           probs.forEach(p => {
-            if (byCode[p.code] && byCode[p.code].length) {
-              p.testCases = byCode[p.code];
+            const key = String(p.code || '').trim().toUpperCase();
+            const found = byCode[p.code] || Object.entries(byCode).find(([k]) => k.toUpperCase() === key)?.[1];
+            if (found && found.length) {
+              p.testCases = found;
               p.hasTests = true;
+              importedCount += found.length;
+              matchedProbs++;
             }
           });
           contest.problems = probs;
@@ -3542,14 +3548,25 @@ function bindPageEvents(pageKey) {
           setContestsStore(contests);
           renderTCCards();
           const msg = document.getElementById('tcSaveMsg');
-          if (msg) msg.textContent = ar ? 'تم استيراد الـ Test Cases من ملف Excel بنجاح.' : 'Test cases imported from Excel successfully.';
+          if (msg) {
+            msg.textContent = ar
+              ? `تم استيراد ${importedCount} test case لـ ${matchedProbs} مسألة بنجاح.`
+              : `Imported ${importedCount} test cases for ${matchedProbs} problems successfully.`;
+          }
         };
         reader.readAsText(tcUpExcel.files[0], 'UTF-8');
       });
     }
 
     function renderTCCards() {
-      grid.innerHTML = probs.map((p, idx) => `
+      grid.innerHTML = probs.map((p, idx) => {
+        const tcs = Array.isArray(p.testCases) ? p.testCases : [];
+        const visCount = tcs.filter(tc => tc.visible).length;
+        const hidCount = tcs.length - visCount;
+        const tcStatusTxt = tcs.length
+          ? (ar ? `${tcs.length} Test Cases (${visCount} ظاهر • ${hidCount} مخفي)` : `${tcs.length} Test Cases (${visCount} visible • ${hidCount} hidden)`)
+          : (p.hasTests ? (ar ? 'تم رفع .in و .out' : '.in and .out uploaded') : 'in. و out.');
+        return `
         <article class="panel tc-problem-card" data-idx="${idx}">
           <div>
             <h3 class="settings-card-title" style="margin-bottom:2px;">${escapeHtml(p.code)}: ${escapeHtml(p.title)}</h3>
@@ -3565,7 +3582,7 @@ function bindPageEvents(pageKey) {
           <label class="dropzone-box" for="tcFiles_${idx}">
             <input type="file" id="tcFiles_${idx}" class="tc-files-input" data-idx="${idx}" multiple accept=".in,.out,.txt" />
             <strong>${ar ? 'ملفات الـ Test cases' : 'Test Cases Files'}</strong>
-            <span>${p.hasTests ? (ar ? 'تم رفع .in و .out' : '.in and .out uploaded') : 'in. و out.'}</span>
+            <span>${escapeHtml(tcStatusTxt)}</span>
           </label>
 
           <div class="form-group">
@@ -3585,11 +3602,56 @@ function bindPageEvents(pageKey) {
             </div>
           ` : ''}
 
-          <div>
-            <span class="${p.hasTests ? 'pill-ok' : 'pill-warn'}">${p.hasTests ? (ar ? 'جاهزة' : 'Ready') : (ar ? 'ناقصة' : 'Incomplete')}</span>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <span class="${p.hasTests ? 'pill-ok' : 'pill-warn'}">${p.hasTests ? (ar ? `جاهزة (${tcs.length || 1})` : `Ready (${tcs.length || 1})`) : (ar ? 'ناقصة' : 'Incomplete')}</span>
+            ${tcs.length ? `<button type="button" class="prob-action-link preview-tc-btn" data-idx="${idx}">${ar ? 'معاينة الاختبارات' : 'Preview Tests'}</button>` : ''}
           </div>
-        </article>
-      `).join('');
+        </article>`;
+      }).join('');
+
+      grid.querySelectorAll('.preview-tc-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = probs[Number(btn.dataset.idx)];
+          if (!p) return;
+          const tcs = Array.isArray(p.testCases) ? p.testCases : [];
+          const oldM = document.getElementById('tcPreviewModal');
+          if (oldM) oldM.remove();
+          const modal = document.createElement('div');
+          modal.id = 'tcPreviewModal';
+          modal.className = 'jc-modal-backdrop';
+          modal.innerHTML = `
+            <div class="jc-modal-card" style="max-width:640px; max-height:88vh; overflow-y:auto;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
+                <h3 class="settings-card-title" style="margin:0;">${escapeHtml(p.code)}: ${escapeHtml(p.title)} (${tcs.length} ${ar ? 'اختبار' : 'Tests'})</h3>
+                <button type="button" class="btn-outline" id="closeTcPreviewBtn">${ar ? 'إغلاق' : 'Close'}</button>
+              </div>
+              <div class="settings-stack">
+                ${tcs.map((tc, i) => `
+                  <div style="padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-soft);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                      <strong>#${tc.index || i + 1} — ${escapeHtml(tc.label || '')}</strong>
+                      <span class="${tc.visible ? 'pill-ok' : 'pill-neutral'}">${tc.visible ? (ar ? 'ظاهر (Sample)' : 'Visible') : (ar ? 'مخفي (Hidden)' : 'Hidden')}</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                      <div>
+                        <div class="field-hint" style="margin-bottom:2px;">Input</div>
+                        <pre style="margin:0; padding:6px 8px; border-radius:6px; background:var(--surface); border:1px solid var(--border); font-size:0.78rem; white-space:pre-wrap; direction:ltr;">${escapeHtml(tc.input || '')}</pre>
+                      </div>
+                      <div>
+                        <div class="field-hint" style="margin-bottom:2px;">Expected Output</div>
+                        <pre style="margin:0; padding:6px 8px; border-radius:6px; background:var(--surface); border:1px solid var(--border); font-size:0.78rem; white-space:pre-wrap; direction:ltr;">${escapeHtml(tc.expected || '')}</pre>
+                      </div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+          document.body.appendChild(modal);
+          modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+          document.getElementById('closeTcPreviewBtn')?.addEventListener('click', () => modal.remove());
+        });
+      });
 
       grid.querySelectorAll('.tc-img-input').forEach(inp => {
         inp.addEventListener('change', () => {
