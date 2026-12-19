@@ -4119,19 +4119,6 @@ function bindPageEvents(pageKey) {
           contest.questions = questionsState;
           setContestsStore(contests);
           renderDetails();
-
-    window.__onAdminContestQuestionSse = (payload) => {
-      if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
-      const q = payload.question;
-      if (!questionsState.some(x => x.id === q.id)) {
-        questionsState.unshift(q);
-        contest.questions = questionsState;
-        if (!activeReplyQId) activeReplyQId = q.id;
-        renderDetails();
-      }
-    };
-
-    if (!window.__adminSseBound) {
           const rm = document.getElementById('cdReplyMsg');
           if (rm) rm.textContent = ar ? 'تم إرسال الرد بنجاح.' : 'Reply sent.';
         }
