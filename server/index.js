@@ -591,14 +591,22 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 503, { error: 'Too many active event streams' });
     }
     res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
       ...SECURITY_HEADERS
     });
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
     res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
+    const keepAlive = setInterval(() => {
+      try { res.write(': keepalive\n\n'); } catch (_) {}
+    }, 20000);
     sseClients.add(res);
-    req.on('close', () => sseClients.delete(res));
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      sseClients.delete(res);
+    });
     return;
   }
 

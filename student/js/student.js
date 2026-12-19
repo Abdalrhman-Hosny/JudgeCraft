@@ -2082,12 +2082,46 @@ try {
       const q = payload.question;
       if (!q) return;
       if (q.audience === 'all' || (state.userId && q.userId === state.userId)) {
+        if (!window.__seenJudgeReplyIds) window.__seenJudgeReplyIds = new Set();
+        if (q.id && window.__seenJudgeReplyIds.has(q.id)) return;
+        if (q.id) window.__seenJudgeReplyIds.add(q.id);
         showJudgeReplyModal(q);
         if (currentPage === 'contest-live') renderStudentPage('contest-live');
       }
     } catch (_) {}
   });
 } catch (_) {}
+
+window.__seenJudgeReplyIds = window.__seenJudgeReplyIds || null;
+async function pollJudgeRepliesFallback() {
+  if (!state.userId) return;
+  try {
+    const data = await apiFetch('/api/v1/contests');
+    const allContests = Array.isArray(data?.contests) ? data.contests : [];
+    const relevant = [];
+    for (const c of allContests) {
+      for (const q of (c.questions || [])) {
+        if (q && q.id && q.answered && (q.audience === 'all' || q.userId === state.userId)) {
+          relevant.push(q);
+        }
+      }
+    }
+    if (!window.__seenJudgeReplyIds) {
+      window.__seenJudgeReplyIds = new Set(relevant.map(q => q.id));
+      return;
+    }
+    for (const q of relevant) {
+      if (!window.__seenJudgeReplyIds.has(q.id)) {
+        window.__seenJudgeReplyIds.add(q.id);
+        showJudgeReplyModal(q);
+        if (currentPage === 'contest-live') renderStudentPage('contest-live');
+      }
+    }
+  } catch (_) {}
+}
+if (window.__judgeReplyPollTimer) clearInterval(window.__judgeReplyPollTimer);
+window.__judgeReplyPollTimer = setInterval(pollJudgeRepliesFallback, 4000);
+setTimeout(pollJudgeRepliesFallback, 1500);
 
 function showJudgeReplyModal(q) {
   const ar = currentLang === 'ar';
@@ -2097,6 +2131,7 @@ function showJudgeReplyModal(q) {
   const modal = document.createElement('div');
   modal.id = 'judgeReplyPopupModal';
   modal.className = 'jc-modal-backdrop';
+  modal.style.zIndex = '9999';
   modal.innerHTML = `
     <div class="jc-modal-card" style="max-width:480px; border-top:4px solid var(--primary);">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
