@@ -2357,7 +2357,7 @@ function bindPageEvents(pageKey) {
       });
     }
 
-    [levelSel, sourceSel, statusSel].forEach(el => {
+    [levelSel, statusSel].forEach(el => {
       if (el) el.addEventListener('change', renderProblemsRows);
     });
     if (searchInput) searchInput.addEventListener('input', renderProblemsRows);
@@ -5093,7 +5093,7 @@ navItems.forEach(item => {
 });
 
 applyTheme();
-applyLanguage();
+try { applyLanguage(); } catch (_) {}
 
 if (!standalonePage) {
   window.addEventListener('popstate', (e) => {
@@ -5101,9 +5101,9 @@ if (!standalonePage) {
     setActiveNav(target, { pushHistory: false });
   });
   const initHash = window.location.hash.replace('#', '');
-  setActiveNav(initHash || currentPage, { pushHistory: false });
+  try { setActiveNav(initHash || currentPage, { pushHistory: false }); } catch (_) {}
 } else {
-  setActiveNav(currentPage, { pushHistory: false });
+  try { setActiveNav(currentPage, { pushHistory: false }); } catch (_) {}
 }
 
 let __hydratingFromServer = false;
