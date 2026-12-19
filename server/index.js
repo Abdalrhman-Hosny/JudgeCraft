@@ -1665,10 +1665,15 @@ function buildContestStandings(db, contest) {
           else myProblemStatus[pr.code] = 'new';
         }
         const mySolved = Object.values(myProblemStatus).filter(v => v === 'solved').length;
+        const isReg = (c.registeredUserIds || []).includes(activeStudent?.id);
+        const visibleQuestions = isReg
+          ? (c.questions || []).filter(q => q.audience === 'all' || (activeStudent && q.userId === activeStudent.id))
+          : [];
         return {
           ...c,
+          questions: visibleQuestions,
           status: effectiveStatus,
-          isRegistered: (c.registeredUserIds || []).includes(activeStudent?.id),
+          isRegistered: isReg,
           canCancel,
           myProblemStatus,
           mySolved,
@@ -1738,6 +1743,9 @@ function buildContestStandings(db, contest) {
       const cid = decodeURIComponent(cntQSyncMatch[1]);
       const contest = (db.contests || []).find(c => c.id === cid);
       if (!contest) return sendJson(res, 404, { error: 'Contest not found' });
+      if (!activeAdmin && (!activeStudent || !(contest.registeredUserIds || []).includes(activeStudent.id))) {
+        return sendJson(res, 200, { questions: [] });
+      }
       const list = activeAdmin
         ? (contest.questions || [])
         : (contest.questions || []).filter(q => q.audience === 'all' || (activeStudent && q.userId === activeStudent.id));
@@ -2082,9 +2090,39 @@ function buildContestStandings(db, contest) {
         q.answered = true;
         q.repliedAt = new Date().toISOString();
         writeLocalDb(db);
-        broadcastEvent('contest-reply', { contestId: cnt.id, question: q });
+        broadcastEvent('contest-reply', { contestId: cnt.id, registeredUserIds: cnt.registeredUserIds || [], question: q });
       }
       return sendJson(res, 200, { ok: true, question: q });
+    }
+
+    const adminCntAnnounce = pathname.match(/^\/api\/v1\/admin\/contests\/([^/]+)\/announce$/);
+    if (adminCntAnnounce && req.method === 'POST') {
+      const body = await readBody(req);
+      const cnt = (db.contests || []).find(c => c.id === adminCntAnnounce[1]);
+      if (!cnt) return sendJson(res, 404, { error: 'Contest not found' });
+      const msg = String(body.message || '').trim();
+      if (!msg) return sendJson(res, 400, { error: 'يرجى كتابة التعليق.' });
+      const probCode = String(body.problem || 'General');
+      const probObj = (cnt.problems || []).find(p => p.code === probCode);
+      const q = {
+        id: 'cq-' + Date.now(),
+        userId: null,
+        student: 'إدارة المسابقة',
+        problem: probCode,
+        problemTitle: probObj ? probObj.title : '',
+        question: '',
+        isAnnouncement: true,
+        answered: true,
+        reply: msg,
+        audience: 'all',
+        createdAt: new Date().toISOString(),
+        repliedAt: new Date().toISOString()
+      };
+      cnt.questions = cnt.questions || [];
+      cnt.questions.unshift(q);
+      writeLocalDb(db);
+      broadcastEvent('contest-reply', { contestId: cnt.id, registeredUserIds: cnt.registeredUserIds || [], question: q });
+      return sendJson(res, 201, { ok: true, question: q });
     }
 
     if (pathname === '/api/v1/admin/notifications' && req.method === 'POST') {

@@ -4000,6 +4000,31 @@ function bindPageEvents(pageKey) {
               </form>
             `;
           })()}
+
+          ${!isEnded ? `
+            <div style="margin-top:18px; padding-top:16px; border-top:1px dashed var(--border);">
+              <h4 style="margin:0 0 10px; font-size:0.95rem;">${ar ? 'إرسال تعليق / تنويه عام لكل المشاركين (بدون سؤال)' : 'Send General Comment / Announcement to All Participants'}</h4>
+              <form id="cdAnnounceForm" class="settings-stack">
+                <div class="form-grid" style="align-items:end;">
+                  <div class="form-group">
+                    <label for="cdAnnounceProb">${ar ? 'المسألة (اختياري)' : 'Problem (Optional)'}</label>
+                    <select id="cdAnnounceProb">
+                      <option value="General">${ar ? 'عام للمسابقة' : 'General (All Problems)'}</option>
+                      ${probs.map(pr => `<option value="${escapeHtml(pr.code)}">${escapeHtml(pr.code)}: ${escapeHtml(pr.title)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="cdAnnounceText">${ar ? 'نص التعليق' : 'Comment / Announcement'}</label>
+                    <input id="cdAnnounceText" type="text" required placeholder="${ar ? 'مثال: تنويه بخصوص المسألة B...' : 'e.g., Clarification for problem B...'}" />
+                  </div>
+                </div>
+                <div style="display:flex; gap:10px; align-items:center;">
+                  <button type="submit" class="btn-primary">${ar ? 'إرسال لكل المشاركين' : 'Send to All Participants'}</button>
+                  <span id="cdAnnounceMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
+                </div>
+              </form>
+            </div>
+          ` : ''}
         </div>
       `;
 
@@ -4199,6 +4224,24 @@ function bindPageEvents(pageKey) {
       } catch (_) {}
     }
         });
+      });
+      document.getElementById('cdAnnounceForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const prob = document.getElementById('cdAnnounceProb')?.value || 'General';
+        const msgTxt = (document.getElementById('cdAnnounceText')?.value || '').trim();
+        if (!msgTxt) return;
+        const res = await apiJson(`/api/v1/admin/contests/${encodeURIComponent(contest.id)}/announce`, {
+          method: 'POST',
+          body: JSON.stringify({ problem: prob, message: msgTxt })
+        });
+        if (res && res.ok && res.question) {
+          questionsState.unshift(res.question);
+          contest.questions = questionsState;
+          setContestsStore(contests);
+          renderDetails();
+          const am = document.getElementById('cdAnnounceMsg');
+          if (am) am.textContent = ar ? 'تم إرسال التعليق العام لجميع المشاركين ✓' : 'Announcement sent to all participants ✓';
+        }
       });
       document.getElementById('cdReplyForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();

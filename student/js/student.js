@@ -1576,7 +1576,7 @@ async function renderStudentPage(pageKey) {
           </div>
         `}
 
-        ${(!activeProb && !state.contestScoreboardView) ? (() => {
+        ${(contest.isRegistered && !activeProb && !state.contestScoreboardView) ? (() => {
           const myQs = (contest.questions || []).filter(q => !state.userId || q.userId === state.userId || q.audience === 'all');
           return `
             <div class="panel">
@@ -1588,15 +1588,17 @@ async function renderStudentPage(pageKey) {
                 <div class="settings-stack">
                   ${myQs.map(q => {
                     const pObj = probs.find(pr => pr.code === q.problem);
-                    const pLabel = `${q.problem}${pObj ? `: ${pObj.title}` : (q.problemTitle ? `: ${q.problemTitle}` : '')}`;
+                    const pLabel = q.problem === 'General'
+                      ? (ar ? 'تنويه عام من الحكم' : 'General Judge Announcement')
+                      : `${q.problem}${pObj ? `: ${pObj.title}` : (q.problemTitle ? `: ${q.problemTitle}` : '')}`;
                     return `
                       <div style="padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--surface-soft);">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
                           <strong>${escapeHtml(pLabel)}</strong>
-                          <span class="${q.answered ? 'pill-ok' : 'pill-warn'}">${q.answered ? (ar ? 'تم الرد' : 'Answered') : (ar ? 'بانتظار الرد' : 'Pending')}</span>
+                          <span class="${q.answered ? 'pill-ok' : 'pill-warn'}">${q.isAnnouncement ? (ar ? 'تنويه عام' : 'Announcement') : (q.answered ? (ar ? 'تم الرد' : 'Answered') : (ar ? 'بانتظار الرد' : 'Pending'))}</span>
                         </div>
-                        <p style="margin:0 0 6px; font-weight:600;">${ar ? 'السؤال:' : 'Q:'} ${escapeHtml(q.question)}</p>
-                        ${q.answered ? `<p style="margin:0; color:var(--primary); font-weight:700; padding-top:6px; border-top:1px dashed var(--border);">${ar ? 'رد الحكم:' : 'Judge Reply:'} ${escapeHtml(q.reply)}</p>` : ''}
+                        ${q.question ? `<p style="margin:0 0 6px; font-weight:600;">${ar ? 'السؤال:' : 'Q:'} ${escapeHtml(q.question)}</p>` : ''}
+                        ${q.answered ? `<p style="margin:0; color:var(--primary); font-weight:700; ${q.question ? 'padding-top:6px; border-top:1px dashed var(--border);' : ''}">${q.isAnnouncement ? (ar ? 'التعليق:' : 'Note:') : (ar ? 'رد الحكم:' : 'Judge Reply:')} ${escapeHtml(q.reply)}</p>` : ''}
                       </div>
                     `;
                   }).join('')}
@@ -1606,7 +1608,7 @@ async function renderStudentPage(pageKey) {
           `;
         })() : ''}
 
-        ${(activeProb && !state.contestScoreboardView) ? `
+        ${(contest.isRegistered && activeProb && !state.contestScoreboardView) ? `
           <div class="panel">
             <h3 class="settings-card-title">${isContestEnded ? (ar ? 'ردود الحكم' : 'Judge Replies') : (ar ? 'اسأل الحكم' : 'Ask the Judge')}</h3>
             ${!isContestEnded ? `
@@ -1626,9 +1628,9 @@ async function renderStudentPage(pageKey) {
 
             <h4 style="margin-bottom:8px;">${ar ? 'ردود الحكم' : 'Judge Replies'}</h4>
             ` : ''}
-            ${(contest.questions || []).map(q => `
+            ${(contest.questions || []).filter(q => !state.userId || q.userId === state.userId || q.audience === 'all').map(q => `
               <div class="resource-row">
-                <span><strong>${escapeHtml(q.problem)}:</strong> ${escapeHtml(q.question)}</span>
+                <span><strong>${escapeHtml(q.problem === 'General' ? (ar ? 'عام' : 'General') : q.problem)}:</strong> ${escapeHtml(q.question || (ar ? 'تنويه من الحكم' : 'Judge Note'))}</span>
                 <span class="${q.answered ? 'pill-ok' : 'pill-warn'}">${q.answered ? `${ar ? 'الرد:' : 'Reply:'} ${escapeHtml(q.reply)}` : (ar ? 'بانتظار الرد' : 'Pending')}</span>
               </div>
             `).join('') || `<p class="field-hint">${ar ? 'لا توجد أسئلة بعد.' : 'No questions yet.'}</p>`}
@@ -2168,6 +2170,7 @@ try {
       const payload = JSON.parse(e.data || '{}');
       const q = payload.question;
       if (!q) return;
+      if (Array.isArray(payload.registeredUserIds) && state.userId && !payload.registeredUserIds.includes(state.userId)) return;
       if (q.audience === 'all' || (state.userId && q.userId === state.userId)) {
         if (!window.__seenJudgeReplyIds) window.__seenJudgeReplyIds = new Set();
         if (q.id && window.__seenJudgeReplyIds.has(q.id)) return;
@@ -2183,7 +2186,9 @@ function showJudgeReplyModal(q) {
   const ar = currentLang === 'ar';
   const old = document.getElementById('judgeReplyPopupModal');
   if (old) old.remove();
-  const probLabel = `${q.problem || ''}${q.problemTitle ? `: ${q.problemTitle}` : ''}`;
+  const probLabel = q.problem === 'General'
+    ? (ar ? 'تنويه عام' : 'General')
+    : `${q.problem || ''}${q.problemTitle ? `: ${q.problemTitle}` : ''}`;
   const modal = document.createElement('div');
   modal.id = 'judgeReplyPopupModal';
   modal.className = 'jc-modal-backdrop';
@@ -2191,15 +2196,17 @@ function showJudgeReplyModal(q) {
   modal.innerHTML = `
     <div class="jc-modal-card" style="max-width:480px; border-top:4px solid var(--primary);">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <span class="pill-ok">${ar ? 'رد جديد من الحكم' : 'New Judge Reply'}</span>
+        <span class="pill-ok">${q.isAnnouncement ? (ar ? 'تنويه من الحكم' : 'Judge Announcement') : (ar ? 'رد جديد من الحكم' : 'New Judge Reply')}</span>
         <span class="pill-neutral" dir="ltr">${escapeHtml(probLabel)}</span>
       </div>
-      <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px;">
-        <div class="field-hint" style="margin-bottom:4px;">${ar ? 'سؤالك:' : 'Your Question:'}</div>
-        <p style="margin:0; font-weight:600; line-height:1.6;">${escapeHtml(q.question || '')}</p>
-      </div>
+      ${q.question ? `
+        <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px;">
+          <div class="field-hint" style="margin-bottom:4px;">${ar ? 'سؤالك:' : 'Your Question:'}</div>
+          <p style="margin:0; font-weight:600; line-height:1.6;">${escapeHtml(q.question)}</p>
+        </div>
+      ` : ''}
       <div style="background:var(--primary-soft); border:1px solid var(--primary); border-radius:10px; padding:12px; margin-bottom:16px;">
-        <div class="field-hint" style="color:var(--primary); font-weight:700; margin-bottom:4px;">${ar ? 'رد الحكم:' : 'Judge Reply:'}</div>
+        <div class="field-hint" style="color:var(--primary); font-weight:700; margin-bottom:4px;">${q.isAnnouncement ? (ar ? 'التعليق:' : 'Message:') : (ar ? 'رد الحكم:' : 'Judge Reply:')}</div>
         <p style="margin:0; font-weight:700; line-height:1.6;">${escapeHtml(q.reply || '')}</p>
       </div>
       <div style="display:flex; justify-content:flex-end;">
