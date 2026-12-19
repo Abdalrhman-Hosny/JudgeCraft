@@ -2484,3 +2484,61 @@ window.addEventListener('pageshow', async (e) => {
     if (!r.ok) window.location.replace('/login-page/index.html');
   } catch (_) {}
 });
+
+(function initStudentSlidingIdleSession() {
+  if (window.location.protocol === 'file:') return;
+  let lastActiveAt = Date.now();
+  let lastHeartbeatAt = Date.now();
+  let sessionMins = 60;
+  fetch('/api/v1/auth/me', { credentials: 'include' })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => { if (d && d.sessionMinutes) sessionMins = Math.max(5, Number(d.sessionMinutes) || 60); })
+    .catch(() => {});
+  const getTimeoutMs = () => sessionMins * 60 * 1000;
+  const forceLogout = async () => {
+    try { await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' }); } catch (_) {}
+    window.location.replace('/login-page/index.html');
+  };
+  const markActive = () => {
+    if (document.hidden) return;
+    const now = Date.now();
+    if (now - lastActiveAt >= getTimeoutMs()) {
+      forceLogout();
+      return;
+    }
+    lastActiveAt = now;
+    if (now - lastHeartbeatAt >= 60000) {
+      lastHeartbeatAt = now;
+      fetch('/api/v1/auth/me', { credentials: 'include' })
+        .then(r => r.ok ? r.json() : (r.status === 401 ? (window.location.replace('/login-page/index.html'), null) : null))
+        .then(d => { if (d && d.sessionMinutes) sessionMins = Math.max(5, Number(d.sessionMinutes) || 60); })
+        .catch(() => {});
+    }
+  };
+  ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(ev => {
+    window.addEventListener(ev, markActive, { passive: true });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      if (Date.now() - lastActiveAt >= getTimeoutMs()) {
+        forceLogout();
+      } else {
+        lastActiveAt = Date.now();
+        lastHeartbeatAt = Date.now();
+        fetch('/api/v1/auth/me', { credentials: 'include' })
+          .then(r => r.ok ? r.json() : (r.status === 401 ? (window.location.replace('/login-page/index.html'), null) : null))
+          .then(d => { if (d && d.sessionMinutes) sessionMins = Math.max(5, Number(d.sessionMinutes) || 60); })
+          .catch(() => {});
+      }
+    }
+  });
+  window.addEventListener('focus', () => {
+    if (!document.hidden) {
+      if (Date.now() - lastActiveAt >= getTimeoutMs()) {
+        forceLogout();
+      } else {
+        lastActiveAt = Date.now();
+      }
+    }
+  });
+})();

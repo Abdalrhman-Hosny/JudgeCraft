@@ -794,38 +794,6 @@ function renderPage(pageKey) {
           </div>
 
           <div class="panel">
-            <h3 class="settings-card-title">${ar ? 'الـ Validator (اختياري)' : 'Validator (Optional)'}</h3>
-            <label class="dropzone-box" for="problemValidatorFile" style="margin-bottom:10px;">
-              <input id="problemValidatorFile" type="file" accept=".cpp,.py,.java,.c,.txt" />
-              <strong>${ar ? 'ارفع كود الـ Validator' : 'Upload Validator Code'}</strong>
-              <span id="validatorFileStatus">${ar ? 'يتأكد إن كل ملف .in ملتزم بالقيود (مثلاً 1 ≤ n ≤ 10^6)' : 'Verifies each .in file meets constraints'}</span>
-            </label>
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span>${ar ? 'كل الملفات' : 'All files'}</span>
-              <span class="pill-ok">${ar ? 'ملتزمة بالقيود' : 'Valid'}</span>
-            </div>
-          </div>
-
-          <div class="panel">
-            <h3 class="settings-card-title">${ar ? 'طريقة المقارنة' : 'Comparison Method'}</h3>
-            <div class="form-group" style="margin-bottom:10px;">
-              <select id="matchModeSelect">
-                <option value="trim" selected>${ar ? 'تجاهل المسافات' : 'Ignore Whitespace'}</option>
-                <option value="strict">${ar ? 'مطابقة دقيقة (حرف بحرف)' : 'Strict Exact Match'}</option>
-                <option value="checker">${ar ? 'Checker مخصص' : 'Custom Checker'}</option>
-              </select>
-              <small class="field-hint">${ar ? 'لو اخترت Checker مخصص، بيظهر خانة الكود' : 'When Custom Checker is selected, the code box appears'}</small>
-            </div>
-            <div id="problemCheckerWrap">
-              <div class="form-group">
-                <label for="problemCheckerCode">${ar ? 'كود الـ Checker' : 'Checker Code'}</label>
-                <textarea id="problemCheckerCode" rows="4" placeholder="${ar ? 'اكتب كود الـ Checker هنا...' : 'Write Checker code here...'}"></textarea>
-                <small class="field-hint">${ar ? 'الـ Checker برنامج صغير بياخد ملف المدخلات وناتج الطالب والناتج الصحيح، وبيرجّع صح أو غلط. هو مش بيقرأ كود الطالب، بيفحص الناتج بس.' : 'A Checker compares input, student output, and expected output and returns pass/fail.'}</small>
-              </div>
-            </div>
-          </div>
-
-          <div class="panel">
             <div style="display:flex; flex-direction:column; gap:10px;">
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" class="btn-outline" id="saveProblemDraftBtn" style="flex:1;">${ar ? 'حفظ كمسودة' : 'Save Draft'}</button>
@@ -2423,7 +2391,7 @@ function bindPageEvents(pageKey) {
 
     let examplesData = existingProb && Array.isArray(existingProb.examples) && existingProb.examples.length
       ? JSON.parse(JSON.stringify(existingProb.examples))
-      : [{ input: '3', output: '1 2 4 8 16 5 10 3', note: '' }];
+      : [{ input: '', output: '' }];
 
     function populateTopicsForLevel(lvVal, preferredTopic) {
       if (!topicEl) return;
@@ -2476,17 +2444,16 @@ function bindPageEvents(pageKey) {
       if (!examplesContainer) return;
       examplesContainer.innerHTML = examplesData.map((ex, idx) => `
         <div class="form-grid" style="margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--border);">
-          <div class="form-group">
-            <label>${ar ? 'مدخلات المثال' : 'Example Input'}</label>
-            <textarea class="ex-input" data-idx="${idx}" rows="2">${escapeHtml(ex.input)}</textarea>
+          <div class="form-group full" style="margin-bottom:2px;">
+            <strong style="font-size:0.9rem; color:var(--primary);">${ar ? `مثال ${idx + 1}` : `Example ${idx + 1}`}</strong>
           </div>
           <div class="form-group">
-            <label>${ar ? 'مخرجات المثال' : 'Example Output'}</label>
-            <textarea class="ex-output" data-idx="${idx}" rows="2">${escapeHtml(ex.output)}</textarea>
+            <label>${ar ? `مدخلات المثال ${idx + 1}` : `Example ${idx + 1} Input`}</label>
+            <textarea class="ex-input" data-idx="${idx}" rows="2" placeholder="${ar ? 'اكتب المدخلات هنا...' : 'Enter input...'}">${escapeHtml(ex.input)}</textarea>
           </div>
-          <div class="form-group full">
-            <label>${ar ? 'شرح المثال (اختياري)' : 'Example Explanation (Optional)'}</label>
-            <textarea class="ex-note" data-idx="${idx}" rows="2">${escapeHtml(ex.note || '')}</textarea>
+          <div class="form-group">
+            <label>${ar ? `مخرجات المثال ${idx + 1}` : `Example ${idx + 1} Output`}</label>
+            <textarea class="ex-output" data-idx="${idx}" rows="2" placeholder="${ar ? 'اكتب المخرجات هنا...' : 'Enter output...'}">${escapeHtml(ex.output)}</textarea>
           </div>
         </div>
       `).join('');
@@ -2497,16 +2464,13 @@ function bindPageEvents(pageKey) {
       examplesContainer.querySelectorAll('.ex-output').forEach(t => {
         t.addEventListener('input', () => { examplesData[Number(t.dataset.idx)].output = t.value; });
       });
-      examplesContainer.querySelectorAll('.ex-note').forEach(t => {
-        t.addEventListener('input', () => { examplesData[Number(t.dataset.idx)].note = t.value; });
-      });
     }
     renderExamples();
 
     const addExBtn = document.getElementById('addProblemExampleBtn');
     if (addExBtn) {
       addExBtn.addEventListener('click', () => {
-        examplesData.push({ input: '', output: '', note: '' });
+        examplesData.push({ input: '', output: '' });
         renderExamples();
       });
     }
@@ -5544,3 +5508,57 @@ window.addEventListener('pageshow', async (e) => {
     if (!r.ok) window.location.replace('/login-page/index.html');
   } catch (_) {}
 });
+
+(function initSlidingIdleSession() {
+  if (window.location.protocol === 'file:') return;
+  let lastActiveAt = Date.now();
+  let lastHeartbeatAt = Date.now();
+  const getTimeoutMs = () => {
+    const cfg = readJsonStorage(STORAGE_KEYS.collegeSettings, DEFAULT_COLLEGE_SETTINGS);
+    return Math.max(5, Number(cfg?.sessionMinutes) || 60) * 60 * 1000;
+  };
+  const forceLogout = async () => {
+    try { await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' }); } catch (_) {}
+    window.location.replace('/login-page/index.html');
+  };
+  const markActive = () => {
+    if (document.hidden) return;
+    const now = Date.now();
+    if (now - lastActiveAt >= getTimeoutMs()) {
+      forceLogout();
+      return;
+    }
+    lastActiveAt = now;
+    if (now - lastHeartbeatAt >= 60000) {
+      lastHeartbeatAt = now;
+      fetch('/api/v1/auth/me', { credentials: 'include' })
+        .then(r => { if (r.status === 401) window.location.replace('/login-page/index.html'); })
+        .catch(() => {});
+    }
+  };
+  ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(ev => {
+    window.addEventListener(ev, markActive, { passive: true });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      if (Date.now() - lastActiveAt >= getTimeoutMs()) {
+        forceLogout();
+      } else {
+        lastActiveAt = Date.now();
+        lastHeartbeatAt = Date.now();
+        fetch('/api/v1/auth/me', { credentials: 'include' })
+          .then(r => { if (r.status === 401) window.location.replace('/login-page/index.html'); })
+          .catch(() => {});
+      }
+    }
+  });
+  window.addEventListener('focus', () => {
+    if (!document.hidden) {
+      if (Date.now() - lastActiveAt >= getTimeoutMs()) {
+        forceLogout();
+      } else {
+        lastActiveAt = Date.now();
+      }
+    }
+  });
+})();

@@ -307,9 +307,11 @@ function getSessionUser(req, db) {
   const user = (db.users || []).find(u => u.id === session.userId);
   if (!user || user.status === 'disabled') return null;
   const now = Date.now();
+  const sessMins = Math.max(5, Number(db?.collegeSettings?.sessionMinutes) || 60);
   const prevMs = user.lastSeenAt ? Date.parse(user.lastSeenAt) : 0;
   if (!prevMs || (now - prevMs) > 30000) {
     user.lastSeenAt = new Date(now).toISOString();
+    session.expiresAt = new Date(now + sessMins * 60 * 1000).toISOString();
     writeLocalDb(db);
   }
   return { user, session };
@@ -1008,7 +1010,7 @@ async function sendTelegramNotification(db, ntf) {
     if (pathname === '/api/v1/auth/me' && req.method === 'GET') {
       const auth = getSessionUser(req, db);
       if (!auth) return sendJson(res, 401, { error: 'Not authenticated' });
-      return sendJson(res, 200, { user: sanitizeUser(auth.user) });
+      return sendJson(res, 200, { user: sanitizeUser(auth.user), sessionMinutes: Number(db?.collegeSettings?.sessionMinutes) || 60 });
     }
 
     // Strict authentication for all protected APIs
