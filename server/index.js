@@ -219,6 +219,23 @@ function addAudit(db, actorEmail, actionAr, actionEn) {
   });
 }
 
+function formatLastSeen(db, u) {
+  const now = Date.now();
+  const activeSession = (db.sessions || []).some(s => s.userId === u.id && new Date(s.expiresAt).getTime() > now);
+  if (activeSession) {
+    return { ar: 'الآن', en: 'Now' };
+  }
+  if (u.lastSeenAt) {
+    const d = new Date(u.lastSeenAt);
+    if (!Number.isNaN(d.getTime())) {
+      const pad = n => String(n).padStart(2, '0');
+      const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      return { ar: stamp, en: stamp };
+    }
+  }
+  return { ar: u.lastLoginAr || u.lastAr || 'لم يسجل بعد', en: u.lastLoginEn || u.lastEn || 'Never' };
+}
+
 function getCollegeAbbr(db) {
   const raw = String(db?.collegeSettings?.collegeAbbr || 'batechu').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
   return raw || 'batechu';
@@ -654,8 +671,9 @@ async function sendTelegramNotification(db, ntf) {
 
       db.sessions = (db.sessions || []).filter(s => new Date(s.expiresAt).getTime() > Date.now());
       db.sessions.push({ userId: user.id, tokenHash, csrfToken, expiresAt });
+      user.lastSeenAt = new Date().toISOString();
       user.lastLoginAr = 'الآن';
-      user.lastLoginEn = 'Just now';
+      user.lastLoginEn = 'Now';
       writeLocalDb(db);
 
       return sendJson(
@@ -725,8 +743,9 @@ async function sendTelegramNotification(db, ntf) {
         requestedLevel,
         points: 0,
         status: 'active',
+        lastSeenAt: new Date().toISOString(),
         lastAr: 'الآن',
-        lastEn: 'Just now',
+        lastEn: 'Now',
         solvedProblemIds: []
       };
       db.users.push(newUser);
@@ -765,6 +784,11 @@ async function sendTelegramNotification(db, ntf) {
       const cookies = parseCookies(req);
       if (cookies.jc_session) {
         const tokenHash = crypto.createHash('sha256').update(cookies.jc_session).digest('hex');
+        const sess = (db.sessions || []).find(s => s.tokenHash === tokenHash);
+        if (sess) {
+          const u = (db.users || []).find(x => x.id === sess.userId);
+          if (u) u.lastSeenAt = new Date().toISOString();
+        }
         db.sessions = (db.sessions || []).filter(s => s.tokenHash !== tokenHash);
         writeLocalDb(db);
       }
@@ -1597,6 +1621,13 @@ function buildContestStandings(db, contest) {
       return sendJson(res, 200, { ok: true });
     }
 
+    if (pathname === '/api/v1/admin/question-bank' && req.method === 'DELETE') {
+      db.questionBank = [];
+      addAudit(db, activeAdmin?.email, 'مسح جميع أسئلة الكويزات', 'Cleared all quiz questions');
+      writeLocalDb(db);
+      return sendJson(res, 200, { ok: true, count: 0 });
+    }
+
     if (pathname === '/api/v1/admin/question-bank' && req.method === 'POST') {
       const body = await readBody(req);
       const incoming = Array.isArray(body.questions) ? body.questions : [];
@@ -1612,8 +1643,14 @@ function buildContestStandings(db, contest) {
       const students = (db.users || [])
         .filter(u => u.role === 'student')
         .sort((a, b) => (Number(b.points) || 0) - (Number(a.points) || 0))
-        .map((u, idx) => ({ ...sanitizeUser(u), rank: idx + 1 }));
-      const admins = (db.users || []).filter(u => isAdminUser(u)).map(sanitizeUser);
+        .map((u, idx) => {
+          const ls = formatLastSeen(db, u);
+          return { ...sanitizeUser(u), lastAr: ls.ar, lastEn: ls.en, rank: idx + 1 };
+        });
+      const admins = (db.users || []).filter(u => isAdminUser(u)).map(u => {
+        const ls = formatLastSeen(db, u);
+        return { ...sanitizeUser(u), lastLoginAr: ls.ar, lastLoginEn: ls.en };
+      });
 
       return sendJson(res, 200, {
         currentAdmin: activeAdmin ? sanitizeUser(activeAdmin) : null,

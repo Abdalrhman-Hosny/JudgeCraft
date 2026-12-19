@@ -15,7 +15,7 @@ const i18n = {
     nav_students: 'الطلبة',
     nav_problems: 'المسائل',
     nav_topics: 'التوبيكس والمصادر',
-    nav_bank: 'بنك الأسئلة',
+    nav_bank: 'أسئلة الكويزات',
     nav_contests: 'المسابقات',
     nav_notifications: 'الإشعارات',
     nav_permissions: 'الصلاحيات',
@@ -39,7 +39,7 @@ const i18n = {
     nav_students: 'Students',
     nav_problems: 'Problems',
     nav_topics: 'Topics & Resources',
-    nav_bank: 'Question Bank',
+    nav_bank: 'Quiz Questions',
     nav_contests: 'Contests',
     nav_notifications: 'Notifications',
     nav_permissions: 'Permissions',
@@ -616,7 +616,6 @@ function renderPage(pageKey) {
           </thead>
           <tbody id="studentsTableBody"></tbody>
         </table>
-        <div class="demo-data-note">${ar ? 'بيانات حية من قاعدة البيانات.' : 'Live database records.'}</div>
       </div>
     `,
 
@@ -963,13 +962,7 @@ function renderPage(pageKey) {
         <button type="button" class="filter-pill-btn" data-level="4">${ar ? 'المستوى 4' : 'Level 4'}</button>
       </div>
 
-        <div class="panel" style="margin-bottom:16px; background:var(--primary-soft); border-color:var(--primary);">
-          <p style="margin:0; font-size:0.86rem; font-weight:700; color:var(--primary);">
-            ${ar ? 'ملاحظة: الملفات والمصادر المرفقة لتعلم التوبيك يُفضّل أن تكون للغة C++ لأنها اللغة الشائعة في الـ Problem Solving.' : 'Note: Attached files and learning resources for topics should be for C++, as it is the standard language in problem solving.'}
-          </p>
-        </div>
-
-        <div class="two-col-asymmetric">
+      <div class="two-col-asymmetric">
         <div>
           <div class="panel" style="overflow-x:auto;">
             <table class="data-table">
@@ -1043,11 +1036,12 @@ function renderPage(pageKey) {
       <div class="page-header">
         <div>
           <span class="section-chip">${ar ? 'الإدارة' : 'Management'}</span>
-          <h1 class="page-title">${ar ? 'بنك الأسئلة' : 'Question Bank'}</h1>
+          <h1 class="page-title">${ar ? 'أسئلة الكويزات' : 'Quiz Questions'}</h1>
           <p class="page-subtitle">${ar ? 'رفع أسئلة الكويز من ملف Excel، معاينة الأخطاء، وضبط إعدادات الكويز.' : 'Upload quiz questions via Excel, preview validation results, and configure quiz settings.'}</p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn-outline" id="downloadBankTemplateBtn">${ar ? 'تحميل قالب Excel (كل الأنواع)' : 'Download Excel Template (All Types)'}</button>
+          <button type="button" class="btn-danger-outline" id="deleteAllBankQBtn">${ar ? 'مسح كل الأسئلة' : 'Delete All Questions'}</button>
         </div>
       </div>
       <p class="field-hint" style="margin:-8px 0 12px;">${ar ? 'أنواع الأسئلة المدعومة في الشيت: code (ناتج كود) | tf (صح/غلط) | fill (أكمل) | fix (صحح الخطأ) — ونوع الكويز: placement | level_up | both' : 'Supported types: code | tf | fill | fix — QuizType: placement | level_up | both'}</p>
@@ -1480,7 +1474,7 @@ function renderPage(pageKey) {
               <label class="perm-card">
                 <input type="checkbox" name="perm" value="bank" />
                 <div>
-                  <strong>${ar ? 'بنك الأسئلة' : 'Question Bank'}</strong>
+                  <strong>${ar ? 'أسئلة الكويزات' : 'Quiz Questions'}</strong>
                   <p>${ar ? 'رفع ملف Excel وتعديل الأسئلة وحذفها وضبط إعدادات الكويز.' : 'Upload Excel files, edit/delete questions, and configure quiz settings.'}</p>
                 </div>
               </label>
@@ -2860,12 +2854,21 @@ function bindPageEvents(pageKey) {
       if (resList) {
         const resArr = activeTopic.resources || [];
         const outcomeTxt = ar ? (activeTopic.outcomeAr || activeTopic.outcomeEn || '') : (activeTopic.outcomeEn || activeTopic.outcomeAr || '');
-        const outcomeBanner = outcomeTxt
-          ? `<div style="padding:10px 12px; border-radius:10px; background:var(--surface-soft); border:1px solid var(--border); margin-bottom:12px;">
-               <div style="font-size:0.78rem; font-weight:800; color:var(--primary); margin-bottom:4px;">${ar ? 'ماذا سيتعلم الطالب:' : 'Learning Outcome:'}</div>
-               <div style="font-size:0.86rem; line-height:1.6;">${escapeHtml(outcomeTxt)}</div>
-             </div>`
-          : '';
+        const outcomeBanner = `
+          <div style="padding:10px 12px; border-radius:10px; background:var(--surface-soft); border:1px solid var(--border); margin-bottom:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+              <div style="font-size:0.78rem; font-weight:800; color:var(--primary);">${ar ? 'ماذا سيتعلم الطالب:' : 'Learning Outcome:'}</div>
+              <button type="button" class="prob-action-link" id="toggleEditOutcomeBtn">${ar ? 'تعديل الوصف' : 'Edit'}</button>
+            </div>
+            <div id="topicOutcomeDisplay" style="font-size:0.86rem; line-height:1.6;">${outcomeTxt ? escapeHtml(outcomeTxt) : `<span class="field-hint">${ar ? 'لم يُضف وصف بعد.' : 'No description yet.'}</span>`}</div>
+            <div id="topicOutcomeEditWrap" style="display:none; margin-top:8px;">
+              <textarea id="topicOutcomeInlineInput" rows="3" style="width:100%; margin-bottom:8px;">${escapeHtml(outcomeTxt)}</textarea>
+              <div style="display:flex; gap:8px;">
+                <button type="button" class="btn-primary" id="saveTopicOutcomeInlineBtn" style="padding:5px 12px; font-size:0.8rem;">${ar ? 'حفظ الوصف' : 'Save'}</button>
+                <button type="button" class="btn-outline" id="cancelTopicOutcomeInlineBtn" style="padding:5px 12px; font-size:0.8rem;">${ar ? 'إلغاء' : 'Cancel'}</button>
+              </div>
+            </div>
+          </div>`;
         resList.innerHTML = outcomeBanner + (resArr.length
           ? resArr.map(r => {
               const rDesc = ar ? (r.descAr || r.descEn || r.desc || '') : (r.descEn || r.descAr || r.desc || '');
@@ -2894,6 +2897,29 @@ function bindPageEvents(pageKey) {
               renderTopicsView();
             });
           });
+        });
+
+        document.getElementById('toggleEditOutcomeBtn')?.addEventListener('click', () => {
+          const wrap = document.getElementById('topicOutcomeEditWrap');
+          const disp = document.getElementById('topicOutcomeDisplay');
+          if (wrap) wrap.style.display = 'block';
+          if (disp) disp.style.display = 'none';
+        });
+        document.getElementById('cancelTopicOutcomeInlineBtn')?.addEventListener('click', () => {
+          const wrap = document.getElementById('topicOutcomeEditWrap');
+          const disp = document.getElementById('topicOutcomeDisplay');
+          if (wrap) wrap.style.display = 'none';
+          if (disp) disp.style.display = 'block';
+        });
+        document.getElementById('saveTopicOutcomeInlineBtn')?.addEventListener('click', async () => {
+          const nextVal = (document.getElementById('topicOutcomeInlineInput')?.value || '').trim();
+          if (ar) activeTopic.outcomeAr = nextVal;
+          else activeTopic.outcomeEn = nextVal;
+          if (!activeTopic.outcomeAr) activeTopic.outcomeAr = nextVal;
+          if (!activeTopic.outcomeEn) activeTopic.outcomeEn = nextVal;
+          saveTopics();
+          await apiJson('/api/v1/admin/topics', { method: 'POST', body: JSON.stringify(activeTopic) });
+          renderTopicsView();
         });
       }
 
@@ -3023,6 +3049,17 @@ function bindPageEvents(pageKey) {
     }
 
     const dlBtn = document.getElementById('downloadBankTemplateBtn');
+    const delAllBtn = document.getElementById('deleteAllBankQBtn');
+    if (delAllBtn) {
+      delAllBtn.addEventListener('click', () => {
+        confirmDeleteAction(ar ? 'هل أنت متأكد من مسح جميع أسئلة الكويزات دفعة واحدة؟' : 'Are you sure you want to delete ALL quiz questions?', async () => {
+          await apiJson('/api/v1/admin/question-bank', { method: 'DELETE' });
+          bankItems = [];
+          writeJsonStorage(STORAGE_KEYS.questionBank, bankItems);
+          renderBankTable();
+        });
+      });
+    }
     if (dlBtn) {
       dlBtn.addEventListener('click', () => {
         const csv = [
@@ -4205,7 +4242,7 @@ function bindPageEvents(pageKey) {
     const permLabels = {
       all: { ar: 'كل الصلاحيات', en: 'All Permissions' },
       problems: { ar: 'المسائل', en: 'Problems' },
-      bank: { ar: 'بنك الأسئلة', en: 'Question Bank' },
+      bank: { ar: 'أسئلة الكويزات', en: 'Quiz Questions' },
       topics: { ar: 'التوبيكس والمصادر', en: 'Topics & Resources' },
       students: { ar: 'عرض الطلبة', en: 'View Students' },
       contests: { ar: 'المسابقات', en: 'Contests' },
@@ -4319,11 +4356,11 @@ function bindPageEvents(pageKey) {
       const syncRolePerms = () => {
         const isCollege = roleSel.value === 'College Admin';
         document.querySelectorAll('input[name="perm"]').forEach(cb => {
-          if (isCollege) cb.checked = true;
+          cb.checked = isCollege;
         });
       };
       roleSel.addEventListener('change', syncRolePerms);
-      syncRolePerms();
+      if (!editingAdminId) syncRolePerms();
     }
 
     if (adminForm) {

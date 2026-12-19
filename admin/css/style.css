@@ -401,6 +401,8 @@ body {
   border-radius: 999px;
   font-size: 0.76rem;
   font-weight: 700;
+  display: inline-block;
+  white-space: nowrap;
 }
 
 .pill-warn {
@@ -410,6 +412,8 @@ body {
   border-radius: 999px;
   font-size: 0.76rem;
   font-weight: 700;
+  display: inline-block;
+  white-space: nowrap;
 }
 
 .btn-primary {
