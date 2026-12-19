@@ -69,7 +69,7 @@ let selectedContestId = 'cnt-3';
 let editingContestId = null;
 let editingProblemId = null;
 let selectedTopicId = 'top-3';
-let selectedTopicsLevel = 2;
+let selectedTopicsLevel = Number(localStorage.getItem('judge_admin_topics_level')) || 1;
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -2608,16 +2608,21 @@ function bindPageEvents(pageKey) {
       const title = (titleEl ? titleEl.value : '').trim();
       if (!title) return;
       const lv = Number(levelEl ? levelEl.value : 1) || 1;
-      const topic = topicEl ? topicEl.value : 'رياضيات ومحاكاة';
+      const topic = topicEl ? topicEl.value : '';
+      const allTopics = readJsonStorage(STORAGE_KEYS.topics, []);
+      const matchedTopic = allTopics.find(t =>
+        Number(t.level) === lv && (t.nameEn === topic || t.nameAr === topic || t.name === topic || t.titleEn === topic || t.titleAr === topic)
+      );
       const points = Number(scoreEl ? scoreEl.value : 100) || 100;
 
       const payload = {
         id: existingProb ? existingProb.id : 'prob-' + Date.now(),
+        topicId: matchedTopic ? matchedTopic.id : (existingProb?.topicId || ''),
         titleAr: title,
         titleEn: title,
         level: lv,
-        topicAr: topic,
-        topicEn: topic,
+        topicAr: matchedTopic ? (matchedTopic.nameAr || topic) : topic,
+        topicEn: matchedTopic ? (matchedTopic.nameEn || topic) : topic,
         sourceType: existingProb ? existingProb.sourceType : 'topic',
         sourceAr: existingProb ? existingProb.sourceAr : 'توبيك',
         sourceEn: existingProb ? existingProb.sourceEn : 'Topic',
@@ -2740,6 +2745,20 @@ function bindPageEvents(pageKey) {
       cancelBtn.addEventListener('click', () => { newPanel.style.display = 'none'; });
     }
 
+    function getProblemsForTopic(t) {
+      if (!t) return [];
+      const allProbs = getProblemsStore();
+      return allProbs.filter(p => {
+        if (Number(p.level) === Number(t.level)) {
+          if (p.topicEn && t.nameEn && p.topicEn === t.nameEn) return true;
+          if (p.topicAr && t.nameAr && p.topicAr === t.nameAr) return true;
+          if (p.topicAr && t.nameEn && p.topicAr === t.nameEn) return true;
+          if (p.topicEn && t.nameAr && p.topicEn === t.nameAr) return true;
+        }
+        return p.topicId && p.topicId === t.id && !p.topicEn && !p.topicAr;
+      });
+    }
+
     function renderTopicsView() {
       const levelTopics = topicsStore.filter(t => Number(t.level) === Number(selectedTopicsLevel));
       if (!levelTopics.some(t => t.id === selectedTopicId) && levelTopics.length) {
@@ -2752,16 +2771,19 @@ function bindPageEvents(pageKey) {
         if (!levelTopics.length) {
           tBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد توبيكس في هذا المستوى.' : 'No topics in this level.'}</td></tr>`;
         } else {
-          tBody.innerHTML = levelTopics.map((t, idx) => `
+          tBody.innerHTML = levelTopics.map((t, idx) => {
+            const tProbs = getProblemsForTopic(t);
+            return `
             <tr class="clickable-row ${activeTopic && t.id === activeTopic.id ? 'selected-row' : ''}" data-topic-id="${t.id}">
               <td>${t.order || idx + 1}</td>
               <td><strong>${escapeHtml(ar ? t.nameAr : t.nameEn)}</strong></td>
-              <td>${t.problemsCount ?? (t.problems ? t.problems.length : 0)}</td>
+              <td>${tProbs.length}</td>
               <td>${t.resources ? t.resources.length : 0}</td>
               <td>${escapeHtml(ar ? (t.dependsOnAr || '—') : (t.dependsOnEn || '—'))}</td>
               <td><button type="button" class="prob-action-link edit-topic-btn" data-id="${t.id}">${ar ? 'تعديل' : 'Edit'}</button></td>
             </tr>
-          `).join('');
+          `;
+          }).join('');
 
           tBody.querySelectorAll('tr[data-topic-id]').forEach(row => {
             row.addEventListener('click', (e) => {
@@ -2884,15 +2906,15 @@ function bindPageEvents(pageKey) {
       }
 
       if (probBody) {
-        const probs = activeTopic.problems || [];
+        const probs = getProblemsForTopic(activeTopic);
         probBody.innerHTML = probs.length
           ? probs.map(p => `
             <tr>
               <td><strong>${escapeHtml(ar ? p.titleAr : p.titleEn)}</strong></td>
-              <td>${ar ? `${p.solved} طالب` : `${p.solved} students`}</td>
-              <td>${p.failedOnly}</td>
+              <td>${ar ? `${p.solved || 0} طالب` : `${p.solved || 0} students`}</td>
+              <td>${p.failedOnly || 0}</td>
               <td class="prob-actions-cell">
-                <button type="button" class="prob-action-link edit-tp-btn">${ar ? 'تعديل' : 'Edit'}</button>
+                <button type="button" class="prob-action-link edit-tp-btn" data-pid="${p.id}">${ar ? 'تعديل' : 'Edit'}</button>
                 <span class="prob-action-dot">•</span>
                 <button type="button" class="prob-action-link delete del-tp-btn" data-tp-id="${p.id}">${ar ? 'حذف' : 'Delete'}</button>
               </td>
@@ -2901,13 +2923,15 @@ function bindPageEvents(pageKey) {
           : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد مسائل لهذا التوبيك.' : 'No problems in this topic.'}</td></tr>`;
 
         probBody.querySelectorAll('.edit-tp-btn').forEach(btn => {
-          btn.addEventListener('click', () => setActiveNav('add-problem'));
+          btn.addEventListener('click', () => {
+            editingProblemId = btn.dataset.pid || null;
+            setActiveNav('add-problem');
+          });
         });
         probBody.querySelectorAll('.del-tp-btn').forEach(btn => {
           btn.addEventListener('click', () => {
-            confirmDeleteAction(ar ? 'هل أنت متأكد من حذف هذه المسألة من التوبيك؟' : 'Remove this problem from the topic?', () => {
-              activeTopic.problems = (activeTopic.problems || []).filter(p => p.id !== btn.dataset.tpId);
-              saveTopics();
+            confirmDeleteAction(ar ? 'هل أنت متأكد من حذف هذه المسألة؟' : 'Delete this problem?', () => {
+              setProblemsStore(getProblemsStore().filter(p => p.id !== btn.dataset.tpId));
               renderTopicsView();
             });
           });
@@ -2919,6 +2943,7 @@ function bindPageEvents(pageKey) {
       tab.classList.toggle('active', Number(tab.dataset.level) === Number(selectedTopicsLevel));
       tab.addEventListener('click', () => {
         selectedTopicsLevel = Number(tab.dataset.level);
+        localStorage.setItem('judge_admin_topics_level', String(selectedTopicsLevel));
         levelTabs.forEach(b => b.classList.toggle('active', b === tab));
         renderTopicsView();
       });
@@ -2964,6 +2989,7 @@ function bindPageEvents(pageKey) {
           selectedTopicId = newTop.id;
         }
         selectedTopicsLevel = lv;
+        localStorage.setItem('judge_admin_topics_level', String(selectedTopicsLevel));
         levelTabs.forEach(b => b.classList.toggle('active', Number(b.dataset.level) === lv));
         saveTopics();
         renderTopicsView();

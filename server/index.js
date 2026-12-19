@@ -522,6 +522,17 @@ function serveStatic(req, res, pathname) {
   });
 }
 
+function problemMatchesTopic(p, t) {
+  if (!p || !t) return false;
+  if (Number(p.level) === Number(t.level)) {
+    if (p.topicEn && t.nameEn && p.topicEn === t.nameEn) return true;
+    if (p.topicAr && t.nameAr && p.topicAr === t.nameAr) return true;
+    if (p.topicAr && t.nameEn && p.topicAr === t.nameEn) return true;
+    if (p.topicEn && t.nameAr && p.topicEn === t.nameAr) return true;
+  }
+  return p.topicId && p.topicId === t.id && !p.topicEn && !p.topicAr;
+}
+
 function buildStudentDashboard(db, user) {
   const levelNames = {
     1: { ar: 'الأساسيات', en: 'Basics' },
@@ -556,7 +567,7 @@ function buildStudentDashboard(db, user) {
     .filter(t => Number(t.level) === Number(user.level))
     .sort((a, b) => (a.order || 0) - (b.order || 0))
     .map(t => {
-      const tProbs = publishedProblems.filter(p => p.topicId === t.id || p.topicAr === t.nameAr);
+      const tProbs = publishedProblems.filter(p => problemMatchesTopic(p, t));
       const tSolved = tProbs.filter(p => solvedSet.has(p.id)).length;
       const tSubs = studentSubs.filter(s => tProbs.some(p => p.id === s.problemId));
       const acCount = tSubs.filter(s => s.verdict === 'AC').length;
@@ -587,7 +598,43 @@ function buildStudentDashboard(db, user) {
   const lastSub = studentSubs[0];
   const lastProb = lastSub
     ? publishedProblems.find(p => p.id === lastSub.problemId)
-    : publishedProblems.find(p => p.id === 'prob-3') || publishedProblems[0];
+    : publishedProblems.find(p => Number(p.level) === Number(user.level)) || publishedProblems[0];
+
+  const orderedLvTopics = (db.topics || [])
+    .filter(t => Number(t.level) === Number(user.level))
+    .sort((a, b) => (a.order || 0) - (b.order || 0));
+
+  let resumeTarget = null;
+  if (lastProb && !solvedSet.has(lastProb.id)) {
+    resumeTarget = { type: 'problem', problemId: lastProb.id };
+  } else {
+    const startTopicIdx = lastProb
+      ? Math.max(0, orderedLvTopics.findIndex(t => problemMatchesTopic(lastProb, t)))
+      : 0;
+    for (let i = startTopicIdx; i < orderedLvTopics.length && !resumeTarget; i++) {
+      const tProbs = publishedProblems.filter(p => problemMatchesTopic(p, orderedLvTopics[i]));
+      const nextUnsolved = tProbs.find(p => p.id !== lastProb?.id && !solvedSet.has(p.id));
+      if (nextUnsolved) resumeTarget = { type: 'problem', problemId: nextUnsolved.id };
+    }
+    if (!resumeTarget) {
+      for (let i = 0; i < startTopicIdx && !resumeTarget; i++) {
+        const tProbs = publishedProblems.filter(p => problemMatchesTopic(p, orderedLvTopics[i]));
+        const nextUnsolved = tProbs.find(p => !solvedSet.has(p.id));
+        if (nextUnsolved) resumeTarget = { type: 'problem', problemId: nextUnsolved.id };
+      }
+    }
+    if (!resumeTarget && Number(user.level) < 4) {
+      const nextLv = Number(user.level) + 1;
+      const nextLvProb = publishedProblems.find(p => Number(p.level) === nextLv && !solvedSet.has(p.id))
+        || publishedProblems.find(p => Number(p.level) === nextLv);
+      if (nextLvProb || orderedLvTopics.length > 0) {
+        resumeTarget = { type: 'quiz', nextLevel: nextLv };
+      }
+    }
+    if (!resumeTarget && lastProb) {
+      resumeTarget = { type: 'problem', problemId: lastProb.id };
+    }
+  }
 
   const unreadNotifs = (db.notifications || []).filter(n =>
     (!Array.isArray(n.targetUserIds) || n.targetUserIds.includes(user.id))
@@ -609,6 +656,7 @@ function buildStudentDashboard(db, user) {
     topicsProgress: currentLevelTopics,
     problemOfTheDay: potd ? { id: potd.id, titleAr: potd.titleAr, titleEn: potd.titleEn, level: potd.level, points: potd.points, streakDays: 0 } : null,
     lastProblem: lastProb ? { id: lastProb.id, titleAr: lastProb.titleAr, titleEn: lastProb.titleEn, lastVerdict: lastSub ? lastSub.verdict : '—' } : null,
+    resumeTarget,
     overallVerdicts,
     notifications: unreadNotifs.slice(0, 3),
     unreadCount: unreadNotifs.length
@@ -1092,7 +1140,7 @@ async function sendTelegramNotification(db, ntf) {
         .filter(t => Number(t.level) === lv)
         .sort((a, b) => (a.order || 0) - (b.order || 0))
         .map(t => {
-          const probs = (db.problems || []).filter(p => p.status === 'published' && (p.topicId === t.id || p.topicAr === t.nameAr));
+          const probs = (db.problems || []).filter(p => p.status === 'published' && problemMatchesTopic(p, t));
           const solved = probs.filter(p => solvedSet.has(p.id)).length;
           return {
             id: t.id,
@@ -1129,7 +1177,7 @@ async function sendTelegramNotification(db, ntf) {
       const solvedSet = new Set(activeStudent?.solvedProblemIds || []);
       const studentSubs = (db.submissions || []).filter(s => s.userId === activeStudent?.id && !s.contestId);
       const probs = (db.problems || [])
-        .filter(p => p.status === 'published' && (p.topicId === topic.id || p.topicAr === topic.nameAr))
+        .filter(p => p.status === 'published' && problemMatchesTopic(p, topic))
         .map(p => {
           const isSolved = solvedSet.has(p.id);
           const hasAttempt = studentSubs.some(s => s.problemId === p.id);
@@ -1146,7 +1194,7 @@ async function sendTelegramNotification(db, ntf) {
         .filter(t => Number(t.level) === Number(topic.level) && t.id !== topic.id)
         .sort((a, b) => (a.order || 0) - (b.order || 0))
         .map(t => {
-          const tProbs = (db.problems || []).filter(p => p.status === 'published' && (p.topicId === t.id || p.topicAr === t.nameAr));
+          const tProbs = (db.problems || []).filter(p => p.status === 'published' && problemMatchesTopic(p, t));
           const tSolved = tProbs.filter(p => solvedSet.has(p.id)).length;
           const tTotal = tProbs.length;
           const pct = tTotal ? Math.round((tSolved / tTotal) * 100) : 0;
@@ -1897,14 +1945,19 @@ function buildContestStandings(db, contest) {
 
     if (pathname === '/api/v1/admin/problems' && req.method === 'POST') {
       const body = await readBody(req);
+      const lvNum = Number(body.level) || 1;
+      const matchedTopic = (db.topics || []).find(t =>
+        (body.topicId && t.id === body.topicId)
+        || (Number(t.level) === lvNum && (t.nameEn === body.topicEn || t.nameAr === body.topicAr || t.nameEn === body.topicAr || t.nameAr === body.topicEn))
+      );
       const prob = {
         id: body.id || 'prob-' + Date.now(),
-        topicId: body.topicId || 'top-l1-1',
+        topicId: matchedTopic ? matchedTopic.id : (body.topicId || ''),
         titleAr: body.titleAr || 'مسألة جديدة',
         titleEn: body.titleEn || body.titleAr || 'New Problem',
-        level: Number(body.level) || 1,
-        topicAr: body.topicAr || 'رياضيات ومحاكاة',
-        topicEn: body.topicEn || body.topicAr || 'Math & Simulation',
+        level: lvNum,
+        topicAr: matchedTopic ? matchedTopic.nameAr : (body.topicAr || ''),
+        topicEn: matchedTopic ? matchedTopic.nameEn : (body.topicEn || body.topicAr || ''),
         sourceType: body.sourceType || 'topic',
         sourceAr: body.sourceType === 'contest' ? 'مسابقة' : 'توبيك',
         sourceEn: body.sourceType === 'contest' ? 'Contest' : 'Topic',

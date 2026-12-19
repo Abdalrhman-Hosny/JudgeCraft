@@ -40,14 +40,16 @@ let currentPage = localStorage.getItem('judge_student_page') || 'dashboard';
 
 let state = {
   level: Number(localStorage.getItem('judge_student_level')) || 1,
-  topicId: 'top-3',
-  problemId: 'prob-1',
+  topicId: localStorage.getItem('judge_student_topic_id') || 'top-3',
+  problemId: localStorage.getItem('judge_student_problem_id') || 'prob-1',
   contestId: 'cnt-1',
   contestMode: false,
   prevPage: 'dashboard',
   unreadCount: 0,
   hasActiveContest: false,
   quizLevel: 2,
+  quizType: 'placement',
+  quizFromResume: false,
   quizQuestions: [],
   quizIndex: 0,
   quizAnswers: {},
@@ -57,6 +59,16 @@ let state = {
   hintStep: 0,
   lastHint: ''
 };
+
+function setStateTopicId(tid) {
+  state.topicId = tid;
+  try { localStorage.setItem('judge_student_topic_id', String(tid || '')); } catch (_) {}
+}
+
+function setStateProblemId(pid) {
+  state.problemId = pid;
+  try { localStorage.setItem('judge_student_problem_id', String(pid || '')); } catch (_) {}
+}
 
 const container = document.getElementById('studentPageContainer');
 const themeToggle = document.getElementById('themeToggle');
@@ -564,19 +576,30 @@ async function renderStudentPage(pageKey) {
       `;
 
       document.getElementById('continueLastProbBtn')?.addEventListener('click', () => {
-        state.problemId = data.lastProblem.id;
+        const rt = data.resumeTarget;
+        if (rt && rt.type === 'quiz') {
+          state.quizLevel = rt.nextLevel || (state.level < 4 ? state.level + 1 : state.level);
+          state.quizType = 'level_up';
+          state.quizFromResume = true;
+          state.quizQuestions = [];
+          state.quizIntroAck = false;
+          navigate('quiz');
+          return;
+        }
+        const targetPid = (rt && rt.type === 'problem' && rt.problemId) ? rt.problemId : data.lastProblem.id;
+        setStateProblemId(targetPid);
         state.contestMode = false;
         navigate('problem-solve');
       });
       document.getElementById('solvePotdBtn')?.addEventListener('click', (e) => {
-        state.problemId = e.currentTarget.dataset.pid;
+        setStateProblemId(e.currentTarget.dataset.pid);
         state.contestMode = false;
         navigate('problem-solve');
       });
       document.getElementById('dashAllNotifsBtn')?.addEventListener('click', () => navigate('notifications'));
       container.querySelectorAll('.dash-topic-row').forEach(row => {
         row.addEventListener('click', () => {
-          state.topicId = row.dataset.tid;
+          setStateTopicId(row.dataset.tid);
           navigate('topic-detail');
         });
       });
@@ -591,6 +614,7 @@ async function renderStudentPage(pageKey) {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           state.quizLevel = Number(btn.dataset.lv);
+          state.quizFromResume = false;
           navigate('quiz');
         });
       });
@@ -667,11 +691,12 @@ async function renderStudentPage(pageKey) {
       document.getElementById('takeLevelQuizBtn')?.addEventListener('click', () => {
         state.quizLevel = data.level < 4 ? data.level + 1 : data.level;
         state.quizType = 'level_up';
+        state.quizFromResume = false;
         navigate('quiz');
       });
       container.querySelectorAll('.enter-topic-btn').forEach(b => {
         b.addEventListener('click', () => {
-          state.topicId = b.dataset.tid;
+          setStateTopicId(b.dataset.tid);
           navigate('topic-detail');
         });
       });
@@ -711,8 +736,8 @@ async function renderStudentPage(pageKey) {
                     <td><strong>${escapeHtml(ar ? p.titleAr : p.titleEn)}</strong></td>
                     <td>${p.points}</td>
                     <td>
-                      <span class="${p.status === 'solved' ? 'pill-ok' : p.status === 'attempted' ? 'pill-warn' : 'pill-neutral'}">
-                        ${p.status === 'solved' ? (ar ? 'محلولة' : 'Solved') : p.status === 'attempted' ? (ar ? 'محاولة' : 'Attempted') : (ar ? 'جديدة' : 'New')}
+                      <span class="${p.status === 'solved' ? 'pill-ok' : p.status === 'attempted' ? 'pill-danger' : 'pill-neutral'}">
+                        ${p.status === 'solved' ? (ar ? '✓ محلولة' : '✓ Solved') : p.status === 'attempted' ? (ar ? '✗ خطأ' : '✗ Wrong') : (ar ? 'جديدة' : 'New')}
                       </span>
                     </td>
                   </tr>
@@ -768,14 +793,14 @@ async function renderStudentPage(pageKey) {
       document.getElementById('topicResumeBtn')?.addEventListener('click', () => {
         const nextProb = data.problems.find(p => p.status !== 'solved') || data.problems[0];
         if (nextProb) {
-          state.problemId = nextProb.id;
+          setStateProblemId(nextProb.id);
           state.contestMode = false;
           navigate('problem-solve');
         }
       });
       container.querySelectorAll('.topic-prob-row').forEach(r => {
         r.addEventListener('click', () => {
-          state.problemId = r.dataset.pid;
+          setStateProblemId(r.dataset.pid);
           state.contestMode = false;
           navigate('problem-solve');
         });
@@ -1044,6 +1069,11 @@ async function renderStudentPage(pageKey) {
         container.innerHTML = `
           <div class="panel" style="max-width:640px; margin:16px auto; padding:24px;">
             <span class="section-chip" style="margin-bottom:8px;">${ar ? 'قبل البدء' : 'Before You Start'}</span>
+            ${state.quizFromResume ? `
+              <div style="margin-bottom:12px; padding:10px 14px; border-radius:10px; background:var(--warning-bg); color:var(--warning-text); font-weight:700; font-size:0.88rem;">
+                ${ar ? `المسألة القادمة في المستوى التالي (المستوى ${state.quizLevel})، ولكن يجب إنهاء الكويز أولاً للانتقال إليه.` : `The next problem is in the next level (Level ${state.quizLevel}), so you must complete this quiz first to unlock it.`}
+              </div>
+            ` : ''}
             <h2 class="page-title" style="margin-bottom:10px;">${heading}</h2>
             <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:18px; line-height:1.8;">
               ${qType === 'placement' && lowerLevels.length ? `
