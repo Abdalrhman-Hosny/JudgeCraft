@@ -2413,3 +2413,18 @@ body.dark-mode .stu-notif-panel {
   background: linear-gradient(135deg, #132a1f 0%, #1f2416 100%) !important;
   border: 1.5px solid #2d6a4f !important;
 }
+
+.jc-input-invalid {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12) !important;
+}
+
+.jc-field-error {
+  color: #dc2626;
+  font-size: 0.78rem;
+  font-weight: 700;
+  margin-top: 5px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}

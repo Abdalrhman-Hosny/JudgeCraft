@@ -145,6 +145,7 @@ function navigate(pageKey, opts = {}) {
   const pushHist = opts.pushHistory !== false;
   if (pageKey === 'quiz' && currentPage !== 'quiz') {
     state.prevPage = currentPage || 'dashboard';
+    state.quizIntroAck = false;
   }
   if (pushHist && currentPage !== pageKey) {
     try { history.pushState({ page: pageKey }, '', `#${pageKey}`); } catch (_) {}
@@ -448,7 +449,7 @@ async function renderStudentPage(pageKey) {
               ${data.notifications.length ? data.notifications.map(n => `
                 <div class="notif-banner-card src-${escapeHtml(n.source || 'college')}">
                   <div>
-                    <div class="field-hint">${n.source === 'system' ? (ar ? 'من النظام' : 'System') : n.source === 'contests' ? (ar ? 'المسابقات' : 'Contests') : (ar ? 'من إدارة الكلية' : 'College Admin')}</div>
+                    <div class="field-hint">${getNotifSourceLabel(n, ar)}</div>
                     <strong>${escapeHtml(n.message)}</strong>
                   </div>
                   <span class="field-hint">${escapeHtml(ar ? n.timeAr : (n.timeEn || n.timeAr))}</span>
@@ -956,8 +957,43 @@ async function renderStudentPage(pageKey) {
     }
 
     if (pageKey === 'quiz') {
+      const qType = state.quizType || 'placement';
+      if (!state.quizIntroAck && !state.quizQuestions.length) {
+        const lowerLevels = Array.from({ length: Math.max(0, state.quizLevel - 1) }, (_, i) => i + 1);
+        const levelListAr = lowerLevels.length ? lowerLevels.map(l => `المستوى ${l}`).join(' و ') : '';
+        const levelListEn = lowerLevels.length ? lowerLevels.map(l => `Level ${l}`).join(' & ') : '';
+        const heading = qType === 'level_up'
+          ? (ar ? `تعليمات اختبار الانتقال للمستوى ${state.quizLevel}` : `Level ${state.quizLevel} Promotion Quiz Instructions`)
+          : (ar ? `تعليمات كويز تحديد المستوى ${state.quizLevel}` : `Level ${state.quizLevel} Placement Quiz Instructions`);
+        container.innerHTML = `
+          <div class="panel" style="max-width:640px; margin:16px auto; padding:24px;">
+            <span class="section-chip" style="margin-bottom:8px;">${ar ? 'قبل البدء' : 'Before You Start'}</span>
+            <h2 class="page-title" style="margin-bottom:10px;">${heading}</h2>
+            <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:18px; line-height:1.8;">
+              ${qType === 'placement' && lowerLevels.length ? `
+                <p style="margin:0 0 8px;"><strong>• ${ar ? 'محتوى الاختبار:' : 'Quiz Scope:'}</strong> ${ar ? `سيظهر لك أسئلة من ${levelListAr} بالإضافة إلى أسئلة المستوى ${state.quizLevel}.` : `You will get questions from ${levelListEn} as well as Level ${state.quizLevel}.`}</p>
+                <p style="margin:0 0 8px;"><strong>• ${ar ? 'شرط النجاح:' : 'Passing Rule:'}</strong> ${ar ? `للدخول إلى المستوى ${state.quizLevel} يجب اجتياز أسئلة المستويات السابقة والمستوى المطلوب بنسبة لا تقل عن 50% في كل مستوى.` : `To unlock Level ${state.quizLevel}, you must score at least 50% in each included level.`}</p>
+                <p style="margin:0;"><strong>• ${ar ? 'في حالة عدم الاجتياز:' : 'If Not Passed:'}</strong> ${ar ? 'سيتم تحديد مستواك تلقائياً حسب أدائك مع تقرير بالذكاء الاصطناعي يوضح التوبيكس التي تحتاج لمراجعتها.' : 'Your level will be set based on your performance with an AI report showing topics to review.'}</p>
+              ` : `
+                <p style="margin:0 0 8px;"><strong>• ${ar ? 'محتوى الاختبار:' : 'Quiz Scope:'}</strong> ${ar ? `أسئلة تقييمية للمستوى ${state.quizLevel}.` : `Assessment questions for Level ${state.quizLevel}.`}</p>
+                <p style="margin:0;"><strong>• ${ar ? 'شرط النجاح:' : 'Passing Rule:'}</strong> ${ar ? `يجب تحقيق نسبة 50% على الأقل للانتقال إلى المستوى ${state.quizLevel}.` : `You need at least 50% to advance to Level ${state.quizLevel}.`}</p>
+              `}
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button type="button" class="btn-primary" id="startQuizNowBtn">${ar ? 'ابدأ الكويز الآن' : 'Start Quiz Now'}</button>
+              <button type="button" class="btn-outline" id="backFromQuizIntroBtn">${ar ? '← رجوع' : '← Back'}</button>
+            </div>
+          </div>
+        `;
+        document.getElementById('startQuizNowBtn')?.addEventListener('click', () => {
+          state.quizIntroAck = true;
+          renderStudentPage('quiz');
+        });
+        document.getElementById('backFromQuizIntroBtn')?.addEventListener('click', () => navigate(state.prevPage || 'dashboard'));
+        return;
+      }
+
       if (!state.quizQuestions.length) {
-        const qType = state.quizType || 'placement';
         const qData = await apiFetch(`/api/v1/quiz/start?level=${state.quizLevel}&type=${qType}`);
         state.quizQuestions = qData.questions || [];
         state.quizIndex = 0;
@@ -1036,6 +1072,7 @@ async function renderStudentPage(pageKey) {
           });
           state.quizResult = result;
           state.quizQuestions = [];
+          state.quizIntroAck = false;
           navigate('quiz-result');
         }
       });
@@ -1882,3 +1919,49 @@ function initStudentMobileNav() {
 }
 
 initStudentMobileNav();
+
+function getNotifSourceLabel(n, ar) {
+  if (n.source === 'system') return ar ? 'من النظام' : 'System';
+  if (n.source === 'contests') return ar ? 'المسابقات' : 'Contests';
+  const base = ar ? 'من إدارة الكلية' : 'College Admin';
+  if (n.senderName) {
+    return ar ? `${base} — م / ${n.senderName}` : `${base} — Eng. ${n.senderName}`;
+  }
+  return base;
+}
+
+function initInlineFormValidation() {
+  document.addEventListener('invalid', (e) => {
+    const el = e.target;
+    if (!el || !el.form) return;
+    e.preventDefault();
+    const ar = currentLang === 'ar';
+    el.classList.add('jc-input-invalid');
+    const wrap = el.closest('.form-group') || el.parentElement;
+    if (!wrap) return;
+    let errEl = wrap.querySelector('.jc-field-error');
+    if (!errEl) {
+      errEl = document.createElement('div');
+      errEl.className = 'jc-field-error';
+      wrap.appendChild(errEl);
+    }
+    const v = el.validity;
+    let msg = ar ? 'برجاء ملء هذا الحقل.' : 'Please fill in this field.';
+    if (v.typeMismatch && el.type === 'email') msg = ar ? 'برجاء إدخال بريد إلكتروني صحيح.' : 'Please enter a valid email address.';
+    else if (v.tooShort) msg = ar ? `الحد الأدنى ${el.minLength} أحرف.` : `Minimum ${el.minLength} characters required.`;
+    errEl.textContent = msg;
+  }, true);
+
+  const clearErr = (e) => {
+    const el = e.target;
+    if (!el || !el.classList) return;
+    el.classList.remove('jc-input-invalid');
+    const wrap = el.closest('.form-group') || el.parentElement;
+    const errEl = wrap?.querySelector('.jc-field-error');
+    if (errEl) errEl.remove();
+  };
+  document.addEventListener('input', clearErr, true);
+  document.addEventListener('change', clearErr, true);
+}
+
+initInlineFormValidation();

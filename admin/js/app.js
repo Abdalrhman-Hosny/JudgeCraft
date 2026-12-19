@@ -1427,6 +1427,11 @@ function renderPage(pageKey) {
         <h3 class="settings-card-title" id="adminFormHeading">${ar ? 'إضافة ادمن جديد' : 'Add New Admin'}</h3>
         <form class="form-grid" id="newAdminForm">
           <div class="form-group">
+            <label for="adminName">${ar ? 'اسم صاحب الحساب' : 'Account Owner Name'}</label>
+            <input id="adminName" type="text" placeholder="${ar ? 'مثال: م / أحمد علي' : 'e.g., Eng. Ahmed Ali'}" required />
+          </div>
+
+          <div class="form-group">
             <label for="adminEmail">${ar ? 'الإيميل' : 'Email'}</label>
             <input id="adminEmail" type="email" placeholder="name@example.com" required />
           </div>
@@ -1544,13 +1549,6 @@ function renderPage(pageKey) {
                 </div>
               </label>
             </div>
-          </div>
-
-          <div class="form-group full">
-            <label class="force-pass-row">
-              <input type="checkbox" id="forcePassChange" checked />
-              <span>${ar ? 'إجبار الادمن على تغيير الباسورد عند أول دخول' : 'Force admin to change password on first login'}</span>
-            </label>
           </div>
 
           <div class="form-group full" style="flex-direction:row; gap:12px; align-items:center;">
@@ -4147,12 +4145,13 @@ function bindPageEvents(pageKey) {
           const target = adminsState.find(a => a.id === btn.dataset.id);
           if (!target) return;
           editingAdminId = target.id;
+          const nameInp = document.getElementById('adminName');
+          if (nameInp) nameInp.value = target.name || '';
           document.getElementById('adminEmail').value = target.email || '';
           document.getElementById('adminRoleSelect').value = target.role || 'Sub Admin';
           document.getElementById('adminScope').value = target.scope || 'all';
-          document.getElementById('forcePassChange').checked = !!target.forceChange;
           document.querySelectorAll('input[name="perm"]').forEach(cb => {
-            cb.checked = target.permissions.includes('all') || target.permissions.includes(cb.value);
+            cb.checked = target.role === 'College Admin' || target.permissions.includes('all') || target.permissions.includes(cb.value);
           });
           if (headingEl) headingEl.textContent = ar ? `تعديل صلاحيات: ${target.name || target.email}` : `Edit Admin: ${target.name || target.email}`;
           if (submitBtn) submitBtn.textContent = ar ? 'حفظ التعديلات' : 'Save Changes';
@@ -4181,9 +4180,22 @@ function bindPageEvents(pageKey) {
       });
     }
 
+    const roleSel = document.getElementById('adminRoleSelect');
+    if (roleSel) {
+      const syncRolePerms = () => {
+        const isCollege = roleSel.value === 'College Admin';
+        document.querySelectorAll('input[name="perm"]').forEach(cb => {
+          if (isCollege) cb.checked = true;
+        });
+      };
+      roleSel.addEventListener('change', syncRolePerms);
+      syncRolePerms();
+    }
+
     if (adminForm) {
       adminForm.addEventListener('submit', (e) => {
         e.preventDefault();
+        const ownerName = (document.getElementById('adminName')?.value || '').trim();
         const email = document.getElementById('adminEmail').value.trim();
         const pass = document.getElementById('adminPassword').value;
         const confirmPass = document.getElementById('adminPasswordConfirm').value;
@@ -4203,11 +4215,10 @@ function bindPageEvents(pageKey) {
         const role = document.getElementById('adminRoleSelect').value;
         const scope = document.getElementById('adminScope').value;
         const checked = Array.from(document.querySelectorAll('input[name="perm"]:checked')).map(cb => cb.value);
-        const forceChange = document.getElementById('forcePassChange').checked;
-        const perms = role === 'College Admin' && !checked.length ? ['all'] : checked;
+        const perms = role === 'College Admin' ? ['all'] : checked;
 
         if (editingAdminId) {
-          const updatedAdm = { ...adminsState.find(a => a.id === editingAdminId), email, role, scope, forceChange, permissions: perms };
+          const updatedAdm = { ...adminsState.find(a => a.id === editingAdminId), name: ownerName || email.split('@')[0], email, role, scope, forceChange: false, permissions: perms };
           if (pass) updatedAdm.password = pass;
           adminsState = adminsState.map(a => a.id === editingAdminId ? updatedAdm : a);
           apiJson('/api/v1/admin/admins', { method: 'POST', body: JSON.stringify(updatedAdm) });
@@ -4220,14 +4231,14 @@ function bindPageEvents(pageKey) {
         } else {
           const newAdm = {
             id: 'adm-' + Date.now(),
-            name: email.split('@')[0],
+            name: ownerName || email.split('@')[0],
             email,
             password: pass,
             role,
             scope,
             lastLoginAr: 'لم يسجل بعد',
             lastLoginEn: 'Never',
-            forceChange,
+            forceChange: false,
             permissions: perms
           };
           adminsState.push(newAdm);
@@ -4700,3 +4711,40 @@ function initAdminMobileNav() {
 }
 
 initAdminMobileNav();
+
+function initInlineFormValidation() {
+  document.addEventListener('invalid', (e) => {
+    const el = e.target;
+    if (!el || !el.form) return;
+    e.preventDefault();
+    const ar = currentLang === 'ar';
+    el.classList.add('jc-input-invalid');
+    const wrap = el.closest('.form-group') || el.parentElement;
+    if (!wrap) return;
+    let errEl = wrap.querySelector('.jc-field-error');
+    if (!errEl) {
+      errEl = document.createElement('div');
+      errEl.className = 'jc-field-error';
+      wrap.appendChild(errEl);
+    }
+    const v = el.validity;
+    let msg = ar ? 'برجاء ملء هذا الحقل.' : 'Please fill in this field.';
+    if (v.typeMismatch && el.type === 'email') msg = ar ? 'برجاء إدخال بريد إلكتروني صحيح.' : 'Please enter a valid email address.';
+    else if (v.typeMismatch && el.type === 'url') msg = ar ? 'برجاء إدخال رابط صحيح.' : 'Please enter a valid URL.';
+    else if (v.tooShort) msg = ar ? `الحد الأدنى ${el.minLength} أحرف.` : `Minimum ${el.minLength} characters required.`;
+    errEl.textContent = msg;
+  }, true);
+
+  const clearErr = (e) => {
+    const el = e.target;
+    if (!el || !el.classList) return;
+    el.classList.remove('jc-input-invalid');
+    const wrap = el.closest('.form-group') || el.parentElement;
+    const errEl = wrap?.querySelector('.jc-field-error');
+    if (errEl) errEl.remove();
+  };
+  document.addEventListener('input', clearErr, true);
+  document.addEventListener('change', clearErr, true);
+}
+
+initInlineFormValidation();
