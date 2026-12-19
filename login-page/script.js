@@ -169,6 +169,17 @@ loginToggleBtn.addEventListener('click', () => {
   authContainer.classList.remove('active');
 });
 
+document.querySelectorAll('.pw-eye-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const inp = document.getElementById(btn.dataset.target);
+    if (!inp) return;
+    const isHidden = inp.type === 'password';
+    inp.type = isHidden ? 'text' : 'password';
+    const icon = btn.querySelector('i');
+    if (icon) icon.className = isHidden ? 'bx bx-hide' : 'bx bx-show';
+  });
+});
+
 let loginChallengeToken = '';
 let regChallengeToken = '';
 

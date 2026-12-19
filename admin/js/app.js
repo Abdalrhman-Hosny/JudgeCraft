@@ -1552,6 +1552,7 @@ function renderPage(pageKey) {
     pageContainer.innerHTML = views[pageKey] || views.stats;
   }
   bindPageEvents(pageKey);
+  attachPasswordEyeToggles(pageContainer);
   if (pageKey === 'stats') {
     updateStatsDOM();
   }
@@ -5412,6 +5413,34 @@ function initInlineFormValidation() {
   };
   document.addEventListener('input', clearErr, true);
   document.addEventListener('change', clearErr, true);
+}
+
+function attachPasswordEyeToggles(root) {
+  if (!root) return;
+  const eyeSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const eyeOffSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  root.querySelectorAll('input[type="password"]').forEach(inp => {
+    if (inp.closest('.pw-eye-wrap')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'pw-eye-wrap';
+    wrap.style.cssText = 'position:relative; width:100%; display:flex; align-items:center;';
+    inp.parentNode.insertBefore(wrap, inp);
+    wrap.appendChild(inp);
+    inp.style.paddingInlineEnd = '38px';
+    inp.style.width = '100%';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pw-eye-toggle-btn';
+    btn.setAttribute('aria-label', 'Toggle password visibility');
+    btn.style.cssText = 'position:absolute; inset-inline-end:10px; top:50%; transform:translateY(-50%); background:transparent; border:none; color:var(--text-muted); cursor:pointer; padding:4px; display:grid; place-items:center;';
+    btn.innerHTML = eyeSvg;
+    btn.addEventListener('click', () => {
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      btn.innerHTML = show ? eyeOffSvg : eyeSvg;
+    });
+    wrap.appendChild(btn);
+  });
 }
 
 initInlineFormValidation();

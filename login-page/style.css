@@ -254,6 +254,30 @@ html[dir="rtl"] .input-box input {
   pointer-events: none;
 }
 
+.input-box.has-pw-eye input {
+  padding-inline-end: 64px;
+}
+
+.pw-eye-btn {
+  position: absolute;
+  inset-inline-end: 36px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px;
+  display: grid;
+  place-items: center;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.pw-eye-btn:hover {
+  color: var(--accent-green);
+}
+
 .select-input-box {
   margin-bottom: 11px;
 }
