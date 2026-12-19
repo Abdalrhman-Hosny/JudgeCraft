@@ -2474,3 +2474,11 @@ function initInlineFormValidation() {
 }
 
 initInlineFormValidation();
+
+window.addEventListener('pageshow', async (e) => {
+  if (!e.persisted || window.location.protocol === 'file:') return;
+  try {
+    const r = await fetch('/api/v1/auth/me', { credentials: 'include' });
+    if (!r.ok) window.location.replace('/login-page/index.html');
+  } catch (_) {}
+});

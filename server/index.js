@@ -461,8 +461,23 @@ function serveStatic(req, res, pathname) {
     return res.end();
   }
   if (pathname === '/' || pathname === '/login' || pathname === '/login/' || pathname === '/login-page' || pathname === '/login-page/' || pathname === '/admin/login-page' || pathname === '/admin/login-page/index.html') {
-    res.writeHead(302, { Location: '/login-page/index.html', ...SECURITY_HEADERS });
+    const auth = getSessionUser(req, ensureLocalDb());
+    if (auth) {
+      const dest = isAdminUser(auth.user) ? '/admin/index.html' : '/student/index.html';
+      res.writeHead(302, { Location: dest, 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+      return res.end();
+    }
+    res.writeHead(302, { Location: '/login-page/index.html', 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
     return res.end();
+  }
+
+  if (pathname === '/login-page/index.html') {
+    const auth = getSessionUser(req, ensureLocalDb());
+    if (auth) {
+      const dest = isAdminUser(auth.user) ? '/admin/index.html' : '/student/index.html';
+      res.writeHead(302, { Location: dest, 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+      return res.end();
+    }
   }
 
   const isAdminHtml = pathname === '/admin' || pathname === '/admin/' || pathname === '/admin/index.html' || pathname.startsWith('/admin/pages/');
@@ -514,8 +529,10 @@ function serveStatic(req, res, pathname) {
       return res.end('Not Found');
     }
     const ext = path.extname(fullPath).toLowerCase();
+    const extraCache = ext === '.html' ? { 'Cache-Control': 'no-store, no-cache, must-revalidate, private' } : {};
     res.writeHead(200, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      ...extraCache,
       ...SECURITY_HEADERS
     });
     fs.createReadStream(fullPath).pipe(res);
