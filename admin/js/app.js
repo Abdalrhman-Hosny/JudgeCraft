@@ -2333,9 +2333,11 @@ function bindPageEvents(pageKey) {
       tbody.querySelectorAll('.del-prob-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const targetId = btn.dataset.id;
-          problemsData = problemsData.filter(item => item.id !== targetId);
-          setProblemsStore(problemsData);
-          renderProblemsRows();
+          confirmDeleteAction(ar ? 'هل أنت متأكد من حذف هذه المسألة من قاعدة البيانات؟' : 'Are you sure you want to delete this problem?', () => {
+            problemsData = problemsData.filter(item => item.id !== targetId);
+            setProblemsStore(problemsData);
+            renderProblemsRows();
+          });
         });
       });
     }
@@ -2736,11 +2738,13 @@ function bindPageEvents(pageKey) {
     const delBtn = document.getElementById('deleteCurrentProblemBtn');
     if (delBtn) {
       delBtn.addEventListener('click', () => {
-        if (existingProb) {
-          setProblemsStore(problemsList.filter(p => p.id !== existingProb.id));
-        }
-        editingProblemId = null;
-        setActiveNav('problems');
+        confirmDeleteAction(ar ? 'هل أنت متأكد من حذف هذه المسألة نهائياً؟' : 'Are you sure you want to delete this problem?', () => {
+          if (existingProb) {
+            setProblemsStore(problemsList.filter(p => p.id !== existingProb.id));
+          }
+          editingProblemId = null;
+          setActiveNav('problems');
+        });
       });
     }
 
@@ -2884,9 +2888,11 @@ function bindPageEvents(pageKey) {
 
         resList.querySelectorAll('.del-res-btn').forEach(btn => {
           btn.addEventListener('click', () => {
-            activeTopic.resources = (activeTopic.resources || []).filter(r => r.id !== btn.dataset.resId);
-            saveTopics();
-            renderTopicsView();
+            confirmDeleteAction(ar ? 'هل أنت متأكد من حذف هذا المصدر؟' : 'Delete this resource?', () => {
+              activeTopic.resources = (activeTopic.resources || []).filter(r => r.id !== btn.dataset.resId);
+              saveTopics();
+              renderTopicsView();
+            });
           });
         });
       }
@@ -2913,9 +2919,11 @@ function bindPageEvents(pageKey) {
         });
         probBody.querySelectorAll('.del-tp-btn').forEach(btn => {
           btn.addEventListener('click', () => {
-            activeTopic.problems = (activeTopic.problems || []).filter(p => p.id !== btn.dataset.tpId);
-            saveTopics();
-            renderTopicsView();
+            confirmDeleteAction(ar ? 'هل أنت متأكد من حذف هذه المسألة من التوبيك؟' : 'Remove this problem from the topic?', () => {
+              activeTopic.problems = (activeTopic.problems || []).filter(p => p.id !== btn.dataset.tpId);
+              saveTopics();
+              renderTopicsView();
+            });
           });
         });
       }
@@ -3193,9 +3201,11 @@ function bindPageEvents(pageKey) {
 
       tbody.querySelectorAll('.qb-del-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-          bankItems = bankItems.filter(x => x.id !== btn.dataset.id);
-          writeJsonStorage(STORAGE_KEYS.questionBank, bankItems);
-          renderBankTable();
+          confirmDeleteAction(ar ? 'هل أنت متأكد من حذف هذا السؤال من بنك الأسئلة؟' : 'Delete this question from the Question Bank?', () => {
+            bankItems = bankItems.filter(x => x.id !== btn.dataset.id);
+            writeJsonStorage(STORAGE_KEYS.questionBank, bankItems);
+            renderBankTable();
+          });
         });
       });
     }
@@ -3294,9 +3304,11 @@ function bindPageEvents(pageKey) {
       });
       tbody.querySelectorAll('.cnt-del-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-          const updated = getContestsStore().filter(c => c.id !== btn.dataset.id);
-          setContestsStore(updated);
-          renderContestsTable();
+          confirmDeleteAction(ar ? 'هل أنت متأكد من حذف هذه المسابقة من قاعدة البيانات؟' : 'Are you sure you want to delete this contest?', () => {
+            const updated = getContestsStore().filter(c => c.id !== btn.dataset.id);
+            setContestsStore(updated);
+            renderContestsTable();
+          });
         });
       });
     }
@@ -3421,6 +3433,20 @@ function bindPageEvents(pageKey) {
             : 'Please upload the problems sheet (Excel/CSV) first before publishing or creating test cases.';
         }
         return;
+      }
+      if (statusVal === 'open' || statusVal === 'published') {
+        const startDateStr = sDate ? sDate.value : '2026-12-28';
+        const startTimeStr = sTime ? sTime.value : '18:00';
+        const startMs = (startDateStr && startTimeStr) ? Date.parse(`${startDateStr}T${startTimeStr}:00`) : NaN;
+        if (!Number.isNaN(startMs) && startMs <= Date.now()) {
+          if (msg) {
+            msg.style.color = '#dc2626';
+            msg.textContent = ar
+              ? 'يجب تعديل ميعاد بدء المسابقة أولاً لأن الموعد المحدد قد مضى.'
+              : 'Please update the contest start date/time first because the scheduled time has already passed.';
+          }
+          return;
+        }
       }
       const title = (titleInp ? titleInp.value : '').trim() || (ar ? 'مسابقة جديدة' : 'New Contest');
       const finalStatus = statusVal === 'published' ? 'open' : statusVal;
@@ -3687,6 +3713,21 @@ function bindPageEvents(pageKey) {
     renderTCCards();
 
     function persistTC(statusVal) {
+      const msg = document.getElementById('tcSaveMsg');
+      if (statusVal === 'open') {
+        const sd = contest.startDate || contest.date;
+        const st = contest.startTime || contest.time;
+        const startMs = (sd && st) ? Date.parse(`${sd}T${st}:00`) : NaN;
+        if (!Number.isNaN(startMs) && startMs <= Date.now()) {
+          if (msg) {
+            msg.style.color = '#dc2626';
+            msg.textContent = ar
+              ? 'يجب تعديل ميعاد بدء المسابقة أولاً قبل النشر لأن الموعد المحدد قد مضى.'
+              : 'Please update the contest start time first before publishing as the scheduled time has already passed.';
+          }
+          return;
+        }
+      }
       contest.problems = probs;
       contest.status = statusVal;
       contests = contests.map(c => c.id === contest.id ? contest : c);
@@ -3695,8 +3736,8 @@ function bindPageEvents(pageKey) {
         setActiveNav('contests');
         return;
       }
-      const msg = document.getElementById('tcSaveMsg');
       if (msg) {
+        msg.style.color = 'var(--primary)';
         msg.textContent = ar ? 'تم حفظ الـ Test Cases كمسودة.' : 'Saved test cases as draft.';
       }
     }
@@ -3898,16 +3939,20 @@ function bindPageEvents(pageKey) {
         setActiveNav('add-contest');
       });
       document.getElementById('cdDeleteBtn')?.addEventListener('click', () => {
-        setContestsStore(contests.filter(c => c.id !== contest.id));
-        setActiveNav('contests');
+        confirmDeleteAction(ar ? 'هل أنت متأكد من حذف هذه المسابقة نهائياً؟' : 'Are you sure you want to delete this contest?', () => {
+          setContestsStore(contests.filter(c => c.id !== contest.id));
+          setActiveNav('contests');
+        });
       });
       root.querySelectorAll('.cd-edit-prob').forEach(b => b.addEventListener('click', () => setActiveNav('contest-test-cases')));
       root.querySelectorAll('.cd-del-prob').forEach(b => {
         b.addEventListener('click', () => {
-          probs.splice(Number(b.dataset.idx), 1);
-          contest.problems = probs;
-          setContestsStore(contests);
-          renderDetails();
+          confirmDeleteAction(ar ? 'هل أنت متأكد من حذف هذه المسألة من المسابقة؟' : 'Remove this problem from the contest?', () => {
+            probs.splice(Number(b.dataset.idx), 1);
+            contest.problems = probs;
+            setContestsStore(contests);
+            renderDetails();
+          });
         });
       });
       root.querySelectorAll('.cd-rejudge-prob').forEach(b => {
@@ -4021,11 +4066,13 @@ function bindPageEvents(pageKey) {
       });
 
       tbody.querySelectorAll('.del-notif-btn').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          await apiJson(`/api/v1/admin/notifications/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
-          notifItems = notifItems.filter(x => x.id !== btn.dataset.id);
-          writeJsonStorage(STORAGE_KEYS.notifications, notifItems);
-          renderNotifTable();
+        btn.addEventListener('click', () => {
+          confirmDeleteAction(ar ? 'هل أنت متأكد من حذف هذا الإشعار؟' : 'Are you sure you want to delete this notification?', async () => {
+            await apiJson(`/api/v1/admin/notifications/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
+            notifItems = notifItems.filter(x => x.id !== btn.dataset.id);
+            writeJsonStorage(STORAGE_KEYS.notifications, notifItems);
+            renderNotifTable();
+          });
         });
       });
     }
@@ -4162,10 +4209,12 @@ function bindPageEvents(pageKey) {
       tbody.querySelectorAll('.del-adm-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const delId = btn.dataset.id;
-          adminsState = adminsState.filter(a => a.id !== delId);
-          apiJson(`/api/v1/admin/admins/${encodeURIComponent(delId)}`, { method: 'DELETE' });
-          saveAdmins();
-          renderAdminsTable();
+          confirmDeleteAction(ar ? 'هل أنت متأكد من حذف حساب الأدمن هذا؟' : 'Are you sure you want to delete this admin account?', () => {
+            adminsState = adminsState.filter(a => a.id !== delId);
+            apiJson(`/api/v1/admin/admins/${encodeURIComponent(delId)}`, { method: 'DELETE' });
+            saveAdmins();
+            renderAdminsTable();
+          });
         });
       });
     }
@@ -4748,3 +4797,29 @@ function initInlineFormValidation() {
 }
 
 initInlineFormValidation();
+
+function confirmDeleteAction(message, onConfirm) {
+  const ar = currentLang === 'ar';
+  const old = document.getElementById('jcConfirmDeleteModal');
+  if (old) old.remove();
+  const modal = document.createElement('div');
+  modal.id = 'jcConfirmDeleteModal';
+  modal.className = 'jc-modal-backdrop';
+  modal.innerHTML = `
+    <div class="jc-modal-card" style="max-width:420px;">
+      <h3 class="settings-card-title" style="margin-bottom:8px; color:#dc2626;">${ar ? 'تأكيد الحذف' : 'Confirm Deletion'}</h3>
+      <p class="page-subtitle" style="line-height:1.65; margin-bottom:16px;">${escapeHtml(message)}</p>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn-outline" id="jcCancelDelBtn">${ar ? 'إلغاء' : 'Cancel'}</button>
+        <button type="button" class="btn-primary" id="jcConfirmDelBtn" style="background:#dc2626; border-color:#dc2626;">${ar ? 'نعم، احذف' : 'Yes, Delete'}</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+  document.getElementById('jcCancelDelBtn')?.addEventListener('click', () => modal.remove());
+  document.getElementById('jcConfirmDelBtn')?.addEventListener('click', () => {
+    modal.remove();
+    if (typeof onConfirm === 'function') onConfirm();
+  });
+}

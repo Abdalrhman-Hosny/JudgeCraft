@@ -1350,11 +1350,22 @@ async function sendTelegramNotification(db, ntf) {
         const endMs = (endDate && endTime) ? Date.parse(`${endDate}T${endTime}:00`) : NaN;
         const effectiveStatus = (c.status !== 'draft' && !Number.isNaN(endMs) && now >= endMs) ? 'ended' : c.status;
         const canCancel = startMs === null ? true : (startMs - now > 24 * 60 * 60 * 1000);
+        const stuSubs = activeStudent ? (db.submissions || []).filter(s => s.userId === activeStudent.id && s.contestId === c.id) : [];
+        const myProblemStatus = {};
+        for (const pr of (c.problems || [])) {
+          const pSubs = stuSubs.filter(s => s.problemId === pr.problemId || s.problemCode === pr.code || s.problemTitle === pr.title);
+          if (pSubs.some(s => s.verdict === 'AC')) myProblemStatus[pr.code] = 'solved';
+          else if (pSubs.length) myProblemStatus[pr.code] = 'attempted';
+          else myProblemStatus[pr.code] = 'new';
+        }
+        const mySolved = Object.values(myProblemStatus).filter(v => v === 'solved').length;
         return {
           ...c,
           status: effectiveStatus,
           isRegistered: (c.registeredUserIds || []).includes(activeStudent?.id),
-          canCancel
+          canCancel,
+          myProblemStatus,
+          mySolved
         };
       });
       return sendJson(res, 200, { contests });
@@ -1586,8 +1597,28 @@ async function sendTelegramNotification(db, ntf) {
         questions: body.questions || []
       };
       const idx = (db.contests || []).findIndex(c => c.id === cnt.id);
+      const prevStatus = idx > -1 ? db.contests[idx].status : null;
       if (idx > -1) db.contests[idx] = { ...db.contests[idx], ...cnt };
       else db.contests.unshift(cnt);
+      if (cnt.status === 'open' && prevStatus !== 'open' && (db.notifSettings?.onContestOpen !== false)) {
+        const cntNtf = {
+          id: 'ntf-' + Date.now(),
+          kind: 'auto',
+          source: 'contests',
+          senderName: activeAdmin?.name || '',
+          title: `مسابقة جديدة: ${cnt.title}`,
+          message: `تم نشر مسابقة "${cnt.title}" (${cnt.startDate || cnt.date || ''} ${cnt.startTime || cnt.time || ''}). يمكنك حجز مقعدك الآن!`,
+          audience: cnt.level || 'كل الطلبة',
+          audienceEn: cnt.level || 'All Students',
+          timeAr: 'الآن',
+          timeEn: 'Just now',
+          status: 'sent'
+        };
+        db.notifications = db.notifications || [];
+        db.notifications.unshift(cntNtf);
+        broadcastEvent('notification', cntNtf);
+        sendTelegramNotification(db, cntNtf);
+      }
       addAudit(db, activeAdmin?.email, `تحديث المسابقة: ${cnt.title}`);
       writeLocalDb(db);
       return sendJson(res, 200, { contest: cnt });

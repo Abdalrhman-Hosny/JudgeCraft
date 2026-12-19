@@ -64,6 +64,15 @@ const langBtn = document.getElementById('langBtn');
 const langText = document.getElementById('langText');
 const navItems = document.querySelectorAll('.nav-item[data-page]');
 
+function formatContestLevel(lv, ar) {
+  const s = String(lv || '').trim();
+  if (ar) return s || 'كل المستويات';
+  if (!s || s === 'كل المستويات') return 'All Levels';
+  const m = s.match(/(\d+)/);
+  if (m) return `Level ${m[1]}`;
+  return s;
+}
+
 function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -1200,7 +1209,7 @@ async function renderStudentPage(pageKey) {
                   <span class="pill-warn">${escapeHtml(leftTxt)}</span>
                 </div>
                 <h3 class="settings-card-title" style="margin-bottom:4px;">${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</h3>
-                <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(c.level)} • ${(c.problems || []).length} ${ar ? 'مسائل' : 'problems'}</p>
+                <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(formatContestLevel(c.level, ar))} • ${(c.problems || []).length} ${ar ? 'مسائل' : 'problems'}</p>
                 <button type="button" class="btn-primary enter-live-cnt-btn" data-id="${c.id}">${ar ? 'ادخل المسابقة' : 'Enter Contest'}</button>
               </div>`;
             }).join('')}
@@ -1298,20 +1307,37 @@ async function renderStudentPage(pageKey) {
 
     if (pageKey === 'contest-live') {
       const data = await apiFetch('/api/v1/contests');
+      if (mySeq !== renderSeq || currentPage !== pageKey) return;
       const contest = data.contests.find(c => c.id === state.contestId) || data.contests[0];
       const probs = contest.problems || [];
       const activeProb = state.contestProblemCode
         ? probs.find(p => p.code === state.contestProblemCode) || null
         : null;
+      const endMs = (contest.endDate || contest.date) && contest.endTime
+        ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`)
+        : NaN;
+      let liveLeftTxt = ar ? 'جارية الآن' : 'Live Now';
+      if (!Number.isNaN(endMs)) {
+        const diff = endMs - Date.now();
+        if (diff <= 0) {
+          liveLeftTxt = ar ? 'انتهت' : 'Ended';
+        } else {
+          const sec = Math.floor(diff / 1000);
+          const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+          const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+          const s = String(sec % 60).padStart(2, '0');
+          liveLeftTxt = ar ? `باقي ${h}:${m}:${s}` : `${h}:${m}:${s} left`;
+        }
+      }
 
       container.innerHTML = `
         <div class="page-header">
           <div>
             <button type="button" class="back-link-btn" id="backToContestsBtn">${ar ? '← المسابقات' : '← Contests'}</button>
             <h1 class="page-title">${escapeHtml(ar ? contest.title : (contest.titleEn || contest.title))}</h1>
-            <p class="page-subtitle">${escapeHtml(contest.level)} • ${ar ? `الـ Penalty ${contest.penalty || 20} دقيقة` : `Penalty ${contest.penalty || 20} mins`}</p>
+            <p class="page-subtitle">${escapeHtml(formatContestLevel(contest.level, ar))} • ${ar ? `الـ Penalty ${contest.penalty || 20} دقيقة` : `Penalty ${contest.penalty || 20} mins`}</p>
           </div>
-          <span class="pill-warn">${ar ? 'باقي 01:24:10' : '01:24:10 left'}</span>
+          <span class="pill-warn">${escapeHtml(liveLeftTxt)}</span>
         </div>
 
         ${activeProb ? `
@@ -1352,14 +1378,16 @@ async function renderStudentPage(pageKey) {
         <div class="two-col-equal" style="margin-bottom:16px;">
           <div class="panel" style="margin-bottom:0;">
             <h3 class="settings-card-title">${ar ? 'المسائل' : 'Problems'}</h3>
-            ${probs.map((pr, idx) => `
+            ${probs.map((pr) => {
+              const st = (contest.myProblemStatus && contest.myProblemStatus[pr.code]) || 'new';
+              const pillCls = st === 'solved' ? 'pill-ok' : st === 'attempted' ? 'pill-warn' : 'pill-neutral';
+              const pillLbl = st === 'solved' ? (ar ? 'محلولة' : 'Solved') : st === 'attempted' ? (ar ? 'محاولة' : 'Attempted') : (ar ? 'جديدة' : 'New');
+              return `
               <div class="resource-row clickable-row live-cnt-prob" data-code="${escapeHtml(pr.code)}" data-pid="${pr.problemId || 'prob-1'}">
                 <strong>${escapeHtml(pr.code)}: ${escapeHtml(pr.title)}</strong>
-                <span class="${idx === 0 ? 'pill-ok' : idx === 1 ? 'pill-warn' : 'pill-neutral'}">
-                  ${idx === 0 ? (ar ? 'محلولة' : 'Solved') : idx === 1 ? (ar ? 'محاولة' : 'Attempted') : (ar ? 'جديدة' : 'New')}
-                </span>
-              </div>
-            `).join('')}
+                <span class="${pillCls}">${pillLbl}</span>
+              </div>`;
+            }).join('')}
           </div>
 
           <div class="panel" style="margin-bottom:0; overflow-x:auto;">
@@ -1487,7 +1515,7 @@ async function renderStudentPage(pageKey) {
           <div>
             <button type="button" class="back-link-btn" id="backToContestsPastBtn">${ar ? 'الرجوع للمسابقات' : 'Back to Contests'}</button>
             <h1 class="page-title">${escapeHtml(ar ? contest.title : (contest.titleEn || contest.title))}</h1>
-            <p class="page-subtitle">${escapeHtml(contest.date || '')} • ${escapeHtml(contest.level || '')}</p>
+            <p class="page-subtitle">${escapeHtml(contest.date || '')} • ${escapeHtml(formatContestLevel(contest.level, ar))}</p>
           </div>
         </div>
 
