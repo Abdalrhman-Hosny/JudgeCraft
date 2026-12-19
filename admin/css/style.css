@@ -2405,11 +2405,11 @@ body.telegram-gate-active .main-content {
 }
 
 .stu-notif-panel {
-  background: #f1f5f9 !important;
-  border: 1.5px solid #cbd5e1 !important;
+  background: linear-gradient(135deg, #ecfdf5 0%, #fefce8 100%) !important;
+  border: 1.5px solid #6ee7b7 !important;
 }
 
 body.dark-mode .stu-notif-panel {
-  background: #1b2822 !important;
-  border: 1.5px solid #334e41 !important;
+  background: linear-gradient(135deg, #132a1f 0%, #1f2416 100%) !important;
+  border: 1.5px solid #2d6a4f !important;
 }

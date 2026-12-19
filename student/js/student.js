@@ -527,6 +527,7 @@ async function renderStudentPage(pageKey) {
 
     if (pageKey === 'level-map') {
       const data = await apiFetch(`/api/v1/student/levels/${state.level}`);
+      if (mySeq !== renderSeq || currentPage !== pageKey) return;
       container.innerHTML = `
         <div class="page-header">
           <div>
@@ -1086,6 +1087,7 @@ async function renderStudentPage(pageKey) {
 
     if (pageKey === 'contests') {
       const data = await apiFetch('/api/v1/contests');
+      if (mySeq !== renderSeq || currentPage !== pageKey) return;
       const now = Date.now();
       const parseStart = (c) => {
         const d = c.startDate || c.date;
@@ -1202,8 +1204,8 @@ async function renderStudentPage(pageKey) {
                   <tr>
                     <td><strong>${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</strong></td>
                     <td>${escapeHtml(c.date)}</td>
-                    <td>5 ${ar ? 'من' : 'of'} ${c.registered || 18}</td>
-                    <td>2 ${ar ? 'من' : 'of'} ${(c.problems || []).length}</td>
+                    <td>${c.isRegistered ? (c.myRank ? `${c.myRank} ${ar ? 'من' : 'of'} ${c.participants || c.registered || 1}` : '—') : (ar ? 'لم يشارك' : 'Not registered')}</td>
+                    <td>${c.isRegistered ? `${c.mySolved ?? 0} ${ar ? 'من' : 'of'} ${(c.problems || []).length}` : '—'}</td>
                     <td><button type="button" class="prob-action-link view-past-cnt-btn" data-id="${c.id}">${ar ? 'تفاصيل' : 'Details'}</button></td>
                   </tr>
                 `).join('')}
@@ -1426,6 +1428,7 @@ async function renderStudentPage(pageKey) {
 
     if (pageKey === 'contest-past') {
       const data = await apiFetch('/api/v1/contests');
+      if (mySeq !== renderSeq || currentPage !== pageKey) return;
       const contest = data.contests.find(c => c.id === state.contestId) || data.contests[data.contests.length - 1];
       const probs = contest.problems || [];
 
@@ -1434,46 +1437,30 @@ async function renderStudentPage(pageKey) {
           <div>
             <button type="button" class="back-link-btn" id="backToContestsPastBtn">${ar ? 'الرجوع للمسابقات' : 'Back to Contests'}</button>
             <h1 class="page-title">${escapeHtml(ar ? contest.title : (contest.titleEn || contest.title))}</h1>
+            <p class="page-subtitle">${escapeHtml(contest.date || '')} • ${escapeHtml(contest.level || '')}</p>
           </div>
         </div>
 
-        <div class="student-kpis-grid">
-          <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'ترتيبك' : 'Your Rank'}</span><strong class="student-kpi-val">5 ${ar ? 'من' : 'of'} 18</strong></div>
-          <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'حليت' : 'Solved'}</span><strong class="student-kpi-val">2 ${ar ? 'من' : 'of'} ${probs.length}</strong></div>
-          <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'الوقت الكلي' : 'Total Time'}</span><strong class="student-kpi-val">142 ${ar ? 'دقيقة' : 'mins'}</strong></div>
-        </div>
-
-        <div class="two-col-equal">
-          <div class="panel" style="overflow-x:auto;">
-            <h3 class="settings-card-title">${ar ? 'مسائلك' : 'Your Problems'}</h3>
-            <table class="data-table">
-              <thead><tr><th>${ar ? 'المسألة' : 'Problem'}</th><th>${ar ? 'حالتك' : 'Status'}</th><th>${ar ? 'المحاولات' : 'Attempts'}</th><th>${ar ? 'الوقت' : 'Time'}</th></tr></thead>
-              <tbody>
-                ${probs.map((pr, idx) => `
-                  <tr>
-                    <td><strong>${escapeHtml(pr.code)}: ${escapeHtml(pr.title)}</strong></td>
-                    <td>
-                      <span class="${idx < 2 ? 'pill-ok' : idx === 2 ? 'pill-danger' : 'pill-neutral'}">
-                        ${idx === 0 ? (ar ? 'حُلّت من أول محاولة' : 'AC 1st try') : idx === 1 ? (ar ? 'حُلّت بعد محاولتين' : 'AC after 2 tries') : idx === 2 ? (ar ? 'محاولات ولم تُحل' : 'Attempted') : (ar ? 'لم تحاول' : 'Not tried')}
-                      </span>
-                    </td>
-                    <td>${idx === 0 ? 1 : idx === 1 ? 3 : idx === 2 ? 4 : 0}</td>
-                    <td>${idx === 0 ? 12 : idx === 1 ? 48 : '—'}</td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
+        ${contest.isRegistered ? `
+          <div class="student-kpis-grid">
+            <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'ترتيبك' : 'Your Rank'}</span><strong class="student-kpi-val">${contest.myRank ? `${contest.myRank} ${ar ? 'من' : 'of'} ${contest.participants || contest.registered || 1}` : '—'}</strong></div>
+            <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'حليت' : 'Solved'}</span><strong class="student-kpi-val">${contest.mySolved ?? 0} ${ar ? 'من' : 'of'} ${probs.length}</strong></div>
+            <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'الوقت الكلي' : 'Total Time'}</span><strong class="student-kpi-val">${contest.myTime ? `${contest.myTime} ${ar ? 'دقيقة' : 'mins'}` : '—'}</strong></div>
           </div>
+        ` : ''}
 
-          <div class="panel" style="overflow-x:auto;">
-            <h3 class="settings-card-title">${ar ? 'الترتيب' : 'Standings'}</h3>
-            <table class="data-table">
-              <thead><tr><th>#</th><th>${ar ? 'الطالب' : 'Student'}</th><th>${ar ? 'حل' : 'Solved'}</th></tr></thead>
-              <tbody>
-                <tr><td colspan="3" style="text-align:center; color:var(--text-muted);">${ar ? 'لا توجد نتائج مسجلة لهذه المسابقة.' : 'No recorded standings for this contest.'}</td></tr>
-              </tbody>
-            </table>
-          </div>
+        <div class="panel" style="overflow-x:auto;">
+          <h3 class="settings-card-title">${ar ? 'أسئلة المسابقة' : 'Contest Problems'}</h3>
+          ${probs.length ? `
+            <div class="settings-stack">
+              ${probs.map(pr => `
+                <div style="padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--surface-soft);">
+                  <strong style="font-size:1rem;">${escapeHtml(pr.code)}: ${escapeHtml(pr.title)}</strong>
+                  ${(pr.desc || pr.description) ? `<p class="page-subtitle" style="margin:6px 0 0; line-height:1.6;">${escapeHtml(pr.desc || pr.description)}</p>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          ` : `<p class="field-hint">${ar ? 'لا توجد مسائل مضافة في هذه المسابقة.' : 'No problems listed in this contest.'}</p>`}
         </div>
       `;
 
