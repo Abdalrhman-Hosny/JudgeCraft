@@ -286,14 +286,12 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
   const ar = currentLang === 'ar';
   const nameEl = document.getElementById('regUsername');
   const acadEl = document.getElementById('regAcademicNumber');
-  const phoneEl = document.getElementById('regPhone');
   const levelEl = document.getElementById('initialLevel');
   const passEl = document.getElementById('regPassword');
   const ansEl = document.getElementById('regChallengeAns');
 
   const name = nameEl.value.trim();
   const academicNumber = acadEl ? acadEl.value.trim() : '';
-  const phone = phoneEl ? phoneEl.value.trim() : '';
   const level = levelEl ? Number(levelEl.value) : 1;
   const password = passEl.value;
   const challengeAnswer = ansEl ? ansEl.value.trim() : '';
@@ -310,10 +308,6 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
     setFieldError('errRegAcademicNumber', ar ? 'برجاء إدخال الرقم الأكاديمي بشكل صحيح.' : 'Please enter a valid academic number.', acadEl);
     hasErr = true;
   }
-  if (!phone || !/^[0-9+\-\s]{7,20}$/.test(phone)) {
-    setFieldError('errRegPhone', ar ? 'برجاء إدخال رقم تليفون صحيح.' : 'Please enter a valid phone number.', phoneEl);
-    hasErr = true;
-  }
   if (!password || password.length < 6) {
     setFieldError('errRegPassword', ar ? 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.' : 'Password must be at least 6 characters.', passEl);
     hasErr = true;
@@ -328,7 +322,7 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
     const res = await fetch('/api/v1/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, academicNumber, phone, password, level, challengeToken: regChallengeToken, challengeAnswer })
+      body: JSON.stringify({ name, academicNumber, password, level, challengeToken: regChallengeToken, challengeAnswer })
     });
     const data = await res.json();
     if (!res.ok) {

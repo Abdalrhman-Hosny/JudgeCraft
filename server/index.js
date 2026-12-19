@@ -235,7 +235,8 @@ function sanitizeUser(u) {
     nameEn: u.nameEn || u.name,
     email: u.email,
     academicNumber: u.academicNumber || '',
-    phone: u.phone || '',
+    telegramLinked: !!u.telegramLinked,
+    telegramUsername: u.telegramUsername || '',
     role: u.role,
     roleLabel: u.roleLabel || (u.role === 'college_admin' ? 'College Admin' : u.role === 'sub_admin' ? 'Sub Admin' : 'Student'),
     scope: u.scope || 'all',
@@ -504,6 +505,78 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { csrfToken: token });
     }
 
+async function getTelegramConfig(db) {
+  const token = String(process.env.TELEGRAM_BOT_TOKEN || db?.collegeSettings?.telegramBotToken || '').trim();
+  let username = String(process.env.TELEGRAM_BOT_USERNAME || db?.collegeSettings?.telegramBotUsername || '').trim().replace(/^@/, '');
+  if (token && !username) {
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${token}/getMe`);
+      if (r.ok) {
+        const d = await r.json();
+        if (d.ok && d.result?.username) {
+          username = d.result.username;
+          if (!db.collegeSettings) db.collegeSettings = {};
+          db.collegeSettings.telegramBotUsername = username;
+          writeLocalDb(db);
+        }
+      }
+    } catch (_) {}
+  }
+  return { token, username };
+}
+
+async function pollTelegramUpdates(db) {
+  const { token, username } = await getTelegramConfig(db);
+  if (!token) return { configured: false, username };
+  try {
+    const offset = Number(db.telegramUpdateOffset || 0);
+    const r = await fetch(`https://api.telegram.org/bot${token}/getUpdates?offset=${offset}&timeout=0&allowed_updates=${encodeURIComponent('["message"]')}`);
+    if (!r.ok) return { configured: Boolean(token && username), username };
+    const data = await r.json();
+    if (!data.ok || !Array.isArray(data.result)) return { configured: Boolean(token && username), username };
+
+    let maxId = offset;
+    let changed = false;
+    for (const upd of data.result) {
+      if (upd.update_id >= maxId) maxId = upd.update_id + 1;
+      const msg = upd.message;
+      if (!msg || !msg.text || !msg.chat) continue;
+      const txt = String(msg.text).trim();
+      const m = txt.match(/^\/start(?:\s+([A-Za-z0-9_-]+))?/i);
+      if (!m || !m[1]) continue;
+      const code = m[1].trim().toUpperCase();
+      const targetUser = (db.users || []).find(u => u.role === 'student' && !u.telegramLinked && String(u.telegramLinkCode || '').toUpperCase() === code);
+      if (!targetUser) continue;
+
+      targetUser.telegramLinked = true;
+      targetUser.telegramChatId = String(msg.chat.id);
+      targetUser.telegramUsername = msg.from?.username ? `@${msg.from.username}` : (msg.from?.first_name || 'Telegram User');
+      targetUser.telegramLinkCode = '';
+      changed = true;
+
+      try {
+        await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: msg.chat.id,
+            text: `✅ تم ربط حسابك في JudgeCraft بنجاح!\nالاسم: ${targetUser.name}\nالرقم الأكاديمي: ${targetUser.academicNumber || '—'}\n\nيمكنك الآن العودة للموقع والبدء.`
+          })
+        });
+      } catch (_) {}
+    }
+
+    if (maxId > offset) {
+      db.telegramUpdateOffset = maxId;
+      changed = true;
+    }
+    if (changed) writeLocalDb(db);
+    return { configured: Boolean(token && username), username };
+  } catch (_) {
+    return { configured: Boolean(token && username), username };
+  }
+}
+
     if (pathname === '/api/v1/public/config' && req.method === 'GET') {
       return sendJson(res, 200, {
         collegeAbbr: getCollegeAbbr(db),
@@ -583,7 +656,6 @@ const server = http.createServer(async (req, res) => {
       }
       const name = String(body.name || '').trim();
       const academicNumber = String(body.academicNumber || '').trim();
-      const phone = String(body.phone || '').trim();
       const studentDomain = getStudentDomain(db);
       const email = academicNumber
         ? `${academicNumber.toLowerCase()}@${studentDomain}`
@@ -592,17 +664,14 @@ const server = http.createServer(async (req, res) => {
       const requestedLevel = Math.max(1, Math.min(4, Number(body.level) || 1));
       const initialLevel = 1;
 
-      if (!name || !academicNumber || !phone || password.length < 6) {
-        return sendJson(res, 400, { error: 'يرجى إدخال الاسم والرقم الأكاديمي ورقم التليفون وكلمة مرور لا تقل عن 6 أحرف.' });
+      if (!name || !academicNumber || password.length < 6) {
+        return sendJson(res, 400, { error: 'يرجى إدخال الاسم والرقم الأكاديمي وكلمة مرور لا تقل عن 6 أحرف.' });
       }
       if (!/^[A-Za-z\s.'-]+$/.test(name)) {
         return sendJson(res, 400, { field: 'name', error: 'يرجى كتابة الاسم بالإنجليزية فقط.' });
       }
       if (!/^[A-Za-z0-9_-]{3,32}$/.test(academicNumber)) {
         return sendJson(res, 400, { field: 'academicNumber', error: 'الرقم الأكاديمي غير صالح.' });
-      }
-      if (!/^[0-9+\-\s]{7,20}$/.test(phone)) {
-        return sendJson(res, 400, { field: 'phone', error: 'رقم التليفون غير صالح.' });
       }
       if ((db.users || []).some(u =>
         u.email.toLowerCase() === email
@@ -611,13 +680,17 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 409, { field: 'academicNumber', error: 'الرقم الأكاديمي مسجل بالفعل.' });
       }
 
+      const telegramLinkCode = 'JC' + crypto.randomBytes(4).toString('hex').toUpperCase();
       const newUser = {
         id: 'usr-stu-' + Date.now(),
         name,
         nameEn: name,
         email,
         academicNumber,
-        phone,
+        telegramLinked: false,
+        telegramChatId: '',
+        telegramUsername: '',
+        telegramLinkCode,
         university: String(body.university || getCollegeAbbr(db)).trim(),
         passwordHash: hashPassword(password),
         role: 'student',
@@ -739,6 +812,54 @@ const server = http.createServer(async (req, res) => {
       }
       writeLocalDb(db);
       return sendJson(res, 200, { user: sanitizeUser(targetUser) });
+    }
+
+    if (pathname === '/api/v1/student/telegram/status' && req.method === 'GET') {
+      if (!activeStudent) return sendJson(res, 404, { error: 'No student profile' });
+      if (!activeStudent.telegramLinked && !activeStudent.telegramLinkCode) {
+        activeStudent.telegramLinkCode = 'JC' + crypto.randomBytes(4).toString('hex').toUpperCase();
+        writeLocalDb(db);
+      }
+      let tgInfo = { configured: false, username: '' };
+      if (!activeStudent.telegramLinked) {
+        tgInfo = await pollTelegramUpdates(db);
+      } else {
+        tgInfo = await getTelegramConfig(db);
+        tgInfo = { configured: Boolean(tgInfo.token && tgInfo.username), username: tgInfo.username };
+      }
+      return sendJson(res, 200, {
+        configured: tgInfo.configured,
+        botUsername: tgInfo.username,
+        linked: !!activeStudent.telegramLinked,
+        telegramUsername: activeStudent.telegramUsername || '',
+        linkCode: activeStudent.telegramLinkCode || '',
+        deepLink: (tgInfo.username && activeStudent.telegramLinkCode)
+          ? `https://t.me/${tgInfo.username}?start=${activeStudent.telegramLinkCode}`
+          : '',
+        user: sanitizeUser(activeStudent)
+      });
+    }
+
+    if (pathname === '/api/v1/student/telegram/unlink' && req.method === 'POST') {
+      if (!activeStudent) return sendJson(res, 404, { error: 'No student profile' });
+      activeStudent.telegramLinked = false;
+      activeStudent.telegramChatId = '';
+      activeStudent.telegramUsername = '';
+      activeStudent.telegramLinkCode = 'JC' + crypto.randomBytes(4).toString('hex').toUpperCase();
+      writeLocalDb(db);
+      return sendJson(res, 200, { ok: true, user: sanitizeUser(activeStudent) });
+    }
+
+    if (
+      auth.user.role === 'student'
+      && !auth.user.telegramLinked
+      && pathname.startsWith('/api/v1/')
+      && !pathname.startsWith('/api/v1/student/telegram/')
+      && pathname !== '/api/v1/student/dashboard'
+      && pathname !== '/api/v1/auth/me'
+      && pathname !== '/api/v1/auth/logout'
+    ) {
+      return sendJson(res, 403, { error: 'يرجى ربط حساب تيليجرام أولاً.', code: 'TELEGRAM_REQUIRED' });
     }
 
     // ============ STUDENT ENDPOINTS ============

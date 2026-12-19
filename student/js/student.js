@@ -194,11 +194,130 @@ function updateUserHeader(user, notifCount) {
   }
 }
 
+let tgPollTimer = null;
+
 async function syncStudentHeader() {
   try {
     const dash = await apiFetch('/api/v1/student/dashboard');
     updateUserHeader(dash.user, dash.unreadCount);
+    if (dash.user && dash.user.role === 'student' && !dash.user.telegramLinked) {
+      renderTelegramGate(dash.user);
+    }
   } catch (_) {}
+}
+
+async function renderTelegramGate(userObj) {
+  const ar = currentLang === 'ar';
+  document.body.classList.add('telegram-gate-active');
+  if (tgPollTimer) { clearInterval(tgPollTimer); tgPollTimer = null; }
+  if (!container) return;
+
+  let tgStatus = { configured: false, linked: false, linkCode: '', deepLink: '', botUsername: '' };
+  try {
+    tgStatus = await apiFetch('/api/v1/student/telegram/status');
+  } catch (_) {}
+
+  if (tgStatus.linked) {
+    document.body.classList.remove('telegram-gate-active');
+    if (tgPollTimer) { clearInterval(tgPollTimer); tgPollTimer = null; }
+    const placementMatch = (window.location.hash || '').replace(/^#/, '').match(/^placement-quiz-(\d+)$/);
+    if (placementMatch) {
+      state.quizLevel = Math.max(2, Math.min(4, Number(placementMatch[1])));
+      state.quizType = 'placement';
+      state.quizQuestions = [];
+      navigate('quiz', { pushHistory: false });
+    } else {
+      navigate(currentPage === 'telegram-link' ? 'dashboard' : currentPage, { pushHistory: false });
+    }
+    return;
+  }
+
+  const startCmd = tgStatus.linkCode ? `/start ${tgStatus.linkCode}` : '';
+  container.innerHTML = `
+    <div class="panel" style="max-width:560px; margin:24px auto; text-align:center; padding:28px 22px;">
+      <div style="width:58px; height:58px; margin:0 auto 14px; border-radius:50%; background:var(--primary-soft); color:var(--primary); display:flex; align-items:center; justify-content:center; font-size:1.7rem;">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+      </div>
+      <span class="section-chip" style="margin-bottom:8px;">${ar ? 'خطوة إلزامية' : 'Required Step'}</span>
+      <h1 class="page-title" style="margin-bottom:8px;">${ar ? 'ربط حساب تيليجرام أولاً' : 'Link Your Telegram Account'}</h1>
+      <p class="page-subtitle" style="line-height:1.7; margin-bottom:18px;">
+        ${ar
+          ? 'قبل الدخول إلى المنصة أو استخدام أي ميزة، يجب ربط حسابك ببوت تيليجرام الخاص بالمنصة لتأكيد الهوية واستلام التنبيهات.'
+          : 'Before accessing the platform, you must link your account with our official Telegram bot.'}
+      </p>
+
+      ${tgStatus.configured ? `
+        <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:12px; padding:16px; text-align:start; margin-bottom:16px;">
+          <p style="margin:0 0 8px; font-weight:700;">${ar ? '1. افتح البوت واضغط Start:' : '1. Open the bot and press Start:'}</p>
+          <a href="${escapeHtml(tgStatus.deepLink)}" target="_blank" rel="noopener" class="btn-primary" style="display:inline-flex; align-items:center; gap:8px; text-decoration:none; margin-bottom:12px;">
+            ${ar ? `فتح بوت تيليجرام (@${escapeHtml(tgStatus.botUsername)})` : `Open Telegram Bot (@${escapeHtml(tgStatus.botUsername)})`}
+          </a>
+          <p style="margin:8px 0 6px; font-weight:700;">${ar ? '2. أو انسخ الأمر التالي وأرسله للبوت:' : '2. Or send this command to the bot:'}</p>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <code style="padding:8px 12px; border-radius:8px; background:var(--surface); border:1px solid var(--border); font-weight:700; direction:ltr;">${escapeHtml(startCmd)}</code>
+            <button type="button" class="btn-outline" id="copyTgCmdBtn">${ar ? 'نسخ' : 'Copy'}</button>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+          <button type="button" class="btn-primary" id="verifyTgLinkBtn">${ar ? 'تم الربط — تحقق الآن' : 'I Linked It — Verify Now'}</button>
+          <button type="button" class="btn-outline" id="tgGateLogoutBtn" style="color:var(--danger-text); border-color:var(--danger-text);">${ar ? 'تسجيل خروج' : 'Log Out'}</button>
+        </div>
+        <p id="tgLinkStatusMsg" class="field-hint">${ar ? 'في انتظار تأكيد الضغط على Start في تيليجرام...' : 'Waiting for you to press Start in Telegram...'}</p>
+      ` : `
+        <div style="background:#fef3c7; color:#92400e; border:1px solid #f59e0b; border-radius:12px; padding:14px; margin-bottom:16px; font-weight:600;">
+          ${ar
+            ? 'بوت تيليجرام غير مفعّل حالياً على السيرفر. يرجى التواصل مع الأدمن لإضافة TELEGRAM_BOT_TOKEN و TELEGRAM_BOT_USERNAME.'
+            : 'Telegram Bot is not configured on the server yet. Please ask the admin to configure TELEGRAM_BOT_TOKEN and TELEGRAM_BOT_USERNAME.'}
+        </div>
+        <button type="button" class="btn-outline" id="tgGateLogoutBtn" style="color:var(--danger-text); border-color:var(--danger-text);">${ar ? 'تسجيل خروج' : 'Log Out'}</button>
+      `}
+    </div>
+  `;
+
+  document.getElementById('copyTgCmdBtn')?.addEventListener('click', () => {
+    navigator.clipboard?.writeText(startCmd);
+    const msg = document.getElementById('tgLinkStatusMsg');
+    if (msg) msg.textContent = ar ? 'تم نسخ الأمر! أرسله في محادثة البوت.' : 'Copied! Send it in the bot chat.';
+  });
+
+  document.getElementById('tgGateLogoutBtn')?.addEventListener('click', () => {
+    if (tgPollTimer) { clearInterval(tgPollTimer); tgPollTimer = null; }
+    document.getElementById('studentLogoutBtn')?.click();
+  });
+
+  const checkNow = async () => {
+    try {
+      const s = await apiFetch('/api/v1/student/telegram/status');
+      if (s.linked) {
+        if (tgPollTimer) { clearInterval(tgPollTimer); tgPollTimer = null; }
+        document.body.classList.remove('telegram-gate-active');
+        const pm = (window.location.hash || '').replace(/^#/, '').match(/^placement-quiz-(\d+)$/);
+        if (pm) {
+          state.quizLevel = Math.max(2, Math.min(4, Number(pm[1])));
+          state.quizType = 'placement';
+          state.quizQuestions = [];
+          navigate('quiz', { pushHistory: false });
+        } else {
+          navigate('dashboard', { pushHistory: false });
+        }
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  };
+
+  document.getElementById('verifyTgLinkBtn')?.addEventListener('click', async () => {
+    const msg = document.getElementById('tgLinkStatusMsg');
+    if (msg) msg.textContent = ar ? 'جاري التحقق من تيليجرام...' : 'Checking Telegram...';
+    const ok = await checkNow();
+    if (!ok && msg) {
+      msg.textContent = ar ? 'لم يصل التأكيد بعد. تأكد من إرسال /start للبوت ثم حاول مجدداً.' : 'Not linked yet. Make sure you pressed Start in the bot chat and try again.';
+    }
+  });
+
+  if (tgStatus.configured) {
+    tgPollTimer = setInterval(checkNow, 3000);
+  }
 }
 
 async function renderStudentPage(pageKey) {
@@ -206,6 +325,16 @@ async function renderStudentPage(pageKey) {
   if (!container) return;
 
   try {
+    if (pageKey !== 'telegram-link') {
+      const meCheck = await apiFetch('/api/v1/student/dashboard');
+      if (meCheck.user && meCheck.user.role === 'student' && !meCheck.user.telegramLinked) {
+        updateUserHeader(meCheck.user, meCheck.unreadCount);
+        await renderTelegramGate(meCheck.user);
+        return;
+      }
+      document.body.classList.remove('telegram-gate-active');
+    }
+
     if (pageKey === 'dashboard') {
       const data = await apiFetch('/api/v1/student/dashboard');
       state.hasActiveContest = Array.isArray(data.upcomingContests) && data.upcomingContests.length > 0;
@@ -1452,8 +1581,12 @@ async function renderStudentPage(pageKey) {
               <input id="stuAccName" type="text" value="${escapeHtml(u.name || '')}" required />
             </div>
             <div class="form-group">
-              <label for="stuAccPhone">${ar ? 'رقم التليفون' : 'Phone Number'}</label>
-              <input id="stuAccPhone" type="tel" value="${escapeHtml(u.phone || '')}" placeholder="010xxxxxxxx" />
+              <label>${ar ? 'ربط تيليجرام' : 'Telegram Link'}</label>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-soft);">
+                <span style="font-weight:700; color:var(--primary);">${u.telegramLinked ? (ar ? `مربوط (${escapeHtml(u.telegramUsername || 'Telegram')})` : `Linked (${escapeHtml(u.telegramUsername || 'Telegram')})`) : (ar ? 'غير مربوط' : 'Not linked')}</span>
+                ${u.telegramLinked ? `<button type="button" class="btn-outline" id="unlinkTelegramBtn" style="color:var(--danger-text); border-color:var(--danger-text); padding:6px 10px; font-size:0.8rem;">${ar ? 'فك الربط' : 'Unlink'}</button>` : ''}
+              </div>
+              <small class="field-hint">${ar ? 'في حالة فك الربط، سيُطلب منك ربط حساب تيليجرام إجبارياً قبل متابعة استخدام الموقع.' : 'If unlinked, you must link Telegram again before using the platform.'}</small>
             </div>
             <div class="form-group">
               <label for="stuAccAcademic">${ar ? 'الرقم الأكاديمي' : 'Academic Number'}</label>
@@ -1476,16 +1609,28 @@ async function renderStudentPage(pageKey) {
           </form>
         </div>
       `;
+      document.getElementById('unlinkTelegramBtn')?.addEventListener('click', async () => {
+        try {
+          await apiFetch('/api/v1/student/telegram/unlink', { method: 'POST' });
+          await renderTelegramGate({ ...(u || {}), telegramLinked: false });
+        } catch (err) {
+          const msgEl = document.getElementById('stuAccMsg');
+          if (msgEl) {
+            msgEl.style.color = '#dc2626';
+            msgEl.textContent = err.message || (ar ? 'تعذر فك الربط.' : 'Unlink failed.');
+          }
+        }
+      });
+
       document.getElementById('studentAccountForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = document.getElementById('stuAccName').value.trim();
-        const phone = document.getElementById('stuAccPhone').value.trim();
         const newPassword = document.getElementById('stuAccNewPass').value;
         const msgEl = document.getElementById('stuAccMsg');
         try {
           const res = await apiFetch('/api/v1/account/profile', {
             method: 'PATCH',
-            body: JSON.stringify({ scope: 'student', name, phone, newPassword: newPassword || undefined })
+            body: JSON.stringify({ scope: 'student', name, newPassword: newPassword || undefined })
           });
           if (res.user) {
             const sbName = document.getElementById('stuSidebarName');

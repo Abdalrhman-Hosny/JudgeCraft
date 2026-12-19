@@ -2389,3 +2389,17 @@ body.sheet-open {
   -webkit-line-clamp: unset;
   overflow: visible;
 }
+
+body.telegram-gate-active .sidebar,
+body.telegram-gate-active .mobile-bottom-bar {
+  display: none !important;
+}
+
+body.telegram-gate-active .app-layout {
+  display: block;
+}
+
+body.telegram-gate-active .main-content {
+  max-width: 720px;
+  margin: 0 auto;
+}

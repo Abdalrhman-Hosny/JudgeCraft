@@ -45,6 +45,8 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_BASE_URL: ${AI_BASE_URL:-https://abliterator.ai/v1}
       AI_MODEL: ${AI_MODEL:-deepseek-v4.1-flash-abliterated}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - jcdata:/app/data
