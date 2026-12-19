@@ -936,10 +936,10 @@ function renderPage(pageKey) {
       </div>
       <p class="field-hint" style="margin:-8px 0 12px;">${ar ? 'أنواع الأسئلة المدعومة في الشيت: code (ناتج كود) | tf (صح/غلط) | fill (أكمل) | fix (صحح الخطأ) — ونوع الكويز: placement | level_up | both' : 'Supported types: code | tf | fill | fix — QuizType: placement | level_up | both'}</p>
 
-      <div class="two-col-equal" style="margin-bottom:16px;">
-        <div class="panel" style="margin-bottom:0;">
+      <div class="two-col-equal" style="margin-bottom:16px; align-items:stretch;">
+        <div class="panel" style="margin-bottom:0; height:100%; display:flex; flex-direction:column;">
           <h3 class="settings-card-title">${ar ? 'رفع ملف Excel' : 'Upload Excel File'}</h3>
-          <label class="dropzone-box" for="qbExcelFileInput">
+          <label class="dropzone-box" for="qbExcelFileInput" style="flex:1; display:flex; flex-direction:column; justify-content:center; align-items:center;">
             <input id="qbExcelFileInput" type="file" accept=".xlsx,.xls,.csv" />
             <strong>${ar ? 'اسحب ملف .xlsx هنا' : 'Drop .xlsx file here'}</strong>
             <span id="qbExcelFileName">${ar ? 'أو اضغط للاختيار' : 'Or click to browse'}</span>
@@ -947,7 +947,7 @@ function renderPage(pageKey) {
           </label>
         </div>
 
-        <div class="panel" style="margin-bottom:0;">
+        <div class="panel" style="margin-bottom:0; height:100%; display:flex; flex-direction:column;">
           <h3 class="settings-card-title">${ar ? 'معاينة آخر رفع' : 'Last Upload Preview'}</h3>
           <div class="preview-stat-row">
             <span>${ar ? 'الصفوف السليمة' : 'Valid Rows'}</span>
@@ -957,11 +957,13 @@ function renderPage(pageKey) {
             <span>${ar ? 'صفوف فيها أخطاء' : 'Rows with Errors'}</span>
             <span class="pill-danger" id="qbErrorRowsCount">0</span>
           </div>
-          <div id="qbPreviewErrorsList" style="margin:10px 0 14px; font-size:0.82rem; color:var(--text-muted); line-height:1.7;">
+          <div id="qbPreviewErrorsList" style="flex:1; margin:10px 0 14px; font-size:0.82rem; color:var(--text-muted); line-height:1.7;">
             <div>${ar ? 'لم يتم فحص أي ملف بعد.' : 'No file scanned yet.'}</div>
           </div>
-          <button type="button" class="btn-primary" id="qbConfirmSaveUploadBtn">${ar ? 'تأكيد الحفظ' : 'Confirm Save'}</button>
-          <span id="qbUploadFeedback" class="field-hint" style="display:block; margin-top:8px; color:var(--primary); font-weight:700;"></span>
+          <div>
+            <button type="button" class="btn-primary" id="qbConfirmSaveUploadBtn">${ar ? 'تأكيد الحفظ' : 'Confirm Save'}</button>
+            <span id="qbUploadFeedback" class="field-hint" style="display:block; margin-top:8px; color:var(--primary); font-weight:700;"></span>
+          </div>
         </div>
       </div>
 

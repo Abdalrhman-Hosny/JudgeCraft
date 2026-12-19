@@ -717,7 +717,8 @@ input, select, textarea {
 
 .student-kpi-card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1.5px solid rgba(14, 116, 144, 0.28);
+  border-top: 3px solid #0e7490;
   border-radius: var(--radius-lg);
   padding: 18px 20px;
   box-shadow: var(--shadow);
@@ -1019,6 +1020,7 @@ input, select, textarea {
   flex-direction: column;
   justify-content: space-between;
   gap: 14px;
+  border: 1.5px solid rgba(14, 116, 144, 0.28);
 }
 
 .rep-card-title {
