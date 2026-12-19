@@ -1293,6 +1293,7 @@ function renderPage(pageKey) {
             <input id="tcUploadExcelInput" type="file" accept=".csv,.xlsx,.xls" style="display:none;" />
           </label>
           <span class="pill-neutral" id="tcProblemsCountBadge">${ar ? '4 مسائل' : '4 Problems'}</span>
+          <span id="tcImportSummaryMsg" style="font-size:0.85rem; font-weight:700; color:var(--primary);"></span>
         </div>
       </div>
 
@@ -3547,7 +3548,7 @@ function bindPageEvents(pageKey) {
           contests = contests.map(c => c.id === contest.id ? contest : c);
           setContestsStore(contests);
           renderTCCards();
-          const msg = document.getElementById('tcSaveMsg');
+          const msg = document.getElementById('tcImportSummaryMsg');
           if (msg) {
             msg.textContent = ar
               ? `تم استيراد ${importedCount} test case لـ ${matchedProbs} مسألة بنجاح.`
@@ -3717,12 +3718,9 @@ function bindPageEvents(pageKey) {
     const contest = contests.find(c => c.id === selectedContestId) || contests[0];
     if (!root || !contest) return;
 
-    let questionsState = [
-      { id: 'cq-1', student: ar ? 'طالب (4)' : 'Student (4)', problem: 'B', question: ar ? 'هل n ممكن تكون صفر؟' : 'Can n be zero?', answered: false, reply: '' },
-      { id: 'cq-2', student: ar ? 'طالب (7)' : 'Student (7)', problem: 'A', question: ar ? 'هل المدخلات فيها مسافات زيادة؟' : 'Are there trailing spaces in input?', answered: true, reply: ar ? 'لا، المدخلات منسقة.' : 'No, inputs are trimmed.' }
-    ];
+    let questionsState = Array.isArray(contest.questions) ? contest.questions : [];
     let qFilter = 'all';
-    let activeReplyQId = 'cq-1';
+    let activeReplyQId = questionsState[0]?.id || '';
 
     function renderDetails() {
       const title = ar ? (contest.title || contest.titleEn) : (contest.titleEn || contest.title);
