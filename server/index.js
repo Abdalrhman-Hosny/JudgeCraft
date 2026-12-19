@@ -1459,7 +1459,11 @@ function buildContestStandings(db, contest) {
         const endMs = (endDate && endTime) ? Date.parse(`${endDate}T${endTime}:00`) : NaN;
         const effectiveStatus = (c.status !== 'draft' && !Number.isNaN(endMs) && now >= endMs) ? 'ended' : c.status;
         const canCancel = startMs === null ? true : (startMs - now > 24 * 60 * 60 * 1000);
-        const stuSubs = activeStudent ? (db.submissions || []).filter(s => s.userId === activeStudent.id && s.contestId === c.id) : [];
+        const stuSubs = activeStudent
+          ? (db.submissions || [])
+              .filter(s => s.userId === activeStudent.id && s.contestId === c.id)
+              .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+          : [];
         const myProblemStatus = {};
         for (const pr of (c.problems || [])) {
           const pSubs = stuSubs.filter(s => s.problemId === pr.problemId || s.problemCode === pr.code || s.problemTitle === pr.title);
@@ -1474,7 +1478,17 @@ function buildContestStandings(db, contest) {
           isRegistered: (c.registeredUserIds || []).includes(activeStudent?.id),
           canCancel,
           myProblemStatus,
-          mySolved
+          mySolved,
+          mySubmissions: stuSubs.map(s => ({
+            id: s.id,
+            problemId: s.problemId,
+            problemCode: s.problemCode || '',
+            problemTitle: s.problemTitle || '',
+            language: s.language,
+            verdict: s.verdict,
+            runtimeMs: s.runtimeMs,
+            createdAt: s.createdAt
+          }))
         };
       });
       return sendJson(res, 200, { contests });

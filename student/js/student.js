@@ -1465,8 +1465,37 @@ async function renderStudentPage(pageKey) {
                 <button type="submit" class="btn-primary">${ar ? 'إرسال الحل في المسابقة' : 'Submit Contest Solution'}</button>
                 <span id="cntInlineMsg" class="field-hint" style="color:var(--primary); font-weight:700;"></span>
               </div>
-              <div id="cntInlineExplainBox" class="hint-box" style="display:none; margin-top:8px;"></div>
             </form>
+
+            ${(() => {
+              const probSubs = (contest.mySubmissions || []).filter(s =>
+                s.problemCode === activeProb.code
+                || s.problemId === activeProb.problemId
+                || s.problemId === `${contest.id}-${activeProb.code}`
+              );
+              return `
+                <div style="margin-top:20px; border-top:1px solid var(--border); padding-top:16px; overflow-x:auto;">
+                  <h3 class="settings-card-title" style="margin-bottom:10px;">${ar ? 'محاولاتي' : 'My Submissions'}</h3>
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>${ar ? 'النتيجة' : 'Verdict'}</th>
+                        <th>${ar ? 'اللغة' : 'Language'}</th>
+                        <th>${ar ? 'الوقت' : 'Time'}</th>
+                        <th>${ar ? 'التاريخ' : 'Submitted'}</th>
+                      </tr>
+                    </thead>
+                    <tbody id="cntProbSubsBody">
+                      ${probSubs.length ? probSubs.map(s => {
+                        const cls = s.verdict === 'AC' ? 'pill-ok' : (s.verdict === 'TLE' ? 'pill-warn' : 'pill-danger');
+                        const dt = s.createdAt ? new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
+                        return `<tr><td><span class="${cls}">${escapeHtml(s.verdict)}</span></td><td>${escapeHtml(s.language || '—')}</td><td>${s.runtimeMs ?? 0} ms</td><td>${escapeHtml(dt)}</td></tr>`;
+                      }).join('') : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">${ar ? 'لم تقم بأي محاولات لهذه المسألة بعد.' : 'No submissions for this problem yet.'}</td></tr>`}
+                    </tbody>
+                  </table>
+                </div>
+              `;
+            })()}
           </div>
         ` : `
           <div class="two-col-equal" style="margin-bottom:16px;">
@@ -1610,14 +1639,24 @@ async function renderStudentPage(pageKey) {
             })
           });
           if (msgEl && res.submission) {
-            msgEl.style.color = 'var(--primary)';
-            msgEl.textContent = ar ? `النتيجة: ${res.submission.verdict} (${res.submission.runtimeMs} ms)` : `Verdict: ${res.submission.verdict}`;
-            const exp = getVerdictExplanation(res.submission.verdict, ar);
-            if (expBox && exp) {
-              expBox.style.display = 'block';
-              expBox.innerHTML = `<strong>${ar ? 'توضيح الخطأ:' : 'Error Meaning:'}</strong><p style="margin:4px 0 0;">${escapeHtml(exp)}</p>`;
-            } else if (expBox) {
-              expBox.style.display = 'none';
+            const v = res.submission.verdict;
+            const shortNames = {
+              AC: 'Accepted (AC)',
+              WA: 'Wrong Answer (WA)',
+              RE: 'Runtime Error (RE)',
+              TLE: 'Time Limit Exceeded (TLE)',
+              CE: 'Compilation Error (CE)'
+            };
+            msgEl.style.color = v === 'AC' ? 'var(--primary)' : 'var(--danger-text)';
+            msgEl.textContent = `${shortNames[v] || v} (${res.submission.runtimeMs ?? 0} ms)`;
+
+            const subsBody = document.getElementById('cntProbSubsBody');
+            if (subsBody) {
+              const cls = v === 'AC' ? 'pill-ok' : (v === 'TLE' ? 'pill-warn' : 'pill-danger');
+              const dt = res.submission.createdAt ? new Date(res.submission.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
+              const newRow = `<tr><td><span class="${cls}">${escapeHtml(v)}</span></td><td>${escapeHtml(res.submission.language || lang)}</td><td>${res.submission.runtimeMs ?? 0} ms</td><td>${escapeHtml(dt)}</td></tr>`;
+              if (subsBody.querySelector('td[colspan="4"]')) subsBody.innerHTML = newRow;
+              else subsBody.insertAdjacentHTML('afterbegin', newRow);
             }
           }
         } catch (err) {
