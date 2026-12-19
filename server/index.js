@@ -88,11 +88,62 @@ async function callAbliteratorAI(messages, { temperature = 0.2, maxTokens = 180 
 }
 
 function getContestStartMs(contest) {
+  if (contest?.startAtIso) {
+    const isoMs = Date.parse(contest.startAtIso);
+    if (!Number.isNaN(isoMs)) return isoMs;
+  }
   const d = contest?.startDate || contest?.date;
   if (!d) return null;
   const t = contest?.startTime || contest?.time || '00:00';
-  const ms = Date.parse(`${d}T${t}:00`);
+  const ms = Date.parse(`${d}T${t}:00+02:00`);
   return Number.isNaN(ms) ? null : ms;
+}
+
+function getContestEndMs(contest) {
+  if (contest?.endAtIso) {
+    const isoMs = Date.parse(contest.endAtIso);
+    if (!Number.isNaN(isoMs)) return isoMs;
+  }
+  const d = contest?.endDate || contest?.date;
+  const t = contest?.endTime || '';
+  if (!d || !t) return null;
+  const ms = Date.parse(`${d}T${t}:00+02:00`);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function checkAndNotifyStartedContests(db) {
+  if (!db || !Array.isArray(db.contests)) return false;
+  const now = Date.now();
+  let changed = false;
+  for (const c of db.contests) {
+    if (c.status !== 'open' || c.startNotified) continue;
+    const sMs = getContestStartMs(c);
+    const eMs = getContestEndMs(c);
+    if (sMs !== null && now >= sMs && (eMs === null || now < eMs)) {
+      c.startNotified = true;
+      changed = true;
+      const startNtf = {
+        id: 'ntf-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        kind: 'auto',
+        source: 'contests',
+        senderName: '',
+        title: `بدأت مسابقة: ${c.title}`,
+        message: `بدأت مسابقة "${c.title}" الآن! يمكنك الدخول وحل المسائل.`,
+        audience: c.level || 'كل الطلبة',
+        audienceEn: c.level || 'All Students',
+        timeAr: 'الآن',
+        timeEn: 'Just now',
+        createdAt: new Date().toISOString(),
+        status: 'sent'
+      };
+      db.notifications = db.notifications || [];
+      db.notifications.unshift(startNtf);
+      broadcastEvent('notification', startNtf);
+      sendTelegramNotification(db, startNtf);
+    }
+  }
+  if (changed) writeLocalDb(db);
+  return changed;
 }
 
 const MIME_TYPES = {
@@ -1506,13 +1557,12 @@ function buildContestStandings(db, contest) {
     }
 
     if (pathname === '/api/v1/contests' && req.method === 'GET') {
+      checkAndNotifyStartedContests(db);
       const now = Date.now();
       const contests = (db.contests || []).map(c => {
         const startMs = getContestStartMs(c);
-        const endDate = c.endDate || c.date;
-        const endTime = c.endTime || '';
-        const endMs = (endDate && endTime) ? Date.parse(`${endDate}T${endTime}:00`) : NaN;
-        const effectiveStatus = (c.status !== 'draft' && !Number.isNaN(endMs) && now >= endMs) ? 'ended' : c.status;
+        const endMs = getContestEndMs(c);
+        const effectiveStatus = (c.status !== 'draft' && endMs !== null && now >= endMs) ? 'ended' : c.status;
         const canCancel = startMs === null ? true : (startMs - now > 24 * 60 * 60 * 1000);
         const stuSubs = activeStudent
           ? (db.submissions || [])
@@ -1801,16 +1851,23 @@ function buildContestStandings(db, contest) {
 
     if (pathname === '/api/v1/admin/contests' && req.method === 'POST') {
       const body = await readBody(req);
+      const idx = (db.contests || []).findIndex(c => c.id === (body.id || ''));
+      const existingCnt = idx > -1 ? db.contests[idx] : null;
       const cnt = {
         ...body,
         id: body.id || 'cnt-' + Date.now(),
-        registeredUserIds: body.registeredUserIds || [],
-        questions: body.questions || []
+        registeredUserIds: body.registeredUserIds || existingCnt?.registeredUserIds || [],
+        questions: body.questions || existingCnt?.questions || []
       };
-      const idx = (db.contests || []).findIndex(c => c.id === cnt.id);
-      const prevStatus = idx > -1 ? db.contests[idx].status : null;
-      if (idx > -1) db.contests[idx] = { ...db.contests[idx], ...cnt };
-      else db.contests.unshift(cnt);
+      const prevStatus = existingCnt ? existingCnt.status : null;
+      if (existingCnt) {
+        const prevStart = getContestStartMs(existingCnt);
+        const nextStart = getContestStartMs(cnt);
+        if (prevStart !== nextStart) cnt.startNotified = false;
+        db.contests[idx] = { ...existingCnt, ...cnt };
+      } else {
+        db.contests.unshift(cnt);
+      }
       if (cnt.status === 'open' && prevStatus !== 'open' && (db.notifSettings?.onContestOpen !== false)) {
         const cntNtf = {
           id: 'ntf-' + Date.now(),
@@ -2089,6 +2146,13 @@ function buildContestStandings(db, contest) {
 });
 
 ensureLocalDb();
+setInterval(() => {
+  try {
+    const db = ensureLocalDb();
+    checkAndNotifyStartedContests(db);
+  } catch (_) {}
+}, 15000);
+
 server.listen(PORT, () => {
   console.log(`JudgeCraft Server running on http://localhost:${PORT}`);
   console.log(`- Login:   http://localhost:${PORT}/login-page/index.html`);

@@ -189,12 +189,15 @@ const DEFAULT_COLLEGE_SETTINGS = {
 
 const DEFAULT_LEVEL_RATES = { 1: 0, 2: 0, 3: 0, 4: 0 };
 
+const __adminMemoryStore = {};
+Object.values(STORAGE_KEYS).forEach(k => { try { localStorage.removeItem(k); } catch (_) {} });
+
 function readJsonStorage(key, fallback) {
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return JSON.parse(JSON.stringify(fallback));
-    const parsed = JSON.parse(raw);
-    return parsed !== null && parsed !== undefined ? parsed : JSON.parse(JSON.stringify(fallback));
+    if (Object.prototype.hasOwnProperty.call(__adminMemoryStore, key)) {
+      return JSON.parse(JSON.stringify(__adminMemoryStore[key]));
+    }
+    return JSON.parse(JSON.stringify(fallback));
   } catch (_) {
     return JSON.parse(JSON.stringify(fallback));
   }
@@ -202,21 +205,21 @@ function readJsonStorage(key, fallback) {
 
 function writeJsonStorage(key, value) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    __adminMemoryStore[key] = JSON.parse(JSON.stringify(value));
   } catch (_) {}
 }
 
-if (!localStorage.getItem(STORAGE_KEYS.problems)) writeJsonStorage(STORAGE_KEYS.problems, DEFAULT_PROBLEMS);
-if (!localStorage.getItem(STORAGE_KEYS.contests)) writeJsonStorage(STORAGE_KEYS.contests, DEFAULT_CONTESTS);
-if (!localStorage.getItem(STORAGE_KEYS.students)) writeJsonStorage(STORAGE_KEYS.students, DEFAULT_STUDENTS);
-if (!localStorage.getItem(STORAGE_KEYS.levelRates)) writeJsonStorage(STORAGE_KEYS.levelRates, DEFAULT_LEVEL_RATES);
-if (!localStorage.getItem(STORAGE_KEYS.topics)) writeJsonStorage(STORAGE_KEYS.topics, DEFAULT_TOPICS);
-if (!localStorage.getItem(STORAGE_KEYS.questionBank)) writeJsonStorage(STORAGE_KEYS.questionBank, DEFAULT_QUESTION_BANK);
-if (!localStorage.getItem(STORAGE_KEYS.quizSettings)) writeJsonStorage(STORAGE_KEYS.quizSettings, DEFAULT_QUIZ_SETTINGS);
-if (!localStorage.getItem(STORAGE_KEYS.notifications)) writeJsonStorage(STORAGE_KEYS.notifications, DEFAULT_NOTIFICATIONS);
-if (!localStorage.getItem(STORAGE_KEYS.notifSettings)) writeJsonStorage(STORAGE_KEYS.notifSettings, DEFAULT_NOTIF_SETTINGS);
-if (!localStorage.getItem(STORAGE_KEYS.admins)) writeJsonStorage(STORAGE_KEYS.admins, DEFAULT_ADMINS);
-if (!localStorage.getItem(STORAGE_KEYS.collegeSettings)) writeJsonStorage(STORAGE_KEYS.collegeSettings, DEFAULT_COLLEGE_SETTINGS);
+writeJsonStorage(STORAGE_KEYS.problems, DEFAULT_PROBLEMS);
+writeJsonStorage(STORAGE_KEYS.contests, DEFAULT_CONTESTS);
+writeJsonStorage(STORAGE_KEYS.students, DEFAULT_STUDENTS);
+writeJsonStorage(STORAGE_KEYS.levelRates, DEFAULT_LEVEL_RATES);
+writeJsonStorage(STORAGE_KEYS.topics, DEFAULT_TOPICS);
+writeJsonStorage(STORAGE_KEYS.questionBank, DEFAULT_QUESTION_BANK);
+writeJsonStorage(STORAGE_KEYS.quizSettings, DEFAULT_QUIZ_SETTINGS);
+writeJsonStorage(STORAGE_KEYS.notifications, DEFAULT_NOTIFICATIONS);
+writeJsonStorage(STORAGE_KEYS.notifSettings, DEFAULT_NOTIF_SETTINGS);
+writeJsonStorage(STORAGE_KEYS.admins, DEFAULT_ADMINS);
+writeJsonStorage(STORAGE_KEYS.collegeSettings, DEFAULT_COLLEGE_SETTINGS);
 
 function getProblemsStore() {
   const list = readJsonStorage(STORAGE_KEYS.problems, DEFAULT_PROBLEMS);
@@ -3457,19 +3460,29 @@ function bindPageEvents(pageKey) {
       }
       const title = (titleInp ? titleInp.value : '').trim() || (ar ? 'مسابقة جديدة' : 'New Contest');
       const finalStatus = statusVal === 'published' ? 'open' : statusVal;
+      const sDateVal = sDate && sDate.value ? sDate.value : '2026-12-28';
+      const sTimeVal = sTime && sTime.value ? sTime.value : '18:00';
+      const eDateVal = eDate && eDate.value ? eDate.value : sDateVal;
+      const eTimeVal = eTime && eTime.value ? eTime.value : '21:00';
+      const sLocalMs = Date.parse(`${sDateVal}T${sTimeVal}:00`);
+      const eLocalMs = Date.parse(`${eDateVal}T${eTimeVal}:00`);
       const payload = {
         id: existing ? existing.id : 'cnt-' + Date.now(),
         title,
         titleEn: title,
         level: levelInp ? levelInp.value : 'كل المستويات',
-        date: sDate && sDate.value ? sDate.value : '2026-12-28',
-        time: sTime && sTime.value ? sTime.value : '18:00',
-        startDate: sDate ? sDate.value : '2026-12-28',
-        startTime: sTime ? sTime.value : '18:00',
-        endDate: eDate ? eDate.value : '2026-12-28',
-        endTime: eTime ? eTime.value : '21:00',
+        date: sDateVal,
+        time: sTimeVal,
+        startDate: sDateVal,
+        startTime: sTimeVal,
+        endDate: eDateVal,
+        endTime: eTimeVal,
+        startAtIso: !Number.isNaN(sLocalMs) ? new Date(sLocalMs).toISOString() : undefined,
+        endAtIso: !Number.isNaN(eLocalMs) ? new Date(eLocalMs).toISOString() : undefined,
         freezeTime: fTime ? fTime.value : '20:30',
         registered: existing ? existing.registered : 0,
+        registeredUserIds: existing ? (existing.registeredUserIds || []) : [],
+        questions: existing ? (existing.questions || []) : [],
         capacity: Number(capInp ? capInp.value : 40) || 40,
         participants: existing ? existing.participants : 0,
         penalty: Number(penInp ? penInp.value : 20) || 20,
@@ -3772,8 +3785,8 @@ function bindPageEvents(pageKey) {
       const title = ar ? (contest.title || contest.titleEn) : (contest.titleEn || contest.title);
       const st = contest.status || 'ended';
       const nowMs = Date.now();
-      const sMs = (contest.startDate || contest.date) && (contest.startTime || contest.time) ? Date.parse(`${contest.startDate || contest.date}T${contest.startTime || contest.time}:00`) : NaN;
-      const eMs = (contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN;
+      const sMs = contest.startAtIso ? Date.parse(contest.startAtIso) : ((contest.startDate || contest.date) && (contest.startTime || contest.time) ? Date.parse(`${contest.startDate || contest.date}T${contest.startTime || contest.time}:00`) : NaN);
+      const eMs = contest.endAtIso ? Date.parse(contest.endAtIso) : ((contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN);
       const isEnded = st === 'ended' || (!Number.isNaN(eMs) && nowMs >= eMs);
       let statusBadge;
       if (st === 'draft') {
@@ -3995,6 +4008,30 @@ function bindPageEvents(pageKey) {
             contest.problems = probs;
             setContestsStore(contests);
             renderDetails();
+
+    window.__onAdminContestQuestionSse = (payload) => {
+      if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
+      const q = payload.question;
+      if (!questionsState.some(x => x.id === q.id)) {
+        questionsState.unshift(q);
+        contest.questions = questionsState;
+        if (!activeReplyQId) activeReplyQId = q.id;
+        renderDetails();
+      }
+    };
+
+    if (!window.__adminSseBound) {
+      window.__adminSseBound = true;
+      try {
+        const adminEvt = new EventSource('/api/v1/events');
+        adminEvt.addEventListener('contest-question', (e) => {
+          try {
+            const data = JSON.parse(e.data || '{}');
+            if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
+          } catch (_) {}
+        });
+      } catch (_) {}
+    }
           });
         });
       });
@@ -4008,12 +4045,60 @@ function bindPageEvents(pageKey) {
         b.addEventListener('click', () => {
           qFilter = b.dataset.qf;
           renderDetails();
+
+    window.__onAdminContestQuestionSse = (payload) => {
+      if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
+      const q = payload.question;
+      if (!questionsState.some(x => x.id === q.id)) {
+        questionsState.unshift(q);
+        contest.questions = questionsState;
+        if (!activeReplyQId) activeReplyQId = q.id;
+        renderDetails();
+      }
+    };
+
+    if (!window.__adminSseBound) {
+      window.__adminSseBound = true;
+      try {
+        const adminEvt = new EventSource('/api/v1/events');
+        adminEvt.addEventListener('contest-question', (e) => {
+          try {
+            const data = JSON.parse(e.data || '{}');
+            if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
+          } catch (_) {}
+        });
+      } catch (_) {}
+    }
         });
       });
       root.querySelectorAll('.select-q-btn').forEach(b => {
         b.addEventListener('click', () => {
           activeReplyQId = b.dataset.qid;
           renderDetails();
+
+    window.__onAdminContestQuestionSse = (payload) => {
+      if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
+      const q = payload.question;
+      if (!questionsState.some(x => x.id === q.id)) {
+        questionsState.unshift(q);
+        contest.questions = questionsState;
+        if (!activeReplyQId) activeReplyQId = q.id;
+        renderDetails();
+      }
+    };
+
+    if (!window.__adminSseBound) {
+      window.__adminSseBound = true;
+      try {
+        const adminEvt = new EventSource('/api/v1/events');
+        adminEvt.addEventListener('contest-question', (e) => {
+          try {
+            const data = JSON.parse(e.data || '{}');
+            if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
+          } catch (_) {}
+        });
+      } catch (_) {}
+    }
         });
       });
       document.getElementById('cdReplyForm')?.addEventListener('submit', async (e) => {
@@ -4034,6 +4119,30 @@ function bindPageEvents(pageKey) {
           contest.questions = questionsState;
           setContestsStore(contests);
           renderDetails();
+
+    window.__onAdminContestQuestionSse = (payload) => {
+      if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
+      const q = payload.question;
+      if (!questionsState.some(x => x.id === q.id)) {
+        questionsState.unshift(q);
+        contest.questions = questionsState;
+        if (!activeReplyQId) activeReplyQId = q.id;
+        renderDetails();
+      }
+    };
+
+    if (!window.__adminSseBound) {
+      window.__adminSseBound = true;
+      try {
+        const adminEvt = new EventSource('/api/v1/events');
+        adminEvt.addEventListener('contest-question', (e) => {
+          try {
+            const data = JSON.parse(e.data || '{}');
+            if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
+          } catch (_) {}
+        });
+      } catch (_) {}
+    }
           const rm = document.getElementById('cdReplyMsg');
           if (rm) rm.textContent = ar ? 'تم إرسال الرد بنجاح.' : 'Reply sent.';
         }
@@ -4041,6 +4150,30 @@ function bindPageEvents(pageKey) {
     }
 
     renderDetails();
+
+    window.__onAdminContestQuestionSse = (payload) => {
+      if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
+      const q = payload.question;
+      if (!questionsState.some(x => x.id === q.id)) {
+        questionsState.unshift(q);
+        contest.questions = questionsState;
+        if (!activeReplyQId) activeReplyQId = q.id;
+        renderDetails();
+      }
+    };
+
+    if (!window.__adminSseBound) {
+      window.__adminSseBound = true;
+      try {
+        const adminEvt = new EventSource('/api/v1/events');
+        adminEvt.addEventListener('contest-question', (e) => {
+          try {
+            const data = JSON.parse(e.data || '{}');
+            if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
+          } catch (_) {}
+        });
+      } catch (_) {}
+    }
 
     if (window.__adminContestQTimer) clearInterval(window.__adminContestQTimer);
     window.__adminContestQTimer = setInterval(async () => {
@@ -4061,6 +4194,30 @@ function bindPageEvents(pageKey) {
             contest.questions = questionsState;
             if (!activeReplyQId && questionsState[0]) activeReplyQId = questionsState[0].id;
             renderDetails();
+
+    window.__onAdminContestQuestionSse = (payload) => {
+      if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
+      const q = payload.question;
+      if (!questionsState.some(x => x.id === q.id)) {
+        questionsState.unshift(q);
+        contest.questions = questionsState;
+        if (!activeReplyQId) activeReplyQId = q.id;
+        renderDetails();
+      }
+    };
+
+    if (!window.__adminSseBound) {
+      window.__adminSseBound = true;
+      try {
+        const adminEvt = new EventSource('/api/v1/events');
+        adminEvt.addEventListener('contest-question', (e) => {
+          try {
+            const data = JSON.parse(e.data || '{}');
+            if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
+          } catch (_) {}
+        });
+      } catch (_) {}
+    }
           }
         }
       } catch (_) {}

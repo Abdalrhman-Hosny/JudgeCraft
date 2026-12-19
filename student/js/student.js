@@ -1239,6 +1239,10 @@ async function renderStudentPage(pageKey) {
                     if (diffMs !== null && diffMs <= 0) {
                       return `<span style="font-size:0.78rem; color:var(--text-muted);">${ar ? 'بدأت المسابقة بالفعل' : 'Contest already started'}</span>`;
                     }
+                    if (diffMs !== null && diffMs < 3600000) {
+                      const minsLeft = Math.max(1, Math.ceil(diffMs / 60000));
+                      return `<span style="font-size:0.78rem; color:var(--text-muted);">${ar ? `لا يمكن الإلغاء (تبدأ خلال ${minsLeft} دقيقة)` : `Cancellation locked (starts in ${minsLeft}m)`}</span>`;
+                    }
                     const hrsLeft = diffMs !== null ? Math.max(1, Math.ceil(diffMs / 3600000)) : null;
                     return `<span style="font-size:0.78rem; color:var(--text-muted);">${ar ? (hrsLeft ? `لا يمكن الإلغاء (تبدأ خلال ${hrsLeft} ساعة)` : 'لا يمكن الإلغاء قبل الهاكاثون بأقل من 24 ساعة') : (hrsLeft ? `Cancellation locked (starts in ${hrsLeft}h)` : 'Cancellation locked within 24h')}</span>`;
                   })() : ''}
@@ -1320,9 +1324,11 @@ async function renderStudentPage(pageKey) {
       const activeProb = state.contestProblemCode
         ? probs.find(p => p.code === state.contestProblemCode) || null
         : null;
-      const endMs = (contest.endDate || contest.date) && contest.endTime
-        ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`)
-        : NaN;
+      const endMs = contest.endAtIso
+        ? Date.parse(contest.endAtIso)
+        : ((contest.endDate || contest.date) && contest.endTime
+            ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`)
+            : NaN);
       const isContestEnded = contest.status === 'ended' || (!Number.isNaN(endMs) && Date.now() >= endMs);
       let liveLeftTxt = isContestEnded ? (ar ? 'انتهت' : 'Ended') : (ar ? 'جارية الآن' : 'Live Now');
       if (!isContestEnded && !Number.isNaN(endMs)) {
