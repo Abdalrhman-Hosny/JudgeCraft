@@ -4289,7 +4289,11 @@ function bindPageEvents(pageKey) {
           const lbl = permLabels[k] ? (ar ? permLabels[k].ar : permLabels[k].en) : k;
           return `<span class="prob-source-pill" style="margin:2px;">${escapeHtml(lbl)}</span>`;
         }).join('');
-        const roleBadge = adm.role === 'College Admin'
+        const isCollegeRole = adm.role === 'College Admin'
+          || adm.role === 'college_admin'
+          || adm.roleLabel === 'College Admin'
+          || (Array.isArray(adm.permissions) && adm.permissions.includes('all'));
+        const roleBadge = isCollegeRole
           ? `<span class="pill-ok">College Admin</span>`
           : `<span class="prob-level-pill">Sub Admin</span>`;
 
@@ -4317,10 +4321,14 @@ function bindPageEvents(pageKey) {
           const nameInp = document.getElementById('adminName');
           if (nameInp) nameInp.value = target.name || '';
           document.getElementById('adminEmail').value = target.email || '';
-          document.getElementById('adminRoleSelect').value = target.role || 'Sub Admin';
+          const isTargetCollege = target.role === 'College Admin'
+            || target.role === 'college_admin'
+            || target.roleLabel === 'College Admin'
+            || (Array.isArray(target.permissions) && target.permissions.includes('all'));
+          document.getElementById('adminRoleSelect').value = isTargetCollege ? 'College Admin' : 'Sub Admin';
           document.getElementById('adminScope').value = target.scope || 'all';
           document.querySelectorAll('input[name="perm"]').forEach(cb => {
-            cb.checked = target.role === 'College Admin' || target.permissions.includes('all') || target.permissions.includes(cb.value);
+            cb.checked = isTargetCollege || target.permissions.includes(cb.value);
           });
           if (headingEl) headingEl.textContent = ar ? `تعديل صلاحيات: ${target.name || target.email}` : `Edit Admin: ${target.name || target.email}`;
           if (submitBtn) submitBtn.textContent = ar ? 'حفظ التعديلات' : 'Save Changes';
@@ -4579,6 +4587,9 @@ function applyLanguage() {
 }
 
 function setActiveNav(pageKey, opts = {}) {
+  if (!standalonePage && window.__currentAdmin && !hasAdminPerm(ADMIN_PAGE_PERM[pageKey] || pageKey)) {
+    pageKey = getFirstPermittedAdminPage();
+  }
   const pushHist = opts.pushHistory !== false;
   if (!standalonePage && pushHist && currentPage !== pageKey) {
     try { history.pushState({ page: pageKey }, '', `#${pageKey}`); } catch (_) {}
@@ -4674,6 +4685,10 @@ async function syncAdminOverviewFromServer() {
       if (emailEl && data.currentAdmin.email) emailEl.textContent = data.currentAdmin.email;
       const dispInput = document.getElementById('adminDisplayName');
       if (dispInput) dispInput.value = data.currentAdmin.name;
+      applyAdminSidebarPermissions();
+      if (!standalonePage && !hasAdminPerm(ADMIN_PAGE_PERM[currentPage] || currentPage)) {
+        setActiveNav(getFirstPermittedAdminPage(), { pushHistory: false });
+      }
     }
     if (Array.isArray(data.problems)) {
       writeJsonStorage(STORAGE_KEYS.problems, data.problems);
@@ -4843,7 +4858,9 @@ function initAdminMobileNav() {
     document.getElementById('adminMoreNavBtn')?.addEventListener('click', () => {
       const name = document.querySelector('.ta-profile-name')?.textContent || (ar ? 'مدير النظام' : 'System Admin');
       const email = document.querySelector('.ta-profile-email')?.textContent || '';
-      const sidebarItems = Array.from(document.querySelectorAll('.sidebar-nav .nav-item')).map(el => ({
+      const sidebarItems = Array.from(document.querySelectorAll('.sidebar-nav .nav-item'))
+        .filter(el => el.style.display !== 'none')
+        .map(el => ({
         page: el.dataset.page,
         href: el.getAttribute('href'),
         label: el.querySelector('.nav-label')?.textContent || el.textContent.trim(),
@@ -4938,6 +4955,59 @@ function initInlineFormValidation() {
 }
 
 initInlineFormValidation();
+
+const ADMIN_PAGE_PERM = {
+  stats: 'stats',
+  reports: 'reports',
+  students: 'students',
+  'student-details': 'students',
+  problems: 'problems',
+  'add-problem': 'problems',
+  topics: 'topics',
+  'question-bank': 'bank',
+  contests: 'contests',
+  'add-contest': 'contests',
+  'contest-test-cases': 'contests',
+  'contest-details': 'contests',
+  notifications: 'notifications',
+  permissions: 'admins',
+  'audit-log': 'admins',
+  'college-settings': 'settings'
+};
+
+function hasAdminPerm(permKey) {
+  const adm = window.__currentAdmin;
+  if (!adm) return true;
+  const isCollege = adm.role === 'college_admin'
+    || adm.role === 'College Admin'
+    || adm.roleLabel === 'College Admin'
+    || (Array.isArray(adm.permissions) && adm.permissions.includes('all'));
+  if (isCollege) return true;
+  const perms = Array.isArray(adm.permissions) ? adm.permissions : [];
+  if (permKey === 'stats') return perms.includes('reports') || perms.includes('students') || perms.length === 0;
+  return perms.includes(permKey);
+}
+
+function getFirstPermittedAdminPage() {
+  const items = Array.from(document.querySelectorAll('.sidebar-nav .nav-item[data-page]'));
+  for (const el of items) {
+    const p = el.dataset.page;
+    if (hasAdminPerm(ADMIN_PAGE_PERM[p] || p)) return p;
+  }
+  return 'problems';
+}
+
+function applyAdminSidebarPermissions() {
+  document.querySelectorAll('.sidebar-nav .nav-item[data-page]').forEach(el => {
+    const p = el.dataset.page;
+    el.style.display = hasAdminPerm(ADMIN_PAGE_PERM[p] || p) ? '' : 'none';
+  });
+  document.querySelectorAll('.sidebar-nav .nav-group').forEach(grp => {
+    const visibleItems = Array.from(grp.querySelectorAll('.nav-item')).filter(it => it.style.display !== 'none');
+    grp.style.display = visibleItems.length ? '' : 'none';
+  });
+  if (typeof window.__renderAdminMobileNav === 'function') window.__renderAdminMobileNav();
+}
 
 function confirmDeleteAction(message, onConfirm) {
   const ar = currentLang === 'ar';

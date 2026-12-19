@@ -1987,8 +1987,11 @@ function buildContestStandings(db, contest) {
       const body = await readBody(req);
       const email = String(body.email || '').trim().toLowerCase();
       if (!email) return sendJson(res, 400, { error: 'يرجى إدخال الإيميل.' });
-      const role = body.role === 'College Admin' ? 'college_admin' : 'sub_admin';
-      const roleLabel = role === 'college_admin' ? 'College Admin' : 'Sub Admin';
+      const isCollege = body.role === 'College Admin'
+        || body.role === 'college_admin'
+        || (Array.isArray(body.permissions) && body.permissions.includes('all'));
+      const role = isCollege ? 'college_admin' : 'sub_admin';
+      const roleLabel = isCollege ? 'College Admin' : 'Sub Admin';
       const existing = (db.users || []).find(u => u.id === body.id || u.email.toLowerCase() === email);
       if (existing) {
         existing.email = email;
