@@ -3577,6 +3577,29 @@ function bindPageEvents(pageKey) {
     const penInp = document.getElementById('cntPenalty');
     const simCheck = document.getElementById('cntSimilarityCheck');
 
+    if (!existing) {
+      const nowD = new Date();
+      const pad2 = n => String(n).padStart(2, '0');
+      const todayLocal = `${nowD.getFullYear()}-${pad2(nowD.getMonth() + 1)}-${pad2(nowD.getDate())}`;
+      if (sDate) sDate.value = todayLocal;
+      if (eDate) eDate.value = todayLocal;
+      const startD = new Date(nowD.getTime() + 10 * 60000);
+      const endD = new Date(startD.getTime() + 2 * 3600000);
+      const freezeD = new Date(endD.getTime() - 30 * 60000);
+      if (sTime) sTime.value = `${pad2(startD.getHours())}:${pad2(startD.getMinutes())}`;
+      if (eTime) eTime.value = `${pad2(endD.getHours())}:${pad2(endD.getMinutes())}`;
+      if (fTime) fTime.value = `${pad2(freezeD.getHours())}:${pad2(freezeD.getMinutes())}`;
+    }
+    if (sDate && eDate) {
+      let endTouched = !!existing;
+      eDate.addEventListener('change', () => { endTouched = true; });
+      sDate.addEventListener('change', () => {
+        if (!endTouched || !eDate.value || eDate.value < sDate.value) {
+          eDate.value = sDate.value;
+        }
+      });
+    }
+
     if (existing) {
       if (heading) heading.textContent = ar ? `تعديل مسابقة: ${existing.title}` : `Edit Contest: ${existing.titleEn || existing.title}`;
       if (badge) badge.textContent = existing.status === 'draft' ? (ar ? 'مسودة' : 'Draft') : (ar ? 'منشورة' : 'Published');
@@ -3748,7 +3771,30 @@ function bindPageEvents(pageKey) {
         problems: uploadedContestProblems || (existing && existing.problems ? existing.problems : [])
       };
 
-      if (existing) {
+      if (!existing) {
+      const nowD = new Date();
+      const pad2 = n => String(n).padStart(2, '0');
+      const todayLocal = `${nowD.getFullYear()}-${pad2(nowD.getMonth() + 1)}-${pad2(nowD.getDate())}`;
+      if (sDate) sDate.value = todayLocal;
+      if (eDate) eDate.value = todayLocal;
+      const startD = new Date(nowD.getTime() + 10 * 60000);
+      const endD = new Date(startD.getTime() + 2 * 3600000);
+      const freezeD = new Date(endD.getTime() - 30 * 60000);
+      if (sTime) sTime.value = `${pad2(startD.getHours())}:${pad2(startD.getMinutes())}`;
+      if (eTime) eTime.value = `${pad2(endD.getHours())}:${pad2(endD.getMinutes())}`;
+      if (fTime) fTime.value = `${pad2(freezeD.getHours())}:${pad2(freezeD.getMinutes())}`;
+    }
+    if (sDate && eDate) {
+      let endTouched = !!existing;
+      eDate.addEventListener('change', () => { endTouched = true; });
+      sDate.addEventListener('change', () => {
+        if (!endTouched || !eDate.value || eDate.value < sDate.value) {
+          eDate.value = sDate.value;
+        }
+      });
+    }
+
+    if (existing) {
         contests = contests.map(c => c.id === existing.id ? payload : c);
       } else {
         contests.unshift(payload);
@@ -4331,130 +4377,6 @@ function bindPageEvents(pageKey) {
             contest.problems = probs;
             setContestsStore(contests);
             renderDetails();
-
-    if (window.__adminContestClockTimer) { clearInterval(window.__adminContestClockTimer); window.__adminContestClockTimer = null; }
-    const eMsTop = contest.endAtIso ? Date.parse(contest.endAtIso) : ((contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN);
-    if (contest.status !== 'ended' && !Number.isNaN(eMsTop) && Date.now() < eMsTop) {
-      window.__adminContestClockTimer = setInterval(() => {
-        const el = document.getElementById('cdLiveCountdown');
-        if (!el || currentPage !== 'contest-details') {
-          clearInterval(window.__adminContestClockTimer);
-          window.__adminContestClockTimer = null;
-          return;
-        }
-        const diff = eMsTop - Date.now();
-        if (diff <= 0) {
-          clearInterval(window.__adminContestClockTimer);
-          window.__adminContestClockTimer = null;
-          renderDetails();
-          return;
-        }
-        const sec = Math.floor(diff / 1000);
-        const h = String(Math.floor(sec / 3600)).padStart(2, '0');
-        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
-        const s = String(sec % 60).padStart(2, '0');
-        el.textContent = ar ? `باقي ${h}:${m}:${s}` : `${h}:${m}:${s} left`;
-      }, 1000);
-    }
-
-    async function loadAdminLiveStandings() {
-      const box = document.getElementById('adminContestStandingsBox');
-      if (!box || currentPage !== 'contest-details') return;
-      try {
-        const res = await fetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/standings`, { credentials: 'include' });
-        if (!res.ok) return;
-        const st = await res.json();
-        const rows = Array.isArray(st.rows) ? st.rows : [];
-        const sProbs = Array.isArray(st.problems) ? st.problems : probs;
-        if (!rows.length) {
-          box.innerHTML = `<p class="field-hint">${ar ? 'لا يوجد طلبة مسجلون في هذه المسابقة بعد.' : 'No registered students in this contest yet.'}</p>`;
-          return;
-        }
-        box.innerHTML = `
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>${ar ? 'الطالب' : 'Student'}</th>
-                <th>${ar ? 'حل' : 'Solved'}</th>
-                <th>${ar ? 'الوقت' : 'Time'}</th>
-                ${sProbs.map(p => `<th style="text-align:center;">${escapeHtml(p.code)}</th>`).join('')}
-              </tr>
-            </thead>
-            <tbody>
-              ${rows.map(r => `
-                <tr>
-                  <td><strong>${r.rank}</strong></td>
-                  <td><strong>${escapeHtml(r.name)}</strong></td>
-                  <td>${r.solved}</td>
-                  <td>${r.penalty}</td>
-                  ${sProbs.map(p => {
-                    const cell = r.cells?.[p.code] || { status: 'new', attempts: 0 };
-                    if (cell.status === 'solved') {
-                      const bg = cell.isFirstSolve ? '#15803d' : '#dcfce7';
-                      const fg = cell.isFirstSolve ? '#ffffff' : '#166534';
-                      const lbl = cell.wrongBeforeAc > 0 ? `+${cell.wrongBeforeAc}` : '+';
-                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:${bg}; color:${fg}; font-weight:800; font-size:0.78rem;">${cell.isFirstSolve ? '★ ' : ''}${lbl}<br><small>${cell.solveMinutes}</small></span></td>`;
-                    }
-                    if (cell.status === 'attempted') {
-                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:#fee2e2; color:#b91c1c; font-weight:800; font-size:0.78rem;">-${cell.wrongBeforeAc}</span></td>`;
-                    }
-                    return `<td style="text-align:center; color:var(--text-muted);">—</td>`;
-                  }).join('')}
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        `;
-      } catch (_) {}
-    }
-
-    window.__onAdminContestSubSse = () => {
-      if (currentPage === 'contest-details' && !isEnded) loadAdminLiveStandings();
-    };
-
-    if (window.__adminContestStandingsTimer) {
-      clearInterval(window.__adminContestStandingsTimer);
-      window.__adminContestStandingsTimer = null;
-    }
-    if (!isEnded) {
-      window.__adminContestStandingsTimer = setInterval(() => {
-        if (currentPage !== 'contest-details') {
-          clearInterval(window.__adminContestStandingsTimer);
-          window.__adminContestStandingsTimer = null;
-          return;
-        }
-        loadAdminLiveStandings();
-      }, 5000);
-    }
-
-    window.__onAdminContestQuestionSse = (payload) => {
-      if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
-      const q = payload.question;
-      if (!questionsState.some(x => x.id === q.id)) {
-        questionsState.unshift(q);
-        contest.questions = questionsState;
-        if (!activeReplyQId) activeReplyQId = q.id;
-        renderDetails();
-      }
-    };
-
-    if (!window.__adminSseBound) {
-      window.__adminSseBound = true;
-      try {
-        const adminEvt = new EventSource('/api/v1/events');
-        adminEvt.addEventListener('contest-question', (e) => {
-          try {
-            const data = JSON.parse(e.data || '{}');
-            if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
-          } catch (_) {}
-        });
-        adminEvt.addEventListener('submission', () => {
-          if (typeof window.__onAdminContestSubSse === 'function') window.__onAdminContestSubSse();
-        });
-      } catch (_) {}
-    }
-    loadAdminLiveStandings();
           });
         });
       });
@@ -4468,260 +4390,12 @@ function bindPageEvents(pageKey) {
         b.addEventListener('click', () => {
           qFilter = b.dataset.qf;
           renderDetails();
-
-    if (window.__adminContestClockTimer) { clearInterval(window.__adminContestClockTimer); window.__adminContestClockTimer = null; }
-    const eMsTop = contest.endAtIso ? Date.parse(contest.endAtIso) : ((contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN);
-    if (contest.status !== 'ended' && !Number.isNaN(eMsTop) && Date.now() < eMsTop) {
-      window.__adminContestClockTimer = setInterval(() => {
-        const el = document.getElementById('cdLiveCountdown');
-        if (!el || currentPage !== 'contest-details') {
-          clearInterval(window.__adminContestClockTimer);
-          window.__adminContestClockTimer = null;
-          return;
-        }
-        const diff = eMsTop - Date.now();
-        if (diff <= 0) {
-          clearInterval(window.__adminContestClockTimer);
-          window.__adminContestClockTimer = null;
-          renderDetails();
-          return;
-        }
-        const sec = Math.floor(diff / 1000);
-        const h = String(Math.floor(sec / 3600)).padStart(2, '0');
-        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
-        const s = String(sec % 60).padStart(2, '0');
-        el.textContent = ar ? `باقي ${h}:${m}:${s}` : `${h}:${m}:${s} left`;
-      }, 1000);
-    }
-
-    async function loadAdminLiveStandings() {
-      const box = document.getElementById('adminContestStandingsBox');
-      if (!box || currentPage !== 'contest-details') return;
-      try {
-        const res = await fetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/standings`, { credentials: 'include' });
-        if (!res.ok) return;
-        const st = await res.json();
-        const rows = Array.isArray(st.rows) ? st.rows : [];
-        const sProbs = Array.isArray(st.problems) ? st.problems : probs;
-        if (!rows.length) {
-          box.innerHTML = `<p class="field-hint">${ar ? 'لا يوجد طلبة مسجلون في هذه المسابقة بعد.' : 'No registered students in this contest yet.'}</p>`;
-          return;
-        }
-        box.innerHTML = `
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>${ar ? 'الطالب' : 'Student'}</th>
-                <th>${ar ? 'حل' : 'Solved'}</th>
-                <th>${ar ? 'الوقت' : 'Time'}</th>
-                ${sProbs.map(p => `<th style="text-align:center;">${escapeHtml(p.code)}</th>`).join('')}
-              </tr>
-            </thead>
-            <tbody>
-              ${rows.map(r => `
-                <tr>
-                  <td><strong>${r.rank}</strong></td>
-                  <td><strong>${escapeHtml(r.name)}</strong></td>
-                  <td>${r.solved}</td>
-                  <td>${r.penalty}</td>
-                  ${sProbs.map(p => {
-                    const cell = r.cells?.[p.code] || { status: 'new', attempts: 0 };
-                    if (cell.status === 'solved') {
-                      const bg = cell.isFirstSolve ? '#15803d' : '#dcfce7';
-                      const fg = cell.isFirstSolve ? '#ffffff' : '#166534';
-                      const lbl = cell.wrongBeforeAc > 0 ? `+${cell.wrongBeforeAc}` : '+';
-                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:${bg}; color:${fg}; font-weight:800; font-size:0.78rem;">${cell.isFirstSolve ? '★ ' : ''}${lbl}<br><small>${cell.solveMinutes}</small></span></td>`;
-                    }
-                    if (cell.status === 'attempted') {
-                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:#fee2e2; color:#b91c1c; font-weight:800; font-size:0.78rem;">-${cell.wrongBeforeAc}</span></td>`;
-                    }
-                    return `<td style="text-align:center; color:var(--text-muted);">—</td>`;
-                  }).join('')}
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        `;
-      } catch (_) {}
-    }
-
-    window.__onAdminContestSubSse = () => {
-      if (currentPage === 'contest-details' && !isEnded) loadAdminLiveStandings();
-    };
-
-    if (window.__adminContestStandingsTimer) {
-      clearInterval(window.__adminContestStandingsTimer);
-      window.__adminContestStandingsTimer = null;
-    }
-    if (!isEnded) {
-      window.__adminContestStandingsTimer = setInterval(() => {
-        if (currentPage !== 'contest-details') {
-          clearInterval(window.__adminContestStandingsTimer);
-          window.__adminContestStandingsTimer = null;
-          return;
-        }
-        loadAdminLiveStandings();
-      }, 5000);
-    }
-
-    window.__onAdminContestQuestionSse = (payload) => {
-      if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
-      const q = payload.question;
-      if (!questionsState.some(x => x.id === q.id)) {
-        questionsState.unshift(q);
-        contest.questions = questionsState;
-        if (!activeReplyQId) activeReplyQId = q.id;
-        renderDetails();
-      }
-    };
-
-    if (!window.__adminSseBound) {
-      window.__adminSseBound = true;
-      try {
-        const adminEvt = new EventSource('/api/v1/events');
-        adminEvt.addEventListener('contest-question', (e) => {
-          try {
-            const data = JSON.parse(e.data || '{}');
-            if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
-          } catch (_) {}
-        });
-        adminEvt.addEventListener('submission', () => {
-          if (typeof window.__onAdminContestSubSse === 'function') window.__onAdminContestSubSse();
-        });
-      } catch (_) {}
-    }
-    loadAdminLiveStandings();
         });
       });
       root.querySelectorAll('.select-q-btn').forEach(b => {
         b.addEventListener('click', () => {
           activeReplyQId = b.dataset.qid;
           renderDetails();
-
-    if (window.__adminContestClockTimer) { clearInterval(window.__adminContestClockTimer); window.__adminContestClockTimer = null; }
-    const eMsTop = contest.endAtIso ? Date.parse(contest.endAtIso) : ((contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN);
-    if (contest.status !== 'ended' && !Number.isNaN(eMsTop) && Date.now() < eMsTop) {
-      window.__adminContestClockTimer = setInterval(() => {
-        const el = document.getElementById('cdLiveCountdown');
-        if (!el || currentPage !== 'contest-details') {
-          clearInterval(window.__adminContestClockTimer);
-          window.__adminContestClockTimer = null;
-          return;
-        }
-        const diff = eMsTop - Date.now();
-        if (diff <= 0) {
-          clearInterval(window.__adminContestClockTimer);
-          window.__adminContestClockTimer = null;
-          renderDetails();
-          return;
-        }
-        const sec = Math.floor(diff / 1000);
-        const h = String(Math.floor(sec / 3600)).padStart(2, '0');
-        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
-        const s = String(sec % 60).padStart(2, '0');
-        el.textContent = ar ? `باقي ${h}:${m}:${s}` : `${h}:${m}:${s} left`;
-      }, 1000);
-    }
-
-    async function loadAdminLiveStandings() {
-      const box = document.getElementById('adminContestStandingsBox');
-      if (!box || currentPage !== 'contest-details') return;
-      try {
-        const res = await fetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/standings`, { credentials: 'include' });
-        if (!res.ok) return;
-        const st = await res.json();
-        const rows = Array.isArray(st.rows) ? st.rows : [];
-        const sProbs = Array.isArray(st.problems) ? st.problems : probs;
-        if (!rows.length) {
-          box.innerHTML = `<p class="field-hint">${ar ? 'لا يوجد طلبة مسجلون في هذه المسابقة بعد.' : 'No registered students in this contest yet.'}</p>`;
-          return;
-        }
-        box.innerHTML = `
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>${ar ? 'الطالب' : 'Student'}</th>
-                <th>${ar ? 'حل' : 'Solved'}</th>
-                <th>${ar ? 'الوقت' : 'Time'}</th>
-                ${sProbs.map(p => `<th style="text-align:center;">${escapeHtml(p.code)}</th>`).join('')}
-              </tr>
-            </thead>
-            <tbody>
-              ${rows.map(r => `
-                <tr>
-                  <td><strong>${r.rank}</strong></td>
-                  <td><strong>${escapeHtml(r.name)}</strong></td>
-                  <td>${r.solved}</td>
-                  <td>${r.penalty}</td>
-                  ${sProbs.map(p => {
-                    const cell = r.cells?.[p.code] || { status: 'new', attempts: 0 };
-                    if (cell.status === 'solved') {
-                      const bg = cell.isFirstSolve ? '#15803d' : '#dcfce7';
-                      const fg = cell.isFirstSolve ? '#ffffff' : '#166534';
-                      const lbl = cell.wrongBeforeAc > 0 ? `+${cell.wrongBeforeAc}` : '+';
-                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:${bg}; color:${fg}; font-weight:800; font-size:0.78rem;">${cell.isFirstSolve ? '★ ' : ''}${lbl}<br><small>${cell.solveMinutes}</small></span></td>`;
-                    }
-                    if (cell.status === 'attempted') {
-                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:#fee2e2; color:#b91c1c; font-weight:800; font-size:0.78rem;">-${cell.wrongBeforeAc}</span></td>`;
-                    }
-                    return `<td style="text-align:center; color:var(--text-muted);">—</td>`;
-                  }).join('')}
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        `;
-      } catch (_) {}
-    }
-
-    window.__onAdminContestSubSse = () => {
-      if (currentPage === 'contest-details' && !isEnded) loadAdminLiveStandings();
-    };
-
-    if (window.__adminContestStandingsTimer) {
-      clearInterval(window.__adminContestStandingsTimer);
-      window.__adminContestStandingsTimer = null;
-    }
-    if (!isEnded) {
-      window.__adminContestStandingsTimer = setInterval(() => {
-        if (currentPage !== 'contest-details') {
-          clearInterval(window.__adminContestStandingsTimer);
-          window.__adminContestStandingsTimer = null;
-          return;
-        }
-        loadAdminLiveStandings();
-      }, 5000);
-    }
-
-    window.__onAdminContestQuestionSse = (payload) => {
-      if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
-      const q = payload.question;
-      if (!questionsState.some(x => x.id === q.id)) {
-        questionsState.unshift(q);
-        contest.questions = questionsState;
-        if (!activeReplyQId) activeReplyQId = q.id;
-        renderDetails();
-      }
-    };
-
-    if (!window.__adminSseBound) {
-      window.__adminSseBound = true;
-      try {
-        const adminEvt = new EventSource('/api/v1/events');
-        adminEvt.addEventListener('contest-question', (e) => {
-          try {
-            const data = JSON.parse(e.data || '{}');
-            if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
-          } catch (_) {}
-        });
-        adminEvt.addEventListener('submission', () => {
-          if (typeof window.__onAdminContestSubSse === 'function') window.__onAdminContestSubSse();
-        });
-      } catch (_) {}
-    }
-    loadAdminLiveStandings();
         });
       });
       document.getElementById('cdAnnounceForm')?.addEventListener('submit', async (e) => {

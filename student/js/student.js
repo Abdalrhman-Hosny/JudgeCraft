@@ -1418,7 +1418,7 @@ async function renderStudentPage(pageKey) {
               <div class="panel" style="margin-bottom:0; border:1.5px solid rgba(13,122,74,0.28); border-top:4px solid var(--primary); box-shadow:0 4px 14px rgba(13,122,74,0.06);">
                 <div style="margin-bottom:10px;"><span class="${alreadyStarted ? 'pill-warn' : 'prob-level-pill'}">${alreadyStarted ? (ar ? 'بدأت بالفعل' : 'Already Started') : (ar ? 'قادمة' : 'Upcoming')}</span></div>
                 <h3 class="settings-card-title" style="margin-bottom:4px;">${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</h3>
-                <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(c.date)} • ${c.registered} / ${c.capacity} ${ar ? 'مقعد' : 'seats'}</p>
+                <p class="page-subtitle" style="margin-bottom:14px;">${escapeHtml(c.date)} • <span style="direction:ltr; display:inline-block;">${Number(c.registered) || 0} / ${Number(c.capacity) || 40}</span> ${ar ? 'مقعد' : 'seats'}</p>
                 <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
                   ${alreadyStarted && !c.isRegistered ? `
                     <span class="pill-neutral">${ar ? 'انتهى وقت التسجيل (بدأت المسابقة)' : 'Registration closed (contest started)'}</span>

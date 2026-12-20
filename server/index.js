@@ -2044,14 +2044,16 @@ function buildContestStandings(db, contest, opts = {}) {
       }
       contest.registeredUserIds = contest.registeredUserIds || [];
       if (!contest.registeredUserIds.includes(activeStudent.id)) {
-        if ((contest.registered || 0) >= (contest.capacity || 40)) {
+        const cap = Math.max(1, Number(contest.capacity) || 40);
+        if (contest.registeredUserIds.length >= cap) {
           return sendJson(res, 400, { error: 'عذراً، اكتملت المقاعد.' });
         }
         contest.registeredUserIds.push(activeStudent.id);
-        contest.registered = (Number(contest.registered) || 0) + 1;
+        contest.registered = contest.registeredUserIds.length;
+        contest.capacity = cap;
         writeLocalDb(db);
       }
-      return sendJson(res, 200, { ok: true, registered: contest.registered, capacity: contest.capacity });
+      return sendJson(res, 200, { ok: true, registered: contest.registeredUserIds.length, capacity: Number(contest.capacity) || 40 });
     }
 
     if (cntRegMatch && req.method === 'DELETE') {
@@ -2065,10 +2067,10 @@ function buildContestStandings(db, contest, opts = {}) {
       contest.registeredUserIds = contest.registeredUserIds || [];
       if (contest.registeredUserIds.includes(activeStudent.id)) {
         contest.registeredUserIds = contest.registeredUserIds.filter(id => id !== activeStudent.id);
-        contest.registered = Math.max(0, (Number(contest.registered) || 1) - 1);
+        contest.registered = contest.registeredUserIds.length;
         writeLocalDb(db);
       }
-      return sendJson(res, 200, { ok: true, registered: contest.registered, capacity: contest.capacity });
+      return sendJson(res, 200, { ok: true, registered: contest.registeredUserIds.length, capacity: Number(contest.capacity) || 40 });
     }
 
     const cntQSyncMatch = pathname.match(/^\/api\/v1\/contests\/([^/]+)\/questions\/sync$/);
