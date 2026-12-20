@@ -1492,7 +1492,9 @@ async function renderStudentPage(pageKey) {
       container.querySelectorAll('.view-past-cnt-btn').forEach(b => {
         b.addEventListener('click', () => {
           state.contestId = b.dataset.id;
-          navigate('contest-past');
+          state.contestProblemCode = null;
+          state.contestScoreboardView = false;
+          navigate('contest-live');
         });
       });
       return;
