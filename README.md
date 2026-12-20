@@ -4,7 +4,7 @@
 
 ---
 
-## 🎯 The Problem It Solves
+##  The Problem It Solves
 University ICPC communities often struggle with:
 - **Fragmented Learning:** Beginners get overwhelmed switching between dozens of external sites without a clear progression path.
 - **Lack of Immediate Guidance:** Students get stuck on problems without conceptual direction, or rely on copying full solutions instead of learning how to think.
@@ -15,9 +15,9 @@ University ICPC communities often struggle with:
 
 ---
 
-## ✨ Key Features
+##  Key Features
 
-### 👨‍🎓 For Students
+###  For Students
 - **4-Level Structured Roadmap:** 18 curated topics across 4 progressive levels (Basics → Core Algorithms → Intermediate → Advanced), with topic outcomes and vetted C++ video/article resources.
 - **Automated Online Judge:** Compile, run, and evaluate solutions in **C**, **C++**, **Python**, and **Java** with visible test case comparisons, runtime tracking, and submission history.
 - **AI Placement & Promotion Quizzes:** Diagnostic level quizzes that assess student readiness and generate personalized AI reports highlighting topics to review.
@@ -25,7 +25,7 @@ University ICPC communities often struggle with:
 - **ICPC-Style Live Contests:** Seat reservation, live scoreboard with penalties and `★ First Solve` badges, **Blind Mode** (scoreboard freeze), and real-time **Ask the Judge** clarifications.
 - **Telegram Bot Integration:** Mandatory account linking for instant alerts (new problems, contest openings, `First Solve` congratulations, and password reset links).
 
-### 🛡️ For College Admins & Coaches
+###  For College Admins & Coaches
 - **Live Analytics & Period Reports:** Track total/active students, level completion rates, acceptance rates (`AC`), languages used in accepted solutions, hardest problems, and inactive students (`>7 days`) with one-click Telegram reminders.
 - **Problem & Quiz Bank Management:** Create/publish problems with visible & hidden test cases, bulk-upload quiz questions via Excel/CSV, and manage topics/resources.
 - **Contest Operations:** Create contests with Excel/CSV problem & test-case import, monitor live standings (even during Blind Mode), reply to or broadcast **Ask the Judge** announcements, and send final standings notifications.
