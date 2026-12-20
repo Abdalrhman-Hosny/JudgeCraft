@@ -4467,8 +4467,9 @@ function bindPageEvents(pageKey) {
 
     renderDetails();
 
-    if (window.__adminContestClockTimer) { clearInterval(window.__adminContestClockTimer); window.__adminContestClockTimer = null; }
     const eMsTop = contest.endAtIso ? Date.parse(contest.endAtIso) : ((contest.endDate || contest.date) && contest.endTime ? Date.parse(`${contest.endDate || contest.date}T${contest.endTime}:00`) : NaN);
+    const isContestEndedNow = () => contest.status === 'ended' || (!Number.isNaN(eMsTop) && Date.now() >= eMsTop);
+    if (window.__adminContestClockTimer) { clearInterval(window.__adminContestClockTimer); window.__adminContestClockTimer = null; }
     if (contest.status !== 'ended' && !Number.isNaN(eMsTop) && Date.now() < eMsTop) {
       window.__adminContestClockTimer = setInterval(() => {
         const el = document.getElementById('cdLiveCountdown');
@@ -4545,14 +4546,14 @@ function bindPageEvents(pageKey) {
     }
 
     window.__onAdminContestSubSse = () => {
-      if (currentPage === 'contest-details' && !isEnded) loadAdminLiveStandings();
+      if (currentPage === 'contest-details' && !isContestEndedNow()) loadAdminLiveStandings();
     };
 
     if (window.__adminContestStandingsTimer) {
       clearInterval(window.__adminContestStandingsTimer);
       window.__adminContestStandingsTimer = null;
     }
-    if (!isEnded) {
+    if (!isContestEndedNow()) {
       window.__adminContestStandingsTimer = setInterval(() => {
         if (currentPage !== 'contest-details') {
           clearInterval(window.__adminContestStandingsTimer);
