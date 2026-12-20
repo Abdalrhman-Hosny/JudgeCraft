@@ -165,6 +165,55 @@ async function apiFetch(url, options = {}) {
   return data;
 }
 
+function buildContestScoreboardPanelHtml(sb, probs, isContestEnded, ar) {
+  const sbProbs = (sb && sb.problems && sb.problems.length) ? sb.problems : (probs || []);
+  const rows = (sb && sb.rows) || [];
+  const isFrozen = !!(sb && sb.frozen) && !isContestEnded;
+  const emptyText = isContestEnded
+    ? (ar ? 'لا توجد مشاركات في هذه المسابقة.' : 'No participants recorded in this contest.')
+    : (ar ? 'ستظهر النتائج المباشرة مع تسليمات المسابقة.' : 'Live standings will appear as submissions arrive.');
+  return `
+    <div class="panel" style="margin-bottom:0; overflow-x:auto;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
+        <h3 class="settings-card-title" style="margin:0;">${isContestEnded ? (ar ? 'لوحة النتائج النهائية' : 'Final Scoreboard') : isFrozen ? (ar ? 'لوحة النتائج (مجمدة)' : 'Scoreboard (Frozen)') : (ar ? 'لوحة النتائج المباشرة' : 'Live Scoreboard')}</h3>
+        <span class="${isContestEnded ? 'pill-neutral' : isFrozen ? 'pill-warn' : 'pill-ok'}">${isContestEnded ? (ar ? 'المسابقة انتهت' : 'Contest Ended') : isFrozen ? (ar ? 'فترة التجميد (Blind Mode)' : 'Frozen (Blind Mode)') : (ar ? 'تحديث لحظي' : 'Live Auto-Update')}</span>
+      </div>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>${ar ? 'الطالب' : 'Student'}</th>
+            <th>${ar ? 'حل' : 'Solved'}</th>
+            <th>${ar ? 'الوقت' : 'Time'}</th>
+            ${sbProbs.map(sp => `<th style="text-align:center;">${escapeHtml(sp.code)}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.length ? rows.map(r => `
+            <tr>
+              <td><strong>${r.rank}</strong></td>
+              <td><strong>${escapeHtml(r.name)}</strong></td>
+              <td><strong>${r.solved}</strong></td>
+              <td>${r.penalty}</td>
+              ${sbProbs.map(sp => {
+                const c = r.cells && r.cells[sp.code];
+                if (!c || c.status === 'new') return '<td style="text-align:center; color:var(--text-muted);">—</td>';
+                if (c.status === 'solved') {
+                  const cls = c.isFirstSolve ? 'sb-cell-first' : 'sb-cell-ac';
+                  const star = c.isFirstSolve ? '★ ' : '';
+                  const triesTxt = c.wrongBeforeAc > 0 ? ` (${c.wrongBeforeAc + 1})` : '';
+                  return `<td style="text-align:center;"><span class="${cls}" title="${c.isFirstSolve ? 'First Solve' : 'Accepted'}">${star}+${c.solveMinutes}${triesTxt}</span></td>`;
+                }
+                return `<td style="text-align:center;"><span class="sb-cell-wa">-${c.attempts}</span></td>`;
+              }).join('')}
+            </tr>
+          `).join('') : `<tr><td colspan="${4 + sbProbs.length}" style="text-align:center; color:var(--text-muted);">${emptyText}</td></tr>`}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
 function getSeenContestIds() {
   try {
     const raw = localStorage.getItem(`jc_seen_contests_${state.userId || 'anon'}`);
@@ -1480,49 +1529,7 @@ async function renderStudentPage(pageKey) {
       const standingsData = await apiFetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/standings`).catch(() => ({ rows: [], problems: probs }));
 
       function buildScoreboardHtml(sb) {
-        const sbProbs = (sb && sb.problems && sb.problems.length) ? sb.problems : probs;
-        const rows = (sb && sb.rows) || [];
-        const isFrozen = !!(sb && sb.frozen);
-        return `
-          <div class="panel" style="margin-bottom:0; overflow-x:auto;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
-              <h3 class="settings-card-title" style="margin:0;">${isContestEnded ? (ar ? 'لوحة النتائج النهائية' : 'Final Scoreboard') : isFrozen ? (ar ? 'لوحة النتائج (مجمدة)' : 'Scoreboard (Frozen)') : (ar ? 'لوحة النتائج المباشرة' : 'Live Scoreboard')}</h3>
-              <span class="${isContestEnded ? 'pill-neutral' : isFrozen ? 'pill-warn' : 'pill-ok'}">${isContestEnded ? (ar ? 'المسابقة انتهت' : 'Contest Ended') : isFrozen ? (ar ? 'فترة التجميد (Blind Mode)' : 'Frozen (Blind Mode)') : (ar ? 'تحديث لحظي' : 'Live Auto-Update')}</span>
-            </div>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>${ar ? 'الطالب' : 'Student'}</th>
-                  <th>${ar ? 'حل' : 'Solved'}</th>
-                  <th>${ar ? 'الوقت' : 'Time'}</th>
-                  ${sbProbs.map(sp => `<th style="text-align:center;">${escapeHtml(sp.code)}</th>`).join('')}
-                </tr>
-              </thead>
-              <tbody>
-                ${rows.length ? rows.map(r => `
-                  <tr>
-                    <td><strong>${r.rank}</strong></td>
-                    <td><strong>${escapeHtml(r.name)}</strong></td>
-                    <td><strong>${r.solved}</strong></td>
-                    <td>${r.penalty}</td>
-                    ${sbProbs.map(sp => {
-                      const c = r.cells && r.cells[sp.code];
-                      if (!c || c.status === 'new') return '<td style="text-align:center; color:var(--text-muted);">—</td>';
-                      if (c.status === 'solved') {
-                        const cls = c.isFirstSolve ? 'sb-cell-first' : 'sb-cell-ac';
-                        const star = c.isFirstSolve ? '★ ' : '';
-                        const triesTxt = c.wrongBeforeAc > 0 ? ` (${c.wrongBeforeAc + 1})` : '';
-                        return `<td style="text-align:center;"><span class="${cls}" title="${c.isFirstSolve ? 'First Solve' : 'Accepted'}">${star}+${c.solveMinutes}${triesTxt}</span></td>`;
-                      }
-                      return `<td style="text-align:center;"><span class="sb-cell-wa">-${c.attempts}</span></td>`;
-                    }).join('')}
-                  </tr>
-                `).join('') : `<tr><td colspan="${4 + sbProbs.length}" style="text-align:center; color:var(--text-muted);">${ar ? 'ستظهر النتائج المباشرة مع تسليمات المسابقة.' : 'Live standings will appear as submissions arrive.'}</td></tr>`}
-              </tbody>
-            </table>
-          </div>
-        `;
+        return buildContestScoreboardPanelHtml(sb, probs, isContestEnded, ar);
       }
 
       const visibleExamples = activeProb
@@ -1948,6 +1955,7 @@ async function renderStudentPage(pageKey) {
       if (mySeq !== renderSeq || currentPage !== pageKey) return;
       const contest = data.contests.find(c => c.id === state.contestId) || data.contests[data.contests.length - 1];
       const probs = contest.problems || [];
+      const standingsData = await apiFetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/standings`).catch(() => ({ rows: [], problems: probs }));
 
       container.innerHTML = `
         <div class="page-header">
@@ -1965,6 +1973,10 @@ async function renderStudentPage(pageKey) {
             <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'الوقت الكلي' : 'Total Time'}</span><strong class="student-kpi-val">${contest.myTime ? `${contest.myTime} ${ar ? 'دقيقة' : 'mins'}` : '—'}</strong></div>
           </div>
         ` : ''}
+
+        <div style="margin-bottom:16px;">
+          ${buildContestScoreboardPanelHtml(standingsData, probs, true, ar)}
+        </div>
 
         <div class="panel" style="overflow-x:auto;">
           <h3 class="settings-card-title">${ar ? 'أسئلة المسابقة' : 'Contest Problems'}</h3>
