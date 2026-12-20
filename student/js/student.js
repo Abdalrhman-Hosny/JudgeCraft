@@ -439,6 +439,7 @@ async function renderStudentPage(pageKey) {
       const upcomingIds = Array.isArray(data.upcomingContests) ? data.upcomingContests.map(c => c.id).filter(Boolean) : [];
       state.hasActiveContest = upcomingIds.some(id => !seenIds.has(String(id)));
       updateContestNavDot();
+      if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
       updateUserHeader(data.user, data.unreadCount);
       state.level = data.user.level || 1;
       localStorage.setItem('judge_student_level', String(state.level));
@@ -826,7 +827,8 @@ async function renderStudentPage(pageKey) {
     if (pageKey === 'problem-solve') {
       const data = await apiFetch(`/api/v1/student/problems/${state.problemId}`);
       const p = data.problem;
-      const latestWa = data.submissions.find(s => s.verdict === 'WA' && s.expectedOutput);
+      const isSolved = data.submissions.some(s => s.verdict === 'AC');
+      const latestFailed = data.submissions.find(s => s.verdict !== 'AC' && (s.expectedOutput !== undefined && s.expectedOutput !== '' || s.failedInput));
 
       container.innerHTML = `
         <div class="page-header">
@@ -929,31 +931,31 @@ async function renderStudentPage(pageKey) {
               </table>
             </div>
 
-            ${latestWa ? `
+            ${(!isSolved && latestFailed) ? `
               <div class="panel">
-                <h3 class="settings-card-title">${ar ? `مقارنة الاختبار الظاهر رقم ${latestWa.failedTest || 2}` : `Visible Test #${latestWa.failedTest || 2} Comparison`}</h3>
+                <h3 class="settings-card-title">${ar ? `مقارنة الاختبار الظاهر رقم ${latestFailed.failedTest || 1}` : `Visible Test #${latestFailed.failedTest || 1} Comparison`} (${escapeHtml(latestFailed.verdict)})</h3>
                 <div class="settings-stack">
                   <div>
                     <div class="field-hint">${ar ? 'المدخلات' : 'Input'}</div>
-                    <pre class="code-block-dark">${escapeHtml(latestWa.failedInput || '1234')}</pre>
+                    <pre class="code-block-dark">${escapeHtml(latestFailed.failedInput || '')}</pre>
                   </div>
                   <div>
-                    <div class="field-hint">${ar ? 'ناتجك' : 'Your Output'}</div>
-                    <pre class="code-block-dark">${escapeHtml(latestWa.actualOutput || '')}</pre>
+                    <div class="field-hint">${ar ? (latestFailed.verdict === 'WA' ? 'ناتجك' : 'المخرج / الخطأ') : (latestFailed.verdict === 'WA' ? 'Your Output' : 'Output / Error')}</div>
+                    <pre class="code-block-dark">${escapeHtml(latestFailed.actualOutput || (latestFailed.verdict === 'RE' ? 'Runtime Error' : latestFailed.verdict === 'TLE' ? 'Time Limit Exceeded' : ''))}</pre>
                   </div>
                   <div>
                     <div class="field-hint">${ar ? 'الناتج الصحيح' : 'Expected Output'}</div>
-                    <pre class="code-block-dark">${escapeHtml(latestWa.expectedOutput || '')}</pre>
+                    <pre class="code-block-dark">${escapeHtml(latestFailed.expectedOutput || '')}</pre>
                   </div>
                 </div>
                 <p class="field-hint" style="margin-top:8px;">${ar ? 'الاختبارات المخفية بتظهر رقم الاختبار وتصنيفه بس، من غير بياناته.' : 'Hidden tests show only the test number and label, without data.'}</p>
               </div>
             ` : ''}
 
-            ${data.hintEligible && !state.contestMode ? `
+            ${(!isSolved && data.hintEligible && !state.contestMode) ? `
               <div class="hint-box">
                 <strong>${ar ? `جربت ${data.failedCount} محاولات، محتاج تلميح؟` : `Tried ${data.failedCount} times, need a hint?`}</strong>
-                <p id="hintDisplayText" style="margin:0;">${escapeHtml(state.lastHint || (ar ? 'تلميح تفكيري: فكّر في أكبر قيمة ممكنة للمدخلات، وهل نوع المتغير يكفيها؟' : 'Think about maximum constraints and integer overflow.'))}</p>
+                <p id="hintDisplayText" style="margin:0;">${escapeHtml((ar ? state.lastHintAr : state.lastHintEn) || state.lastHint || (ar ? 'تلميح تفكيري: فكّر في أكبر قيمة ممكنة للمدخلات، وهل نوع المتغير يكفيها؟' : 'Think about maximum constraints and integer overflow.'))}</p>
                 <button type="button" class="btn-outline" id="requestNextHintBtn" style="align-self:flex-start;">${ar ? 'اطلب تلميح تاني' : 'Request Another Hint'}</button>
               </div>
             ` : ''}
@@ -1051,18 +1053,35 @@ async function renderStudentPage(pageKey) {
       document.getElementById('requestNextHintBtn')?.addEventListener('click', async () => {
         const hintBtn = document.getElementById('requestNextHintBtn');
         const txt = document.getElementById('hintDisplayText');
-        state.hintStep = (state.hintStep || 0) + 1;
+        const nextStep = (state.hintStep || 0) + 1;
         if (hintBtn) hintBtn.disabled = true;
         if (txt) {
-          txt.innerHTML = `<span class="jc-spinner"></span> <span style="margin-inline-start:6px;">${ar ? 'جاري تجهيز التلميح بالذكاء الاصطناعي... Wait' : 'Generating AI hint... Wait'}</span>`;
+          txt.innerHTML = `<span class="jc-spinner"></span> <span style="margin-inline-start:6px;">${ar ? 'جاري تجهيز التلميح بالذكاء الاصطناعي...' : 'Generating AI hint...'}</span>`;
         }
         try {
-          const res = await apiFetch('/api/v1/student/hints', {
+          const resp = await fetch('/api/v1/student/hints', {
             method: 'POST',
-            body: JSON.stringify({ problemId: p.id, step: state.hintStep })
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              problemId: p.id,
+              step: nextStep,
+              previousHints: state.hintHistory || []
+            })
           });
-          state.lastHint = res.hint;
-          if (txt) txt.textContent = res.hint;
+          const res = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            const errMsg = ar ? (res.errorAr || res.error || 'وصلت للحد الأقصى لهذه المرحلة.') : (res.errorEn || res.error || 'Reached hint limit for this stage.');
+            if (txt) txt.textContent = errMsg;
+            return;
+          }
+          state.hintStep = nextStep;
+          state.lastHintAr = res.hintAr || res.hint || '';
+          state.lastHintEn = res.hintEn || res.hint || '';
+          state.lastHint = ar ? state.lastHintAr : state.lastHintEn;
+          state.hintHistory = Array.isArray(state.hintHistory) ? state.hintHistory : [];
+          if (state.lastHintEn) state.hintHistory.push(state.lastHintEn);
+          if (txt) txt.textContent = state.lastHint;
         } catch (err) {
           if (txt) txt.textContent = err.message;
         } finally {
@@ -1721,6 +1740,42 @@ async function renderStudentPage(pageKey) {
       };
       if (window.__contestStandingsTimer) { clearInterval(window.__contestStandingsTimer); window.__contestStandingsTimer = null; }
 
+      if (window.__contestTabGuardHandler) {
+        document.removeEventListener('visibilitychange', window.__contestTabGuardHandler);
+        window.__contestTabGuardHandler = null;
+      }
+      if (!isContestEnded && contest.isRegistered) {
+        let tabWarnCount = 0;
+        window.__contestTabGuardHandler = () => {
+          if (currentPage !== 'contest-live' || !document.hidden) return;
+          tabWarnCount++;
+          try {
+            fetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/tab-switch`, {
+              method: 'POST',
+              credentials: 'include',
+              keepalive: true
+            }).catch(() => {});
+          } catch (_) {}
+          const oldW = document.getElementById('jcTabGuardModal');
+          if (oldW) oldW.remove();
+          const wm = document.createElement('div');
+          wm.id = 'jcTabGuardModal';
+          wm.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:10000; display:flex; align-items:center; justify-content:center; padding:16px;';
+          wm.innerHTML = `
+            <div class="panel" style="max-width:420px; width:100%; border-top:4px solid #dc2626; text-align:center;">
+              <h3 class="settings-card-title" style="color:#dc2626; margin-bottom:8px;">${ar ? 'تحذير: الخروج من تبويب المسابقة' : 'Warning: Left Contest Tab'}</h3>
+              <p class="page-subtitle" style="line-height:1.7; margin-bottom:14px;">
+                ${ar ? `تم رصد خروجك من صفحة المسابقة (تنبيه رقم ${tabWarnCount}). يُمنع فتح تبويبات خارجية أثناء المسابقة وقد يتم إبلاغ الإدارة.` : `Leaving the contest tab was detected (Warning #${tabWarnCount}). External tabs are not allowed during the contest.`}
+              </p>
+              <button type="button" class="btn-primary" id="closeTabGuardBtn">${ar ? 'فهمت، العودة للمسابقة' : 'Understood, Return'}</button>
+            </div>
+          `;
+          document.body.appendChild(wm);
+          wm.querySelector('#closeTabGuardBtn')?.addEventListener('click', () => wm.remove());
+        };
+        document.addEventListener('visibilitychange', window.__contestTabGuardHandler);
+      }
+
       if (window.__contestClockTimer) { clearInterval(window.__contestClockTimer); window.__contestClockTimer = null; }
       if (!isContestEnded && !Number.isNaN(endMs)) {
         window.__contestClockTimer = setInterval(() => {
@@ -1837,6 +1892,10 @@ async function renderStudentPage(pageKey) {
               sourceCode: codeText
             })
           });
+          const codeBoxEl = document.getElementById('cntInlineCode');
+          const fileBoxEl = document.getElementById('cntInlineFile');
+          if (codeBoxEl) codeBoxEl.value = '';
+          if (fileBoxEl) fileBoxEl.value = '';
           if (msgEl && res.submission) {
             const v = res.submission.verdict;
             const shortNames = {

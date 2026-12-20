@@ -670,6 +670,14 @@ function buildStudentDashboard(db, user) {
     tle: Math.max(0, 100 - Math.round((acAll / totalSubs) * 100) - Math.round((waAll / totalSubs) * 100))
   } : { ac: 0, wa: 0, tle: 0 };
 
+  const upcomingContests = (db.contests || [])
+    .filter(c => {
+      if (c.status !== 'open') return false;
+      const eMs = getContestEndMs(c);
+      return eMs === null || Date.now() < eMs;
+    })
+    .map(c => ({ id: c.id, title: c.title }));
+
   return {
     user: sanitizeUser(user),
     levelCards,
@@ -678,6 +686,7 @@ function buildStudentDashboard(db, user) {
     lastProblem: lastProb ? { id: lastProb.id, titleAr: lastProb.titleAr, titleEn: lastProb.titleEn, lastVerdict: lastSub ? lastSub.verdict : '—' } : null,
     resumeTarget,
     overallVerdicts,
+    upcomingContests,
     notifications: unreadNotifs.slice(0, 3),
     unreadCount: unreadNotifs.length
   };
@@ -783,7 +792,7 @@ async function pollTelegramUpdates(db) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             chat_id: msg.chat.id,
-            text: `✅ Your JudgeCraft account has been linked successfully!\nName: ${targetUser.nameEn || targetUser.name}\nAcademic ID: ${targetUser.academicNumber || '—'}\n\nYou can now return to the portal and get started.`
+            text: `✅ Your JudgeCraft account has been linked successfully!\nName: ${targetUser.nameEn || targetUser.name}\nAcademic ID: ${targetUser.academicNumber || '—'}\nEmail: ${targetUser.email}\n\nYou can now return to the portal and get started.`
           })
         });
       } catch (_) {}
@@ -1010,6 +1019,92 @@ async function sendTelegramNotification(db, ntf) {
       const auth = getSessionUser(req, db);
       if (!auth) return sendJson(res, 401, { error: 'Not authenticated' });
       return sendJson(res, 200, { user: sanitizeUser(auth.user), sessionMinutes: Number(db?.collegeSettings?.sessionMinutes) || 60 });
+    }
+
+    if (pathname === '/api/v1/auth/forgot-password' && req.method === 'POST') {
+      const ip = req.socket.remoteAddress || 'local';
+      if (!checkRateLimit(`forgot:${ip}`, 10)) {
+        return sendJson(res, 429, { error: 'محاولات كثيرة، حاول بعد دقيقة.' });
+      }
+      const body = await readBody(req);
+      const academicNumber = String(body.academicNumber || '').trim().toLowerCase();
+      if (!academicNumber) {
+        return sendJson(res, 400, { error: 'يرجى إدخال الرقم الأكاديمي.' });
+      }
+      const stu = (db.users || []).find(u =>
+        u.role === 'student'
+        && (String(u.academicNumber || '').toLowerCase() === academicNumber || String(u.email || '').toLowerCase() === academicNumber)
+      );
+      if (!stu) {
+        return sendJson(res, 404, { error: 'لم يتم العثور على حساب طالب بهذا الرقم الأكاديمي.' });
+      }
+      if (!stu.telegramLinked || !stu.telegramChatId) {
+        return sendJson(res, 400, { error: 'هذا الحساب غير مربوط بتيليجرام، يرجى التواصل مع الإدارة.' });
+      }
+      const { token: tgToken } = await getTelegramConfig(db);
+      if (!tgToken) {
+        return sendJson(res, 500, { error: 'بوت تيليجرام غير مفعل حالياً.' });
+      }
+      const resetToken = crypto.randomBytes(24).toString('hex');
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      db.passwordResets = (db.passwordResets || []).filter(r => new Date(r.expiresAt).getTime() > Date.now() && r.userId !== stu.id);
+      db.passwordResets.push({ token: resetToken, userId: stu.id, email: stu.email, expiresAt });
+      writeLocalDb(db);
+
+      const proto = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000';
+      const resetUrl = `${proto}://${host}/login-page/index.html?reset=${resetToken}`;
+      try {
+        await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: stu.telegramChatId,
+            text: `🔐 JudgeCraft Password Reset\n\nHi ${stu.nameEn || stu.name},\nClick the link below to reset your password (valid for 15 minutes):\n\n${resetUrl}`
+          })
+        });
+      } catch (_) {}
+      return sendJson(res, 200, { ok: true, message: 'تم إرسال رابط إعادة تعيين كلمة المرور إلى حسابك على تيليجرام.' });
+    }
+
+    if (pathname === '/api/v1/auth/reset-info' && req.method === 'GET') {
+      const token = String(urlObj.searchParams.get('token') || '').trim();
+      const rec = (db.passwordResets || []).find(r => r.token === token && new Date(r.expiresAt).getTime() > Date.now());
+      if (!rec) return sendJson(res, 404, { error: 'رابط إعادة التعيين غير صالح أو منتهي الصلاحية.' });
+      return sendJson(res, 200, { email: rec.email });
+    }
+
+    if (pathname === '/api/v1/auth/reset-password' && req.method === 'POST') {
+      const body = await readBody(req);
+      const token = String(body.token || '').trim();
+      const password = String(body.password || '');
+      const confirmPassword = String(body.confirmPassword || '');
+      const rec = (db.passwordResets || []).find(r => r.token === token && new Date(r.expiresAt).getTime() > Date.now());
+      if (!rec) return sendJson(res, 404, { error: 'رابط إعادة التعيين غير صالح أو منتهي الصلاحية.' });
+      if (!isStrongPassword(password)) return sendJson(res, 400, { error: STRONG_PW_MSG_AR });
+      if (password !== confirmPassword) return sendJson(res, 400, { error: 'كلمتا المرور غير متطابقتين.' });
+      const stu = (db.users || []).find(u => u.id === rec.userId && u.role === 'student');
+      if (!stu) return sendJson(res, 404, { error: 'الحساب غير موجود.' });
+      stu.passwordHash = hashPassword(password);
+      db.passwordResets = (db.passwordResets || []).filter(r => r.token !== token);
+
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const csrfToken = crypto.randomBytes(24).toString('hex');
+      const expiresAt = new Date(Date.now() + (db.collegeSettings?.sessionMinutes || 60) * 60 * 1000).toISOString();
+      db.sessions = (db.sessions || []).filter(s => new Date(s.expiresAt).getTime() > Date.now());
+      db.sessions.push({ userId: stu.id, tokenHash, csrfToken, expiresAt });
+      stu.lastSeenAt = new Date().toISOString();
+      stu.lastAr = 'الآن';
+      stu.lastEn = 'Now';
+      writeLocalDb(db);
+
+      return sendJson(
+        res,
+        200,
+        { ok: true, user: sanitizeUser(stu), redirectTo: '/student/index.html' },
+        { 'Set-Cookie': `jc_session=${encodeURIComponent(rawToken)}; ${cookieFlags(req)}` }
+      );
     }
 
     // Strict authentication for all protected APIs
@@ -1246,7 +1341,12 @@ async function sendTelegramNotification(db, ntf) {
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
       const failedCount = subs.filter(s => s.verdict !== 'AC').length;
       const cs = db.collegeSettings || {};
-      const hintEligible = cs.aiHintsEnabled !== false && failedCount >= (cs.hintAfterAttempts || 3);
+      const hintAfter = cs.hintAfterAttempts || 3;
+      const perBatch = cs.maxHintsPerProblem || 3;
+      const unlockedBatches = Math.floor(failedCount / hintAfter);
+      const maxAllowedHints = unlockedBatches * perBatch;
+      const nextUnlockAt = (unlockedBatches + 1) * hintAfter;
+      const hintEligible = cs.aiHintsEnabled !== false && unlockedBatches >= 1;
 
       return sendJson(res, 200, {
         problem: {
@@ -1258,9 +1358,11 @@ async function sendTelegramNotification(db, ntf) {
         submissions: subs,
         failedCount,
         hintEligible,
+        maxAllowedHints,
+        nextUnlockAt,
         hintSettings: {
-          hintAfterAttempts: cs.hintAfterAttempts || 3,
-          maxHintsPerProblem: cs.maxHintsPerProblem || 3,
+          hintAfterAttempts: hintAfter,
+          maxHintsPerProblem: perBatch,
           disableHintsInContests: cs.disableHintsInContests !== false
         },
         allowedLanguages: cs.languages || ['C', 'C++', 'Java', 'Python']
@@ -1275,49 +1377,96 @@ async function sendTelegramNotification(db, ntf) {
       if (body.contestId && cs.disableHintsInContests !== false) {
         return sendJson(res, 403, { error: 'التلميحات معطلة أثناء المسابقات.' });
       }
+      const subs = (db.submissions || []).filter(s => s.userId === activeStudent?.id && s.problemId === problem.id && !s.contestId);
+      const failedCount = subs.filter(s => s.verdict !== 'AC').length;
+      const hintAfter = cs.hintAfterAttempts || 3;
+      const perBatch = cs.maxHintsPerProblem || 3;
+      const unlockedBatches = Math.floor(failedCount / hintAfter);
+      const maxAllowedHints = Math.max(perBatch, unlockedBatches * perBatch);
+      const nextUnlockAt = (unlockedBatches + 1) * hintAfter;
       const step = Math.max(1, Number(body.step) || 1);
-      if (step > (cs.maxHintsPerProblem || 3)) {
-        return sendJson(res, 400, { error: 'وصلت للحد الأقصى للتلميحات في هذه المسألة.' });
+      if (unlockedBatches < 1 || step > unlockedBatches * perBatch) {
+        const rem = Math.max(1, nextUnlockAt - failedCount);
+        return sendJson(res, 400, {
+          errorAr: `استنفدت تلميحات هذه المرحلة. حاول ${rem} محاولة إضافية لفتح دفعة تلميحات جديدة.`,
+          errorEn: `You used all hints for this stage. Make ${rem} more attempt(s) to unlock a new hint batch.`,
+          nextUnlockAt,
+          maxSteps: unlockedBatches * perBatch
+        });
       }
-      const fallbackHints = [
+      const fallbackHintsAr = [
         'تلميح تفكيري: اقرأ المطلوب في المسألة وحدد العلاقة المنطقية بين المدخلات والمخرجات على مثال بسيط.',
         'تلميح للتفكير: جرّب تقسيم المشكلة لخطوات أصغر وفكّر كيف تتغير الإجابة عندما يكبر حجم المدخلات.',
-        'تلميح أخير: راجع الحالات الخاصة مثل القيم الصغرى أو الحدود القصوى المسموحة في المسألة.'
+        'تلميح أخير: راجع الحالات الخاصة مثل القيم الصغرى أو الحدود القصوى المسموحة في المسألة.',
+        'تلميح إضافي: تتبّع الكود يدوياً على أصغر حالة اختبار خاطئة وقارن كل خطوة بالمتوقع.',
+        'تلميح إضافي: تأكد من حدود الأنواع الرقمية ومن معالجة الحالات الحدية (Edge Cases) بشكل صحيح.',
+        'تلميح إضافي: فكّر في ترتيب العمليات وهل هناك شرط يتوقف مبكراً أو حالة مفقودة.'
       ];
-      const aiHint = await callAbliteratorAI(
+      const fallbackHintsEn = [
+        'Thinking Hint: Re-read the problem statement and trace the logical relation between input and output on a small example.',
+        'Thinking Hint: Try breaking the problem into smaller steps and observe how the answer changes as input size grows.',
+        'Final Hint: Check edge cases such as minimum values, negative numbers, or maximum constraints.',
+        'Extra Hint: Dry-run your logic step by step on the smallest failing test case and compare with the expected result.',
+        'Extra Hint: Double-check integer overflow limits and boundary conditions.',
+        'Extra Hint: Review your loop/condition order for early-exit or missing edge-case branches.'
+      ];
+      const prevHints = Array.isArray(body.previousHints) ? body.previousHints.slice(-5).join(' | ') : '';
+      const aiRaw = await callAbliteratorAI(
         [
           {
             role: 'system',
-            content: 'You are a programming mentor. Give ONE short conceptual thinking hint in Arabic for step ' + step + ' of 3. Help the student think about the idea ONLY. NEVER mention variable names, function names, data structures, or write any code.'
+            content: 'You are a programming mentor. Return a JSON object ONLY with keys "ar" and "en", each containing ONE short conceptual thinking hint (step ' + step + '). Help the student think about the idea ONLY. NEVER mention variable names, function names, data structures, or write any code. Do NOT repeat previous hints.'
           },
           {
             role: 'user',
-            content: `Problem: ${problem.titleAr}\nDescription: ${String(problem.description || '').slice(0, 500)}\nConstraints: ${problem.constraints || ''}\nStep: ${step}`
+            content: `Problem: ${problem.titleEn || problem.titleAr}\nDescription: ${String(problem.description || '').slice(0, 500)}\nConstraints: ${problem.constraints || ''}\nStep: ${step}\nPrevious hints: ${prevHints || 'None'}`
           }
         ],
-        { temperature: 0.3, maxTokens: 600 }
+        { temperature: 0.4, maxTokens: 500 }
       );
+      let hintAr = '';
+      let hintEn = '';
+      if (aiRaw) {
+        try {
+          const jsonStr = aiRaw.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
+          const parsed = JSON.parse(jsonStr);
+          if (parsed && typeof parsed === 'object') {
+            hintAr = String(parsed.ar || '').trim();
+            hintEn = String(parsed.en || '').trim();
+          }
+        } catch (_) {}
+      }
+      const fbIdx = (step - 1) % fallbackHintsAr.length;
+      if (!hintAr) hintAr = fallbackHintsAr[fbIdx];
+      if (!hintEn) hintEn = fallbackHintsEn[fbIdx];
       return sendJson(res, 200, {
-        hint: aiHint || fallbackHints[Math.min(step - 1, fallbackHints.length - 1)],
+        hint: hintEn,
+        hintAr,
+        hintEn,
         step,
-        maxSteps: cs.maxHintsPerProblem || 3
+        maxSteps: unlockedBatches * perBatch,
+        nextUnlockAt
       });
     }
 
-function buildContestStandings(db, contest) {
+function buildContestStandings(db, contest, opts = {}) {
   const probs = contest.problems || [];
   const freezeMs = getContestFreezeMs(contest);
   const endMs = getContestEndMs(contest);
   const now = Date.now();
   const isEnded = contest.status === 'ended' || (endMs !== null && now >= endMs);
   const isFrozen = !isEnded && freezeMs !== null && now >= freezeMs;
+  const viewerUserId = opts.viewerUserId || null;
+  const forAdmin = !!opts.forAdmin;
 
   const subs = (db.submissions || [])
     .filter(s => {
       if (s.contestId !== contest.id) return false;
-      if (isFrozen) {
+      if (isFrozen && !forAdmin) {
         const subMs = Date.parse(s.createdAt || '');
-        if (!Number.isNaN(subMs) && subMs >= freezeMs) return false;
+        if (!Number.isNaN(subMs) && subMs >= freezeMs) {
+          if (!viewerUserId || s.userId !== viewerUserId) return false;
+        }
       }
       return true;
     })
@@ -1509,6 +1658,33 @@ function buildContestStandings(db, contest) {
             createdAt: new Date().toISOString()
           });
           problem.solved = (Number(problem.solved) || 0) + 1;
+        }
+      }
+      if (result.verdict === 'AC' && activeContest) {
+        const freezeMs = getContestFreezeMs(activeContest);
+        const endMs = getContestEndMs(activeContest);
+        const nowMs = Date.now();
+        const isBlindNow = freezeMs !== null && nowMs >= freezeMs && !(activeContest.status === 'ended' || (endMs !== null && nowMs >= endMs));
+        if (!isBlindNow) {
+          const pCode = sub.problemCode;
+          const prevAc = (db.submissions || []).some(s =>
+            s.id !== sub.id
+            && s.contestId === activeContest.id
+            && s.verdict === 'AC'
+            && (s.problemCode === pCode || s.problemId === sub.problemId)
+          );
+          if (!prevAc && activeStudent.telegramLinked && activeStudent.telegramChatId) {
+            const { token } = await getTelegramConfig(db);
+            if (token) {
+              const pName = contestProb?.title || problem.titleEn || problem.titleAr || pCode;
+              const fsText = `🏆 First Solve!\n\nCongratulations ${activeStudent.nameEn || activeStudent.name}!\nYou are the FIRST contestant to solve Problem ${pCode}: ${pName} in "${activeContest.title}".`;
+              fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ chat_id: activeStudent.telegramChatId, text: fsText })
+              }).catch(() => {});
+            }
+          }
         }
       }
       activeStudent.lastAr = 'الآن';
@@ -1790,7 +1966,24 @@ function buildContestStandings(db, contest) {
       const cid = decodeURIComponent(cntStandingsMatch[1]);
       const contest = (db.contests || []).find(c => c.id === cid);
       if (!contest) return sendJson(res, 404, { error: 'Contest not found' });
-      return sendJson(res, 200, buildContestStandings(db, contest));
+      const opts = isAdminUser(activeUser) ? { forAdmin: true } : { viewerUserId: activeUser?.id || null };
+      return sendJson(res, 200, buildContestStandings(db, contest, opts));
+    }
+
+    const cntTabMatch = pathname.match(/^\/api\/v1\/contests\/([^/]+)\/tab-switch$/);
+    if (cntTabMatch && req.method === 'POST') {
+      const cid = decodeURIComponent(cntTabMatch[1]);
+      const contest = (db.contests || []).find(c => c.id === cid);
+      if (!contest) return sendJson(res, 404, { error: 'Contest not found' });
+      contest.tabViolations = Array.isArray(contest.tabViolations) ? contest.tabViolations : [];
+      contest.tabViolations.unshift({
+        userId: activeUser?.id || '',
+        userName: activeUser?.name || '',
+        at: new Date().toISOString()
+      });
+      if (contest.tabViolations.length > 200) contest.tabViolations.length = 200;
+      writeLocalDb(db);
+      return sendJson(res, 200, { ok: true });
     }
 
     const cntRegMatch = pathname.match(/^\/api\/v1\/contests\/([^/]+)\/register$/);
@@ -2111,8 +2304,10 @@ function buildContestStandings(db, contest) {
       const cnt = {
         ...body,
         id: body.id || 'cnt-' + Date.now(),
+        locationMode: body.locationMode === 'online' ? 'online' : 'in_person',
         registeredUserIds: body.registeredUserIds || existingCnt?.registeredUserIds || [],
-        questions: body.questions || existingCnt?.questions || []
+        questions: body.questions || existingCnt?.questions || [],
+        tabViolations: existingCnt?.tabViolations || []
       };
       const prevStatus = existingCnt ? existingCnt.status : null;
       if (existingCnt) {

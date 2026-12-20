@@ -1136,6 +1136,13 @@ function renderPage(pageKey) {
                 <label for="cntPenalty">${ar ? 'الـ Penalty (دقيقة)' : 'Penalty (minutes)'}</label>
                 <input id="cntPenalty" type="number" min="0" value="20" />
               </div>
+              <div class="form-group">
+                <label for="cntLocationMode">${ar ? 'مكان انعقاد المسابقة' : 'Contest Mode'}</label>
+                <select id="cntLocationMode">
+                  <option value="in_person">${ar ? 'في مقر معين (أونلاين داخل المقر)' : 'On-site (In-person)'}</option>
+                  <option value="online">${ar ? 'أونلاين من البيت' : 'Online from Home'}</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -3537,6 +3544,7 @@ function bindPageEvents(pageKey) {
     const fTime = document.getElementById('cntFreezeTime');
     const capInp = document.getElementById('cntCapacity');
     const penInp = document.getElementById('cntPenalty');
+    const locModeInp = document.getElementById('cntLocationMode');
     const simCheck = document.getElementById('cntSimilarityCheck');
 
     if (existing) {
@@ -3551,6 +3559,7 @@ function bindPageEvents(pageKey) {
       if (fTime && existing.freezeTime) fTime.value = existing.freezeTime;
       if (capInp) capInp.value = String(existing.capacity || 40);
       if (penInp) penInp.value = String(existing.penalty || 20);
+      if (locModeInp) locModeInp.value = existing.locationMode === 'online' ? 'online' : 'in_person';
       if (simCheck) simCheck.checked = existing.similarityCheck !== false;
     }
 
@@ -3692,6 +3701,7 @@ function bindPageEvents(pageKey) {
         capacity: Number(capInp ? capInp.value : 40) || 40,
         participants: existing ? existing.participants : 0,
         penalty: Number(penInp ? penInp.value : 20) || 20,
+        locationMode: locModeInp ? locModeInp.value : 'in_person',
         status: finalStatus,
         problems: uploadedContestProblems || (existing && existing.problems ? existing.problems : [])
       };
@@ -4027,6 +4037,7 @@ function bindPageEvents(pageKey) {
               <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                 <h2 style="font-size:1.35rem; font-weight:800;">${escapeHtml(title)}</h2>
                 ${statusBadge}
+                <span class="pill-neutral">${contest.locationMode === 'online' ? (ar ? 'أونلاين من البيت' : 'Online from Home') : (ar ? 'في مقر معين' : 'On-site')}</span>
                 ${liveTimeBadge}
               </div>
               <p class="page-subtitle" style="margin-top:4px;">${escapeHtml(contest.date || '[تاريخ]')} • ${escapeHtml(contest.time || '[وقت]')} • ${escapeHtml(contest.level)}</p>
@@ -4086,21 +4097,13 @@ function bindPageEvents(pageKey) {
 
         <div class="two-col-equal" style="margin-bottom:16px;">
           <div class="panel" style="margin-bottom:0; overflow-x:auto;">
-            <h3 class="settings-card-title">${ar ? 'ترتيب الطلبة' : 'Student Standings'}</h3>
-            ${standingsRows.length ? `
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>${ar ? 'الترتيب' : 'Rank'}</th>
-                  <th>${ar ? 'الطالب' : 'Student'}</th>
-                  <th>${ar ? 'حل' : 'Solved'}</th>
-                  <th>${ar ? 'الوقت' : 'Time'}</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${standingsRows.map((r, idx) => `<tr><td>${idx + 1}</td><td><strong>${escapeHtml(r.name)}</strong></td><td>${r.solvedSet.size}</td><td>${r.time} ms</td></tr>`).join('')}
-              </tbody>
-            </table>` : `<p class="field-hint">${ar ? 'لا توجد محاولات مسجلة في هذه المسابقة بعد.' : 'No submissions recorded in this contest yet.'}</p>`}
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+              <h3 class="settings-card-title" style="margin:0;">${ar ? 'ترتيب الطلبة (لوحة النتائج المباشرة)' : 'Student Standings (Live Scoreboard)'}</h3>
+              <span class="pill-ok">${ar ? 'تحديث لحظي' : 'Live'}</span>
+            </div>
+            <div id="adminContestStandingsBox">
+              <p class="field-hint">${ar ? 'جاري تحميل الترتيب...' : 'Loading standings...'}</p>
+            </div>
           </div>
 
           <div class="panel" style="margin-bottom:0; overflow-x:auto;">
@@ -4307,6 +4310,62 @@ function bindPageEvents(pageKey) {
       }, 1000);
     }
 
+    async function loadAdminLiveStandings() {
+      const box = document.getElementById('adminContestStandingsBox');
+      if (!box || currentPage !== 'contest-details') return;
+      try {
+        const res = await fetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/standings`, { credentials: 'include' });
+        if (!res.ok) return;
+        const st = await res.json();
+        const rows = Array.isArray(st.rows) ? st.rows : [];
+        const sProbs = Array.isArray(st.problems) ? st.problems : probs;
+        if (!rows.length) {
+          box.innerHTML = `<p class="field-hint">${ar ? 'لا يوجد طلبة مسجلون في هذه المسابقة بعد.' : 'No registered students in this contest yet.'}</p>`;
+          return;
+        }
+        box.innerHTML = `
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>${ar ? 'الطالب' : 'Student'}</th>
+                <th>${ar ? 'حل' : 'Solved'}</th>
+                <th>${ar ? 'الوقت' : 'Time'}</th>
+                ${sProbs.map(p => `<th style="text-align:center;">${escapeHtml(p.code)}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td><strong>${r.rank}</strong></td>
+                  <td><strong>${escapeHtml(r.name)}</strong></td>
+                  <td>${r.solved}</td>
+                  <td>${r.penalty}</td>
+                  ${sProbs.map(p => {
+                    const cell = r.cells?.[p.code] || { status: 'new', attempts: 0 };
+                    if (cell.status === 'solved') {
+                      const bg = cell.isFirstSolve ? '#15803d' : '#dcfce7';
+                      const fg = cell.isFirstSolve ? '#ffffff' : '#166534';
+                      const lbl = cell.wrongBeforeAc > 0 ? `+${cell.wrongBeforeAc}` : '+';
+                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:${bg}; color:${fg}; font-weight:800; font-size:0.78rem;">${cell.isFirstSolve ? '★ ' : ''}${lbl}<br><small>${cell.solveMinutes}</small></span></td>`;
+                    }
+                    if (cell.status === 'attempted') {
+                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:#fee2e2; color:#b91c1c; font-weight:800; font-size:0.78rem;">-${cell.wrongBeforeAc}</span></td>`;
+                    }
+                    return `<td style="text-align:center; color:var(--text-muted);">—</td>`;
+                  }).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      } catch (_) {}
+    }
+
+    window.__onAdminContestSubSse = () => {
+      if (currentPage === 'contest-details') loadAdminLiveStandings();
+    };
+
     window.__onAdminContestQuestionSse = (payload) => {
       if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
       const q = payload.question;
@@ -4328,8 +4387,12 @@ function bindPageEvents(pageKey) {
             if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
           } catch (_) {}
         });
+        adminEvt.addEventListener('submission', () => {
+          if (typeof window.__onAdminContestSubSse === 'function') window.__onAdminContestSubSse();
+        });
       } catch (_) {}
     }
+    loadAdminLiveStandings();
           });
         });
       });
@@ -4369,6 +4432,62 @@ function bindPageEvents(pageKey) {
       }, 1000);
     }
 
+    async function loadAdminLiveStandings() {
+      const box = document.getElementById('adminContestStandingsBox');
+      if (!box || currentPage !== 'contest-details') return;
+      try {
+        const res = await fetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/standings`, { credentials: 'include' });
+        if (!res.ok) return;
+        const st = await res.json();
+        const rows = Array.isArray(st.rows) ? st.rows : [];
+        const sProbs = Array.isArray(st.problems) ? st.problems : probs;
+        if (!rows.length) {
+          box.innerHTML = `<p class="field-hint">${ar ? 'لا يوجد طلبة مسجلون في هذه المسابقة بعد.' : 'No registered students in this contest yet.'}</p>`;
+          return;
+        }
+        box.innerHTML = `
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>${ar ? 'الطالب' : 'Student'}</th>
+                <th>${ar ? 'حل' : 'Solved'}</th>
+                <th>${ar ? 'الوقت' : 'Time'}</th>
+                ${sProbs.map(p => `<th style="text-align:center;">${escapeHtml(p.code)}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td><strong>${r.rank}</strong></td>
+                  <td><strong>${escapeHtml(r.name)}</strong></td>
+                  <td>${r.solved}</td>
+                  <td>${r.penalty}</td>
+                  ${sProbs.map(p => {
+                    const cell = r.cells?.[p.code] || { status: 'new', attempts: 0 };
+                    if (cell.status === 'solved') {
+                      const bg = cell.isFirstSolve ? '#15803d' : '#dcfce7';
+                      const fg = cell.isFirstSolve ? '#ffffff' : '#166534';
+                      const lbl = cell.wrongBeforeAc > 0 ? `+${cell.wrongBeforeAc}` : '+';
+                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:${bg}; color:${fg}; font-weight:800; font-size:0.78rem;">${cell.isFirstSolve ? '★ ' : ''}${lbl}<br><small>${cell.solveMinutes}</small></span></td>`;
+                    }
+                    if (cell.status === 'attempted') {
+                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:#fee2e2; color:#b91c1c; font-weight:800; font-size:0.78rem;">-${cell.wrongBeforeAc}</span></td>`;
+                    }
+                    return `<td style="text-align:center; color:var(--text-muted);">—</td>`;
+                  }).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      } catch (_) {}
+    }
+
+    window.__onAdminContestSubSse = () => {
+      if (currentPage === 'contest-details') loadAdminLiveStandings();
+    };
+
     window.__onAdminContestQuestionSse = (payload) => {
       if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
       const q = payload.question;
@@ -4390,8 +4509,12 @@ function bindPageEvents(pageKey) {
             if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
           } catch (_) {}
         });
+        adminEvt.addEventListener('submission', () => {
+          if (typeof window.__onAdminContestSubSse === 'function') window.__onAdminContestSubSse();
+        });
       } catch (_) {}
     }
+    loadAdminLiveStandings();
         });
       });
       root.querySelectorAll('.select-q-btn').forEach(b => {
@@ -4424,6 +4547,62 @@ function bindPageEvents(pageKey) {
       }, 1000);
     }
 
+    async function loadAdminLiveStandings() {
+      const box = document.getElementById('adminContestStandingsBox');
+      if (!box || currentPage !== 'contest-details') return;
+      try {
+        const res = await fetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/standings`, { credentials: 'include' });
+        if (!res.ok) return;
+        const st = await res.json();
+        const rows = Array.isArray(st.rows) ? st.rows : [];
+        const sProbs = Array.isArray(st.problems) ? st.problems : probs;
+        if (!rows.length) {
+          box.innerHTML = `<p class="field-hint">${ar ? 'لا يوجد طلبة مسجلون في هذه المسابقة بعد.' : 'No registered students in this contest yet.'}</p>`;
+          return;
+        }
+        box.innerHTML = `
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>${ar ? 'الطالب' : 'Student'}</th>
+                <th>${ar ? 'حل' : 'Solved'}</th>
+                <th>${ar ? 'الوقت' : 'Time'}</th>
+                ${sProbs.map(p => `<th style="text-align:center;">${escapeHtml(p.code)}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td><strong>${r.rank}</strong></td>
+                  <td><strong>${escapeHtml(r.name)}</strong></td>
+                  <td>${r.solved}</td>
+                  <td>${r.penalty}</td>
+                  ${sProbs.map(p => {
+                    const cell = r.cells?.[p.code] || { status: 'new', attempts: 0 };
+                    if (cell.status === 'solved') {
+                      const bg = cell.isFirstSolve ? '#15803d' : '#dcfce7';
+                      const fg = cell.isFirstSolve ? '#ffffff' : '#166534';
+                      const lbl = cell.wrongBeforeAc > 0 ? `+${cell.wrongBeforeAc}` : '+';
+                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:${bg}; color:${fg}; font-weight:800; font-size:0.78rem;">${cell.isFirstSolve ? '★ ' : ''}${lbl}<br><small>${cell.solveMinutes}</small></span></td>`;
+                    }
+                    if (cell.status === 'attempted') {
+                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:#fee2e2; color:#b91c1c; font-weight:800; font-size:0.78rem;">-${cell.wrongBeforeAc}</span></td>`;
+                    }
+                    return `<td style="text-align:center; color:var(--text-muted);">—</td>`;
+                  }).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      } catch (_) {}
+    }
+
+    window.__onAdminContestSubSse = () => {
+      if (currentPage === 'contest-details') loadAdminLiveStandings();
+    };
+
     window.__onAdminContestQuestionSse = (payload) => {
       if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
       const q = payload.question;
@@ -4445,8 +4624,12 @@ function bindPageEvents(pageKey) {
             if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
           } catch (_) {}
         });
+        adminEvt.addEventListener('submission', () => {
+          if (typeof window.__onAdminContestSubSse === 'function') window.__onAdminContestSubSse();
+        });
       } catch (_) {}
     }
+    loadAdminLiveStandings();
         });
       });
       document.getElementById('cdAnnounceForm')?.addEventListener('submit', async (e) => {
@@ -4543,6 +4726,62 @@ function bindPageEvents(pageKey) {
       }, 1000);
     }
 
+    async function loadAdminLiveStandings() {
+      const box = document.getElementById('adminContestStandingsBox');
+      if (!box || currentPage !== 'contest-details') return;
+      try {
+        const res = await fetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/standings`, { credentials: 'include' });
+        if (!res.ok) return;
+        const st = await res.json();
+        const rows = Array.isArray(st.rows) ? st.rows : [];
+        const sProbs = Array.isArray(st.problems) ? st.problems : probs;
+        if (!rows.length) {
+          box.innerHTML = `<p class="field-hint">${ar ? 'لا يوجد طلبة مسجلون في هذه المسابقة بعد.' : 'No registered students in this contest yet.'}</p>`;
+          return;
+        }
+        box.innerHTML = `
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>${ar ? 'الطالب' : 'Student'}</th>
+                <th>${ar ? 'حل' : 'Solved'}</th>
+                <th>${ar ? 'الوقت' : 'Time'}</th>
+                ${sProbs.map(p => `<th style="text-align:center;">${escapeHtml(p.code)}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td><strong>${r.rank}</strong></td>
+                  <td><strong>${escapeHtml(r.name)}</strong></td>
+                  <td>${r.solved}</td>
+                  <td>${r.penalty}</td>
+                  ${sProbs.map(p => {
+                    const cell = r.cells?.[p.code] || { status: 'new', attempts: 0 };
+                    if (cell.status === 'solved') {
+                      const bg = cell.isFirstSolve ? '#15803d' : '#dcfce7';
+                      const fg = cell.isFirstSolve ? '#ffffff' : '#166534';
+                      const lbl = cell.wrongBeforeAc > 0 ? `+${cell.wrongBeforeAc}` : '+';
+                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:${bg}; color:${fg}; font-weight:800; font-size:0.78rem;">${cell.isFirstSolve ? '★ ' : ''}${lbl}<br><small>${cell.solveMinutes}</small></span></td>`;
+                    }
+                    if (cell.status === 'attempted') {
+                      return `<td style="text-align:center;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:#fee2e2; color:#b91c1c; font-weight:800; font-size:0.78rem;">-${cell.wrongBeforeAc}</span></td>`;
+                    }
+                    return `<td style="text-align:center; color:var(--text-muted);">—</td>`;
+                  }).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      } catch (_) {}
+    }
+
+    window.__onAdminContestSubSse = () => {
+      if (currentPage === 'contest-details') loadAdminLiveStandings();
+    };
+
     window.__onAdminContestQuestionSse = (payload) => {
       if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
       const q = payload.question;
@@ -4564,8 +4803,12 @@ function bindPageEvents(pageKey) {
             if (typeof window.__onAdminContestQuestionSse === 'function') window.__onAdminContestQuestionSse(data);
           } catch (_) {}
         });
+        adminEvt.addEventListener('submission', () => {
+          if (typeof window.__onAdminContestSubSse === 'function') window.__onAdminContestSubSse();
+        });
       } catch (_) {}
     }
+    loadAdminLiveStandings();
 
     if (window.__adminContestQTimer) {
       clearInterval(window.__adminContestQTimer);

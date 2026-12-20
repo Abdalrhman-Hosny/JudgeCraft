@@ -286,13 +286,11 @@ async function loadPublicConfig() {
 
 function updateRegEmailPreview() {
   const previewEl = document.getElementById('regEmailPreview');
-  const acadEl = document.getElementById('regAcademicNumber');
-  if (!previewEl || !acadEl) return;
-  const val = acadEl.value.trim().toLowerCase();
+  if (!previewEl) return;
   const ar = currentLang === 'ar';
-  previewEl.textContent = val
-    ? (ar ? `بريدك الجامعي: ${val}@${studentEmailDomain}` : `Your account email: ${val}@${studentEmailDomain}`)
-    : (ar ? `سيتم إنشاء إيميلك تلقائياً بصيغة: الرقم@${studentEmailDomain}` : `Email will be: <academic_id>@${studentEmailDomain}`);
+  previewEl.textContent = ar
+    ? 'سيتم إرسال إيميلك على التيليجرام.'
+    : 'Your email will be sent to you on Telegram.';
 }
 
 document.getElementById('regAcademicNumber')?.addEventListener('input', updateRegEmailPreview);
@@ -372,3 +370,154 @@ loadBotChallenge('login');
 loadBotChallenge('register');
 applyLanguage(localStorage.getItem('judge_lang') || 'en');
 updateRegEmailPreview();
+
+function openAuthModal(htmlContent) {
+  const old = document.getElementById('jcAuthModal');
+  if (old) old.remove();
+  const backdrop = document.createElement('div');
+  backdrop.id = 'jcAuthModal';
+  backdrop.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; display:flex; align-items:center; justify-content:center; padding:16px;';
+  backdrop.innerHTML = `<div style="background:#fff; color:#0f172a; border-radius:18px; max-width:420px; width:100%; padding:24px; box-shadow:0 20px 50px rgba(0,0,0,0.25); position:relative;">${htmlContent}</div>`;
+  document.body.appendChild(backdrop);
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) backdrop.remove(); });
+  return backdrop;
+}
+
+document.querySelector('.forgot-link a')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  const ar = currentLang === 'ar';
+  if (selectedRole === 'members') {
+    const m = openAuthModal(`
+      <h3 style="margin:0 0 10px; font-size:1.1rem; font-weight:800;">${ar ? 'نسيت كلمة المرور' : 'Forgot Password'}</h3>
+      <p style="margin:0 0 18px; font-size:0.92rem; line-height:1.7; color:#334155;">
+        ${ar ? 'برجاء التواصل شخصياً مع المسؤول الإداري للموقع من أجل تعيين كلمة سر جديدة.' : 'Please contact the site administrator in person to set a new password.'}
+      </p>
+      <button type="button" id="closeForgotInfoBtn" class="btn-submit" style="margin:0;">${ar ? 'حسناً' : 'OK'}</button>
+    `);
+    m.querySelector('#closeForgotInfoBtn')?.addEventListener('click', () => m.remove());
+    return;
+  }
+
+  const m = openAuthModal(`
+    <h3 style="margin:0 0 8px; font-size:1.15rem; font-weight:800;">${ar ? 'استعادة كلمة المرور' : 'Reset Password'}</h3>
+    <p style="margin:0 0 14px; font-size:0.86rem; color:#475569; line-height:1.6;">
+      ${ar ? 'أدخل رقمك الأكاديمي وسيتم إرسال رابط إعادة تعيين كلمة المرور إلى حسابك المربوط على تيليجرام.' : 'Enter your academic number and we will send a password reset link to your linked Telegram.'}
+    </p>
+    <form id="forgotStuForm">
+      <div class="input-box" style="margin:0 0 10px;">
+        <input type="text" id="forgotAcadInput" placeholder="${ar ? 'الرقم الأكاديمي (مثال: 2320324)' : 'Academic Number (e.g. 2320324)'}" required />
+        <i class='bx bxs-id-card'></i>
+      </div>
+      <div id="forgotStuMsg" style="font-size:0.84rem; font-weight:700; margin-bottom:12px;"></div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="cancelForgotBtn" class="btn-submit" style="margin:0; background:#e2e8f0; color:#0f172a; flex:1;">${ar ? 'إلغاء' : 'Cancel'}</button>
+        <button type="submit" class="btn-submit" style="margin:0; flex:2;">${ar ? 'إرسال الرابط' : 'Send Reset Link'}</button>
+      </div>
+    </form>
+  `);
+  m.querySelector('#cancelForgotBtn')?.addEventListener('click', () => m.remove());
+  m.querySelector('#forgotStuForm')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const acad = m.querySelector('#forgotAcadInput')?.value.trim() || '';
+    const msgEl = m.querySelector('#forgotStuMsg');
+    if (!acad) return;
+    msgEl.style.color = '#475569';
+    msgEl.textContent = ar ? 'جاري الإرسال...' : 'Sending...';
+    try {
+      const res = await fetch('/api/v1/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ academicNumber: acad })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        msgEl.style.color = '#dc2626';
+        msgEl.textContent = data.error || (ar ? 'تعذر إرسال الرابط.' : 'Failed to send link.');
+        return;
+      }
+      msgEl.style.color = '#15803d';
+      msgEl.textContent = data.message || (ar ? 'تم إرسال الرابط على تيليجرام ✓' : 'Reset link sent to Telegram ✓');
+    } catch (_) {
+      msgEl.style.color = '#dc2626';
+      msgEl.textContent = ar ? 'تعذر الاتصال بالسيرفر.' : 'Server connection error.';
+    }
+  });
+});
+
+(async function checkResetTokenInUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const resetToken = params.get('reset');
+  if (!resetToken) return;
+  const ar = currentLang === 'ar';
+  try {
+    const infoRes = await fetch(`/api/v1/auth/reset-info?token=${encodeURIComponent(resetToken)}`);
+    const info = await infoRes.json().catch(() => ({}));
+    if (!infoRes.ok) {
+      const m = openAuthModal(`
+        <h3 style="margin:0 0 10px; color:#dc2626;">${ar ? 'رابط غير صالح' : 'Invalid Link'}</h3>
+        <p style="margin:0 0 16px; font-size:0.9rem;">${info.error || (ar ? 'رابط إعادة التعيين منتهي الصلاحية.' : 'Reset link expired or invalid.')}</p>
+        <button type="button" id="closeInvalidResetBtn" class="btn-submit" style="margin:0;">${ar ? 'حسناً' : 'OK'}</button>
+      `);
+      m.querySelector('#closeInvalidResetBtn')?.addEventListener('click', () => m.remove());
+      return;
+    }
+    const m = openAuthModal(`
+      <h3 style="margin:0 0 12px; font-size:1.15rem; font-weight:800;">${ar ? 'تعيين كلمة مرور جديدة' : 'Set New Password'}</h3>
+      <form id="resetPasswordForm">
+        <div class="input-box" style="margin:0 0 10px;">
+          <input type="email" id="resetEmailField" value="${info.email || ''}" readonly style="opacity:0.85; background:#f1f5f9;" />
+          <i class='bx bxs-envelope'></i>
+        </div>
+        <div class="input-box has-pw-eye" style="margin:0 0 10px;">
+          <input type="password" id="resetNewPass" placeholder="${ar ? 'كلمة المرور الجديدة' : 'New Password'}" required />
+          <button type="button" class="pw-eye-btn" data-target="resetNewPass" aria-label="Show password"><i class='bx bx-show'></i></button>
+          <i class='bx bxs-lock-alt'></i>
+        </div>
+        <div class="input-box has-pw-eye" style="margin:0 0 10px;">
+          <input type="password" id="resetConfirmPass" placeholder="${ar ? 'تأكيد كلمة المرور' : 'Confirm New Password'}" required />
+          <button type="button" class="pw-eye-btn" data-target="resetConfirmPass" aria-label="Show password"><i class='bx bx-show'></i></button>
+          <i class='bx bxs-lock-alt'></i>
+        </div>
+        <div id="resetPassMsg" style="font-size:0.84rem; font-weight:700; margin-bottom:12px;"></div>
+        <button type="submit" class="btn-submit" style="margin:0;">${ar ? 'تأكيد وحفظ' : 'Confirm & Save'}</button>
+      </form>
+    `);
+    m.querySelectorAll('.pw-eye-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const inp = m.querySelector('#' + btn.dataset.target);
+        if (!inp) return;
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        const icon = btn.querySelector('i');
+        if (icon) icon.className = show ? 'bx bx-hide' : 'bx bx-show';
+      });
+    });
+    m.querySelector('#resetPasswordForm')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const password = m.querySelector('#resetNewPass')?.value || '';
+      const confirmPassword = m.querySelector('#resetConfirmPass')?.value || '';
+      const msgEl = m.querySelector('#resetPassMsg');
+      msgEl.style.color = '#475569';
+      msgEl.textContent = ar ? 'جاري الحفظ...' : 'Saving...';
+      try {
+        const res = await fetch('/api/v1/auth/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ token: resetToken, password, confirmPassword })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          msgEl.style.color = '#dc2626';
+          msgEl.textContent = data.error || (ar ? 'تعذر حفظ كلمة المرور.' : 'Failed to reset password.');
+          return;
+        }
+        localStorage.setItem('judge_student_page', 'dashboard');
+        window.location.replace(data.redirectTo || '/student/index.html');
+      } catch (_) {
+        msgEl.style.color = '#dc2626';
+        msgEl.textContent = ar ? 'تعذر الاتصال بالسيرفر.' : 'Server connection error.';
+      }
+    });
+  } catch (_) {}
+})();
