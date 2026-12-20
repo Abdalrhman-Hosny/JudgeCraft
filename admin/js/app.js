@@ -4173,9 +4173,15 @@ function bindPageEvents(pageKey) {
           </div>
 
           ${(() => {
-            const activeQ = questionsState.find(q => q.id === activeReplyQId) || null;
-            if (!questionsState.length || !activeQ) {
+            if (!questionsState.length) {
               return `<p class="field-hint">${ar ? 'لا توجد أسئلة من الطلبة حتى الآن.' : 'No student questions yet.'}</p>`;
+            }
+            if (!filteredQs.length) {
+              return `<p class="field-hint">${qFilter === 'unanswered' ? (ar ? 'لا توجد أسئلة بدون رد.' : 'No unanswered questions.') : qFilter === 'answered' ? (ar ? 'لا توجد أسئلة تم الرد عليها.' : 'No answered questions.') : (ar ? 'لا توجد أسئلة.' : 'No questions.')}</p>`;
+            }
+            const activeQ = filteredQs.find(q => q.id === activeReplyQId) || null;
+            if (!activeQ) {
+              return `<p class="field-hint">${ar ? 'اضغط "عرض" أو "رد" بجانب أي سؤال لعرض التفاصيل.' : 'Click "View" or "Reply" next to a question to inspect it.'}</p>`;
             }
             if (isEnded && !activeQ.answered) {
               return `
