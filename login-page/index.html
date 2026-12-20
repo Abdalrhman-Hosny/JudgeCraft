@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login & Create Account</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="auth-slide-body">
+  <button type="button" class="lang-switch-btn" id="langSwitchBtn" aria-label="Switch language">
+    <i class='bx bx-globe'></i>
+    <span id="langBtnText">العربية</span>
+  </button>
+
+  <div class="auth-container" id="authContainer">
+    <div class="form-box login">
+      <form id="loginForm" novalidate>
+        <h1 data-i18n="loginTitle">Login</h1>
+
+        <div class="role-selector" role="tablist" aria-label="Account Role">
+          <button type="button" class="role-tab active" id="roleStudentBtn" data-role="student" aria-selected="true">
+            <i class='bx bxs-graduation'></i>
+            <span data-i18n="roleStudent">Student</span>
+          </button>
+          <button type="button" class="role-tab" id="roleMembersBtn" data-role="members" aria-selected="false">
+            <i class='bx bxs-group'></i>
+            <div class="role-tab-text">
+              <span class="role-main" data-i18n="roleMembers">University Members</span>
+              <span class="role-sub" data-i18n="roleMembersSub">Admin</span>
+            </div>
+          </button>
+        </div>
+
+        <div class="input-box">
+          <input type="text" id="loginUsername" data-i18n-placeholder="loginUserPh" placeholder="Username or Email" required />
+          <i class='bx bxs-user'></i>
+          <div class="field-error-msg" id="errLoginUsername"></div>
+        </div>
+
+        <div class="input-box has-pw-eye">
+          <input type="password" id="loginPassword" data-i18n-placeholder="loginPassPh" placeholder="Password" required />
+          <button type="button" class="pw-eye-btn" data-target="loginPassword" aria-label="Show password"><i class='bx bx-show'></i></button>
+          <i class='bx bxs-lock-alt'></i>
+          <div class="field-error-msg" id="errLoginPassword"></div>
+        </div>
+
+        <div class="bot-check-box">
+          <i class='bx bx-shield-quarter' style="color:#15803d; font-size:1.15rem;"></i>
+          <span class="bot-check-question" id="loginChallengeQ">...</span>
+          <input type="number" class="bot-check-input" id="loginChallengeAns" placeholder="?" />
+          <button type="button" class="bot-refresh-btn" id="refreshLoginChallenge" title="Refresh"><i class='bx bx-refresh'></i></button>
+        </div>
+        <div class="field-error-msg" id="errLoginChallenge"></div>
+        <div class="field-error-msg" id="errLoginGeneral"></div>
+
+        <div class="forgot-link">
+          <a href="#" data-i18n="forgotPass">Forgot password?</a>
+        </div>
+
+        <button type="submit" class="btn-submit" data-i18n="loginBtn">Login</button>
+      </form>
+    </div>
+
+    <div class="form-box register">
+      <form id="registerForm" novalidate autocomplete="off">
+        <h1 data-i18n="registerTitle">Sign Up</h1>
+        <p class="student-only-badge">
+          <i class='bx bxs-graduation'></i>
+          <span data-i18n="studentAccountsOnly">Student accounts only</span>
+        </p>
+
+        <div class="input-box">
+          <input type="text" id="regUsername" data-i18n-placeholder="regUserPh" placeholder="Full Name / Username" autocomplete="off" required />
+          <i class='bx bxs-user'></i>
+          <div class="field-error-msg" id="errRegUsername"></div>
+        </div>
+
+        <div class="input-box" style="margin-bottom:4px;">
+          <input type="text" id="regAcademicNumber" data-i18n-placeholder="regAcadPh" placeholder="Academic Number (e.g. 2320324)" autocomplete="off" required />
+          <i class='bx bxs-id-card'></i>
+          <div class="field-error-msg" id="errRegAcademicNumber"></div>
+        </div>
+        <div id="regEmailPreview" style="font-size:0.78rem; color:#15803d; margin:0 0 12px; font-weight:600; text-align:start;"></div>
+
+        <div class="input-box select-input-box">
+          <label for="initialLevel" data-i18n="levelLabel">Initial Programming Level</label>
+          <select id="initialLevel" required>
+            <option value="1" selected data-i18n="lvl1">Level 1 - Basics (No Quiz)</option>
+            <option value="2" data-i18n="lvl2">Level 2 - Core Algorithms (Placement Quiz)</option>
+            <option value="3" data-i18n="lvl3">Level 3 - Intermediate (Placement Quiz)</option>
+            <option value="4" data-i18n="lvl4">Level 4 - Advanced (Placement Quiz)</option>
+          </select>
+          <i class='bx bx-code-alt'></i>
+        </div>
+
+        <div class="input-box select-input-box">
+          <label for="preferredLanguage" data-i18n="prefLangLabel">Preferred Programming Language</label>
+          <select id="preferredLanguage" required>
+            <option value="C++" selected>C++</option>
+            <option value="Python">Python</option>
+            <option value="Java">Java</option>
+            <option value="C">C</option>
+          </select>
+          <i class='bx bx-terminal'></i>
+        </div>
+
+        <div class="input-box has-pw-eye">
+          <input type="password" id="regPassword" data-i18n-placeholder="regPassPh" placeholder="Password" required />
+          <button type="button" class="pw-eye-btn" data-target="regPassword" aria-label="Show password"><i class='bx bx-show'></i></button>
+          <i class='bx bxs-lock-alt'></i>
+          <div class="field-error-msg" id="errRegPassword"></div>
+        </div>
+
+        <div class="bot-check-box">
+          <i class='bx bx-shield-quarter' style="color:#15803d; font-size:1.15rem;"></i>
+          <span class="bot-check-question" id="regChallengeQ">...</span>
+          <input type="number" class="bot-check-input" id="regChallengeAns" placeholder="?" />
+          <button type="button" class="bot-refresh-btn" id="refreshRegChallenge" title="Refresh"><i class='bx bx-refresh'></i></button>
+        </div>
+        <div class="field-error-msg" id="errRegChallenge"></div>
+        <div class="field-error-msg" id="errRegGeneral"></div>
+
+        <button type="submit" class="btn-submit" data-i18n="registerBtn">Create Account</button>
+      </form>
+    </div>
+
+    <div class="toggle-box">
+      <div class="toggle-panel toggle-left">
+        <h2 data-i18n="leftHeading">Welcome!</h2>
+        <p data-i18n="leftText">New student? Create your account now.</p>
+        <button type="button" class="btn-toggle" id="registerToggleBtn" data-i18n="leftBtn">Sign Up</button>
+      </div>
+
+      <div class="toggle-panel toggle-right">
+        <h2 data-i18n="rightHeading">Welcome Back!</h2>
+        <p data-i18n="rightText">Already have an account? Sign in now.</p>
+        <button type="button" class="btn-toggle" id="loginToggleBtn" data-i18n="rightBtn">Login</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

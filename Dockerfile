@@ -1,14 +1,22 @@
-FROM node:22-slim
+FROM node:22-bookworm-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    g++ \
+    python3 \
+    openjdk-17-jdk-headless \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=docker:27-cli /usr/local/bin/docker /usr/local/bin/docker
-COPY package.json package-lock.json ./
-COPY apps/api/package.json apps/api/
-COPY apps/worker/package.json apps/worker/
-COPY packages/db/package.json packages/db/
-COPY packages/shared/package.json packages/shared/
-RUN npm ci --include=dev --no-audit --no-fund
-COPY . .
-USER node
-# api, worker and migrate use this same image with a different command (see docker-compose.yml)
-CMD ["npx", "tsx", "apps/api/src/server.ts"]
+
+COPY package.json ./
+RUN npm install --omit=dev
+
+COPY server ./server
+COPY migrations ./migrations
+COPY admin ./admin
+COPY student ./student
+COPY login-page ./login-page
+
+EXPOSE 3000
+CMD ["node", "server/index.js"]

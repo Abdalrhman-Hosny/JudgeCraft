@@ -1,73 +1,96 @@
-# Dev:  docker compose up -d db   then   npm run db:migrate && npm run dev:api / dev:worker
-# Prod: docker compose --profile app up -d --build
-# Secrets come from .env (never committed). Memory limits fit a 2 GB box.
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: judgecraft
-    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=40", "-c", "work_mem=4MB"]
-    volumes: [pgdata:/var/lib/postgresql/data]
-    ports: ["127.0.0.1:5432:5432"]          # localhost only, never public
-    mem_limit: 512m
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d judgecraft"], interval: 5s, retries: 10 }
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-judgecraft_dev}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d judgecraft"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   migrate:
-    profiles: [app]
     build: .
-    command: ["npx", "tsx", "packages/db/src/migrate.ts"]
+    profiles: ["app"]
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
-      MIGRATE_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/judgecraft
-      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
-    depends_on: { db: { condition: service_healthy } }
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-judgecraft_dev}@db:5432/judgecraft
+    command: ["node", "server/migrate.js"]
+    restart: "no"
+
+  sandbox:
+    build: ./sandbox
+    image: judgecraft-sandbox:latest
+    profiles: ["app"]
+    command: ["echo", "judgecraft-sandbox ready"]
     restart: "no"
 
   api:
-    profiles: [app]
     build: .
-    restart: unless-stopped
+    profiles: ["app"]
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
-      NODE_ENV: production
-      PORT: "3000"
-      COOKIE_SECURE: "true"
+      PORT: 3000
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-judgecraft_dev}@db:5432/judgecraft
+      JUDGE_MODE: ${JUDGE_MODE:-docker}
       AI_API_KEY: ${AI_API_KEY:-}
-      DATABASE_URL: postgres://judgecraft_app:${APP_DB_PASSWORD}@db:5432/judgecraft
-    depends_on: { migrate: { condition: service_completed_successfully } }
-    mem_limit: 300m
+      AI_BASE_URL: ${AI_BASE_URL:-https://abliterator.ai/v1}
+      AI_MODEL: ${AI_MODEL:-deepseek-v4.1-flash-abliterated}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - jcdata:/app/data
+    restart: unless-stopped
 
   worker:
-    profiles: [app]
     build: .
-    command: ["npx", "tsx", "apps/worker/src/index.ts"]
-    restart: unless-stopped
+    profiles: ["app"]
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
-      NODE_ENV: production
-      JUDGE_MODE: ${JUDGE_MODE:-docker}     # 'mock' is refused in production unless ALLOW_MOCK_JUDGE is set
-      ALLOW_MOCK_JUDGE: ${ALLOW_MOCK_JUDGE:-}
-      DATABASE_URL: postgres://judgecraft_app:${APP_DB_PASSWORD}@db:5432/judgecraft
-    # only the worker may talk to Docker (it starts the sandbox containers); the API never gets the socket
-    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
-    group_add: ["${DOCKER_GID:-999}"]
-    depends_on: { migrate: { condition: service_completed_successfully } }
-    mem_limit: 700m
-
-  sandbox:
-    profiles: [app]
-    build: ./infra/sandbox
-    image: judgecraft-sandbox
-    command: ["true"]
-    restart: "no"
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-judgecraft_dev}@db:5432/judgecraft
+      JUDGE_MODE: ${JUDGE_MODE:-docker}
+    group_add:
+      - "${DOCKER_GID:-999}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - jcdata:/app/data
+    command: ["node", "server/worker.js"]
+    restart: unless-stopped
 
   caddy:
-    profiles: [app]
     image: caddy:2-alpine
+    profiles: ["app"]
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-:80}
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./:/srv:ro
     restart: unless-stopped
-    ports: ["80:80", "443:443"]
-    environment: { DOMAIN: "${DOMAIN:?set DOMAIN in .env}" }
-    volumes: [./infra/Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, ./apps/web/dist:/srv:ro]
-    depends_on: [api]
-    mem_limit: 100m
 
-volumes: { pgdata: {}, caddy_data: {} }
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    network_mode: host
+    command: ["tunnel", "--no-autoupdate", "--url", "http://localhost:80"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  jcdata:
