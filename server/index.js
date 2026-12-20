@@ -553,6 +553,26 @@ function problemMatchesTopic(p, t) {
   return p.topicId && p.topicId === t.id && !p.topicEn && !p.topicAr;
 }
 
+function isNotifVisibleToStudent(db, n, user) {
+  if (!user) return true;
+  if (Array.isArray(n.targetUserIds) && !n.targetUserIds.includes(user.id)) return false;
+  if (user.role === 'student' && user.createdAt) {
+    const userCreatedMs = Date.parse(user.createdAt);
+    const ntfMs = n.createdAt ? Date.parse(n.createdAt) : NaN;
+    if (!Number.isNaN(userCreatedMs) && !Number.isNaN(ntfMs) && ntfMs < userCreatedMs) {
+      if (n.source === 'contests' && n.contestId) {
+        const cnt = (db.contests || []).find(c => c.id === n.contestId);
+        if (!cnt) return false;
+        const endMs = getContestEndMs(cnt);
+        if (cnt.status === 'ended' || (endMs !== null && endMs < userCreatedMs)) return false;
+        return true;
+      }
+      return false;
+    }
+  }
+  return true;
+}
+
 function buildStudentDashboard(db, user) {
   const levelNames = {
     1: { ar: 'الأساسيات', en: 'Basics' },
@@ -657,7 +677,7 @@ function buildStudentDashboard(db, user) {
   }
 
   const unreadNotifs = (db.notifications || []).filter(n =>
-    (!Array.isArray(n.targetUserIds) || n.targetUserIds.includes(user.id))
+    isNotifVisibleToStudent(db, n, user)
     && !(n.readByUserIds || []).includes(user.id)
   );
 
@@ -963,6 +983,7 @@ async function sendTelegramNotification(db, ntf) {
         requestedLevel,
         points: 0,
         status: 'active',
+        createdAt: new Date().toISOString(),
         lastSeenAt: new Date().toISOString(),
         lastAr: 'الآن',
         lastEn: 'Now',
@@ -1916,7 +1937,16 @@ function buildContestStandings(db, contest, opts = {}) {
     if (pathname === '/api/v1/contests' && req.method === 'GET') {
       try { checkAndNotifyStartedContests(db, sendTelegramNotification); } catch (_) {}
       const now = Date.now();
-      const contests = (db.contests || []).map(c => {
+      const userCreatedMs = (activeStudent?.role === 'student' && activeStudent?.createdAt) ? Date.parse(activeStudent.createdAt) : NaN;
+      const contests = (db.contests || []).filter(c => {
+        if (Number.isNaN(userCreatedMs)) return true;
+        const endMs = getContestEndMs(c);
+        const isEndedBeforeJoin = (c.status === 'ended' || (endMs !== null && endMs < userCreatedMs));
+        if (!isEndedBeforeJoin) return true;
+        const isReg = (c.registeredUserIds || []).includes(activeStudent.id);
+        const hasSubs = (db.submissions || []).some(s => s.userId === activeStudent.id && s.contestId === c.id);
+        return isReg || hasSubs;
+      }).map(c => {
         const startMs = getContestStartMs(c);
         const endMs = getContestEndMs(c);
         const effectiveStatus = (c.status !== 'draft' && endMs !== null && now >= endMs) ? 'ended' : c.status;
@@ -2087,7 +2117,7 @@ function buildContestStandings(db, contest, opts = {}) {
       const source = urlObj.searchParams.get('source') || 'all';
       const uid = activeStudent?.id;
       const allList = (db.notifications || [])
-        .filter(n => !Array.isArray(n.targetUserIds) || (uid && n.targetUserIds.includes(uid)))
+        .filter(n => isNotifVisibleToStudent(db, n, activeStudent))
         .map(n => ({
           ...n,
           isRead: uid ? (n.readByUserIds || []).includes(uid) : false
@@ -2113,7 +2143,7 @@ function buildContestStandings(db, contest, opts = {}) {
       }
       const uid = activeStudent?.id;
       const unreadCount = (db.notifications || []).filter(n =>
-        (!Array.isArray(n.targetUserIds) || (uid && n.targetUserIds.includes(uid)))
+        isNotifVisibleToStudent(db, n, activeStudent)
         && !(n.readByUserIds || []).includes(uid)
       ).length;
       return sendJson(res, 200, { ok: true, unreadCount });
@@ -2265,6 +2295,7 @@ function buildContestStandings(db, contest, opts = {}) {
           id: 'ntf-' + Date.now(),
           kind: 'auto',
           source: 'college',
+          problemId: prob.id,
           senderName: activeAdmin?.name || '',
           title: 'مسألة جديدة',
           titleEn: 'New Problem',
@@ -2343,6 +2374,7 @@ function buildContestStandings(db, contest, opts = {}) {
           id: 'ntf-' + Date.now(),
           kind: 'auto',
           source: 'contests',
+          contestId: cnt.id,
           senderName: activeAdmin?.name || '',
           title: `مسابقة جديدة: ${cnt.title}`,
           titleEn: `New Contest: ${cnt.title}`,
@@ -2528,6 +2560,41 @@ function buildContestStandings(db, contest, opts = {}) {
       addAudit(db, activeAdmin?.email, 'تحديث إعدادات الكلية', 'Updated college settings');
       writeLocalDb(db);
       return sendJson(res, 200, { collegeSettings: db.collegeSettings });
+    }
+
+    const adminStuResetMatch = pathname.match(/^\/api\/v1\/admin\/students\/([^/]+)\/reset-password-link$/);
+    if (adminStuResetMatch && req.method === 'POST') {
+      const stuId = decodeURIComponent(adminStuResetMatch[1]);
+      const stu = (db.users || []).find(u => u.id === stuId && u.role === 'student');
+      if (!stu) return sendJson(res, 404, { error: 'Student not found' });
+      const resetToken = crypto.randomBytes(24).toString('hex');
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      db.passwordResets = (db.passwordResets || []).filter(r => new Date(r.expiresAt).getTime() > Date.now() && r.userId !== stu.id);
+      db.passwordResets.push({ token: resetToken, userId: stu.id, email: stu.email, expiresAt });
+      writeLocalDb(db);
+
+      const proto = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000';
+      const resetUrl = `${proto}://${host}/login-page/index.html?reset=${resetToken}`;
+      let sentTelegram = false;
+      if (stu.telegramLinked && stu.telegramChatId) {
+        const { token: tgToken } = await getTelegramConfig(db);
+        if (tgToken) {
+          try {
+            const tgRes = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                chat_id: stu.telegramChatId,
+                text: `🔐 JudgeCraft Password Reset\n\nHi ${stu.nameEn || stu.name},\nAdmin sent you a password reset link (valid for 15 minutes):\n\n${resetUrl}`
+              })
+            });
+            if (tgRes.ok) sentTelegram = true;
+          } catch (_) {}
+        }
+      }
+      addAudit(db, activeAdmin?.email, `إرسال رابط إعادة تعيين الباسورد إلى ${stu.email}`, `Sent password reset link to ${stu.email}`);
+      return sendJson(res, 200, { ok: true, sentTelegram, resetUrl });
     }
 
     const adminStuTgMatch = pathname.match(/^\/api\/v1\/admin\/students\/([^/]+)\/telegram$/);

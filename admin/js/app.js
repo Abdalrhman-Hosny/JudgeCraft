@@ -261,7 +261,18 @@ function computeLiveStats() {
     const lv = Number(p.level) || 1;
     if (publishedByLevel[lv] !== undefined) publishedByLevel[lv]++;
   });
-  const activeContestsCount = contests.filter(c => (c.status || 'open') !== 'ended').length;
+  const nowMs = Date.now();
+  const contestCounts = { total: contests.length, live: 0, upcoming: 0, ended: 0 };
+  contests.forEach(c => {
+    const sStr = (c.startDate || c.date) && (c.startTime || c.time) ? `${c.startDate || c.date}T${c.startTime || c.time}:00` : '';
+    const eStr = (c.endDate || c.date) && c.endTime ? `${c.endDate || c.date}T${c.endTime}:00` : '';
+    const sMs = c.startAtIso ? Date.parse(c.startAtIso) : (sStr ? Date.parse(sStr) : NaN);
+    const eMs = c.endAtIso ? Date.parse(c.endAtIso) : (eStr ? Date.parse(eStr) : NaN);
+    const ended = c.status === 'ended' || (c.status !== 'draft' && !Number.isNaN(eMs) && nowMs >= eMs);
+    if (ended) contestCounts.ended++;
+    else if (c.status === 'open' && (Number.isNaN(sMs) || nowMs >= sMs)) contestCounts.live++;
+    else contestCounts.upcoming++;
+  });
   const totalStudentsCount = students.length;
 
   let acceptanceRate = 0;
@@ -293,7 +304,8 @@ function computeLiveStats() {
     totalStudents: totalStudentsCount,
     publishedProblems: publishedProblemsCount,
     publishedByLevel,
-    activeContests: activeContestsCount,
+    activeContests: contestCounts.total,
+    contestCounts,
     acceptanceRate,
     levelRates
   };
@@ -324,6 +336,18 @@ function updateStatsDOM() {
       : `Completion rate calculated across all ${stats.totalStudents} students`;
   }
   if (valContests) valContests.textContent = stats.activeContests.toLocaleString();
+  const valContestBreakdown = document.getElementById('statContestsBreakdown');
+  if (valContestBreakdown && stats.contestCounts) {
+    const cc = stats.contestCounts;
+    const pills = [
+      { label: ar ? 'جارية' : 'Live', val: cc.live },
+      { label: ar ? 'قادمة' : 'Upcoming', val: cc.upcoming },
+      { label: ar ? 'منتهية' : 'Ended', val: cc.ended }
+    ];
+    valContestBreakdown.innerHTML = pills.map(x =>
+      `<span style="display:inline-flex; align-items:center; gap:6px; background:var(--surface-soft); border:1px solid var(--border); border-radius:999px; padding:3px 10px; margin:3px 4px 0 0; font-size:0.72rem; font-weight:700;"><span>${x.label}</span><strong style="color:var(--primary);">${x.val}</strong></span>`
+    ).join('');
+  }
   if (valAcceptance) valAcceptance.textContent = `${stats.acceptanceRate}%`;
 
   const topLvEl = document.getElementById('statTopLevelVal');
@@ -436,9 +460,9 @@ function renderPage(pageKey) {
           <small id="statPublishedBreakdown" style="display:block; margin-top:4px; font-size:0.75rem; color:var(--text-muted);"></small>
         </div>
         <div class="stat-card">
-          <span>${ar ? 'الهاكاثون والمسابقات المفتوحة' : 'Open Contests'}</span>
+          <span>${ar ? 'المسابقات' : 'Contests'}</span>
           <strong id="statActiveContestsVal">0</strong>
-          <small style="display:block; margin-top:4px; font-size:0.73rem; color:var(--text-muted);">${ar ? 'متاحة للحجز أو المشاركة الآن' : 'Available for booking or participation'}</small>
+          <small id="statContestsBreakdown" style="display:block; margin-top:4px; font-size:0.75rem; color:var(--text-muted);"></small>
         </div>
       </div>
       <div class="two-col-equal" style="align-items:stretch;">
@@ -1136,13 +1160,6 @@ function renderPage(pageKey) {
                 <label for="cntPenalty">${ar ? 'الـ Penalty (دقيقة)' : 'Penalty (minutes)'}</label>
                 <input id="cntPenalty" type="number" min="0" value="20" />
               </div>
-              <div class="form-group">
-                <label for="cntLocationMode">${ar ? 'مكان انعقاد المسابقة' : 'Contest Mode'}</label>
-                <select id="cntLocationMode">
-                  <option value="in_person">${ar ? 'في مقر معين (أونلاين داخل المقر)' : 'On-site (In-person)'}</option>
-                  <option value="online">${ar ? 'أونلاين من البيت' : 'Online from Home'}</option>
-                </select>
-              </div>
             </div>
           </div>
 
@@ -1155,7 +1172,7 @@ function renderPage(pageKey) {
             </label>
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
               <button type="button" class="btn-outline" id="cntDownloadTemplateBtn">${ar ? 'تحميل القالب (CSV/Excel)' : 'Download Template'}</button>
-              <button type="button" class="btn-primary" id="cntTriggerUploadBtn">${ar ? 'رفع الشيت بعد التعبئة' : 'Upload Filled Sheet'}</button>
+              <button type="button" class="btn-primary" id="cntTriggerUploadBtn">${ar ? 'رفع شيت الأسئلة' : 'Upload Questions Sheet'}</button>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
               <span class="pill-neutral" id="cntUploadedProblemsBadge">${ar ? 'لم يتم رفع مسائل بعد' : 'No problems uploaded yet'}</span>
@@ -1180,7 +1197,7 @@ function renderPage(pageKey) {
           <h1 class="page-title">${ar ? 'إنشاء الـ Test Cases' : 'Create Test Cases'}</h1>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <button type="button" class="btn-outline" id="tcDownloadExcelBtn">${ar ? 'تحميل شيت Excel للـ Test Cases' : 'Download Test Cases Excel'}</button>
+          <button type="button" class="btn-outline" id="tcDownloadExcelBtn">${ar ? 'تحميل قالب الـ Excel للـ Test Cases' : 'Download Test Cases Excel Template'}</button>
           <label class="btn-primary" for="tcUploadExcelInput" style="cursor:pointer; margin:0;">
             ${ar ? 'رفع شيت الـ Test Cases' : 'Upload Test Cases Sheet'}
             <input id="tcUploadExcelInput" type="file" accept=".csv,.xlsx,.xls" style="display:none;" />
@@ -2360,10 +2377,24 @@ function bindPageEvents(pageKey) {
       }
 
       if (resetBtn && fb) {
-        resetBtn.addEventListener('click', () => {
-          fb.textContent = ar
-            ? `تم إنشاء وإرسال رابط إعادة تعيين الباسورد إلى ${stu.email || 'البريد الجامعي'}.`
-            : `Password reset link generated and sent to ${stu.email || 'student email'}.`;
+        resetBtn.addEventListener('click', async () => {
+          resetBtn.disabled = true;
+          fb.style.color = 'var(--text-muted)';
+          fb.textContent = ar ? 'جاري إنشاء وإرسال رابط إعادة التعيين...' : 'Sending password reset link...';
+          try {
+            const res = await apiJson(`/api/v1/admin/students/${encodeURIComponent(stu.id)}/reset-password-link`, { method: 'POST' });
+            if (res && res.ok) {
+              fb.style.color = 'var(--primary)';
+              fb.textContent = res.sentTelegram
+                ? (ar ? 'تم إرسال رابط إعادة تعيين الباسورد للطالب على تيليجرام ✓' : 'Password reset link sent to student on Telegram ✓')
+                : (ar ? `الطالب لم يربط تيليجرام. الرابط: ${res.resetUrl}` : `Telegram not linked. Link: ${res.resetUrl}`);
+            } else {
+              fb.style.color = '#dc2626';
+              fb.textContent = (res && res.error) ? res.error : (ar ? 'تعذر إرسال الرابط.' : 'Failed to send reset link.');
+            }
+          } finally {
+            resetBtn.disabled = false;
+          }
         });
       }
 
@@ -3544,7 +3575,6 @@ function bindPageEvents(pageKey) {
     const fTime = document.getElementById('cntFreezeTime');
     const capInp = document.getElementById('cntCapacity');
     const penInp = document.getElementById('cntPenalty');
-    const locModeInp = document.getElementById('cntLocationMode');
     const simCheck = document.getElementById('cntSimilarityCheck');
 
     if (existing) {
@@ -3559,7 +3589,6 @@ function bindPageEvents(pageKey) {
       if (fTime && existing.freezeTime) fTime.value = existing.freezeTime;
       if (capInp) capInp.value = String(existing.capacity || 40);
       if (penInp) penInp.value = String(existing.penalty || 20);
-      if (locModeInp) locModeInp.value = existing.locationMode === 'online' ? 'online' : 'in_person';
       if (simCheck) simCheck.checked = existing.similarityCheck !== false;
     }
 
@@ -3656,30 +3685,44 @@ function bindPageEvents(pageKey) {
         }
         return;
       }
-      if (statusVal === 'open' || statusVal === 'published') {
-        const startDateStr = sDate ? sDate.value : '2026-12-28';
-        const startTimeStr = sTime ? sTime.value : '18:00';
-        const startMs = (startDateStr && startTimeStr) ? Date.parse(`${startDateStr}T${startTimeStr}:00`) : NaN;
-        if (!Number.isNaN(startMs) && startMs <= Date.now()) {
-          if (msg) {
-            msg.style.color = '#dc2626';
-            msg.textContent = ar
-              ? 'يجب تعديل ميعاد بدء المسابقة أولاً لأن الموعد المحدد قد مضى.'
-              : 'Please update the contest start date/time first because the scheduled time has already passed.';
-          }
-          return;
-        }
-      }
-      const title = (titleInp ? titleInp.value : '').trim() || (ar ? 'مسابقة جديدة' : 'New Contest');
-      const finalStatus = statusVal === 'published' ? 'open' : statusVal;
       const sDateVal = sDate && sDate.value ? sDate.value : '2026-12-28';
       const sTimeVal = sTime && sTime.value ? sTime.value : '18:00';
       const eDateVal = eDate && eDate.value ? eDate.value : sDateVal;
       const eTimeVal = eTime && eTime.value ? eTime.value : '21:00';
-      const fTimeVal = fTime ? fTime.value : '20:30';
+      const fTimeVal = fTime ? fTime.value : '';
       const sLocalMs = Date.parse(`${sDateVal}T${sTimeVal}:00`);
       const eLocalMs = Date.parse(`${eDateVal}T${eTimeVal}:00`);
       const fLocalMs = (eDateVal && fTimeVal) ? Date.parse(`${eDateVal}T${fTimeVal}:00`) : NaN;
+      const nowCheck = Date.now() - 60000;
+      if (Number.isNaN(sLocalMs) || sLocalMs < nowCheck) {
+        if (msg) {
+          msg.style.color = '#dc2626';
+          msg.textContent = ar
+            ? 'تاريخ ووقت بداية المسابقة يجب أن يكونا في الوقت الحاضر أو المستقبل.'
+            : 'Contest start date & time must be in the present or future.';
+        }
+        return;
+      }
+      if (Number.isNaN(eLocalMs) || eLocalMs <= sLocalMs) {
+        if (msg) {
+          msg.style.color = '#dc2626';
+          msg.textContent = ar
+            ? 'تاريخ ووقت نهاية المسابقة يجب أن يكونا بعد البداية.'
+            : 'Contest end date & time must be after the start time.';
+        }
+        return;
+      }
+      if (fTimeVal && (Number.isNaN(fLocalMs) || fLocalMs <= sLocalMs || fLocalMs >= eLocalMs)) {
+        if (msg) {
+          msg.style.color = '#dc2626';
+          msg.textContent = ar
+            ? 'وقت التجميد (Blind Hour) يجب أن يكون بين وقت البداية ووقت النهاية.'
+            : 'Freeze time (Blind Hour) must be between start and end times.';
+        }
+        return;
+      }
+      const title = (titleInp ? titleInp.value : '').trim() || (ar ? 'مسابقة جديدة' : 'New Contest');
+      const finalStatus = statusVal === 'published' ? 'open' : statusVal;
       const payload = {
         id: existing ? existing.id : 'cnt-' + Date.now(),
         title,
@@ -3701,7 +3744,6 @@ function bindPageEvents(pageKey) {
         capacity: Number(capInp ? capInp.value : 40) || 40,
         participants: existing ? existing.participants : 0,
         penalty: Number(penInp ? penInp.value : 20) || 20,
-        locationMode: locModeInp ? locModeInp.value : 'in_person',
         status: finalStatus,
         problems: uploadedContestProblems || (existing && existing.problems ? existing.problems : [])
       };
@@ -4037,7 +4079,6 @@ function bindPageEvents(pageKey) {
               <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                 <h2 style="font-size:1.35rem; font-weight:800;">${escapeHtml(title)}</h2>
                 ${statusBadge}
-                <span class="pill-neutral">${contest.locationMode === 'online' ? (ar ? 'أونلاين من البيت' : 'Online from Home') : (ar ? 'في مقر معين' : 'On-site')}</span>
                 ${liveTimeBadge}
               </div>
               <p class="page-subtitle" style="margin-top:4px;">${escapeHtml(contest.date || '[تاريخ]')} • ${escapeHtml(contest.time || '[وقت]')} • ${escapeHtml(contest.level)}</p>
@@ -4098,8 +4139,8 @@ function bindPageEvents(pageKey) {
         <div class="two-col-equal" style="margin-bottom:16px;">
           <div class="panel" style="margin-bottom:0; overflow-x:auto;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
-              <h3 class="settings-card-title" style="margin:0;">${ar ? 'ترتيب الطلبة (لوحة النتائج المباشرة)' : 'Student Standings (Live Scoreboard)'}</h3>
-              <span class="pill-ok">${ar ? 'تحديث لحظي' : 'Live'}</span>
+              <h3 class="settings-card-title" style="margin:0;">${isEnded ? (ar ? 'ترتيب الطلبة (النتائج النهائية)' : 'Student Standings (Final)') : (ar ? 'ترتيب الطلبة (لوحة النتائج المباشرة)' : 'Student Standings (Live Scoreboard)')}</h3>
+              <span class="${isEnded ? 'pill-neutral' : 'pill-ok'}">${isEnded ? (ar ? 'انتهت' : 'Ended') : (ar ? 'تحديث لحظي' : 'Live')}</span>
             </div>
             <div id="adminContestStandingsBox">
               <p class="field-hint">${ar ? 'جاري تحميل الترتيب...' : 'Loading standings...'}</p>
@@ -4369,8 +4410,23 @@ function bindPageEvents(pageKey) {
     }
 
     window.__onAdminContestSubSse = () => {
-      if (currentPage === 'contest-details') loadAdminLiveStandings();
+      if (currentPage === 'contest-details' && !isEnded) loadAdminLiveStandings();
     };
+
+    if (window.__adminContestStandingsTimer) {
+      clearInterval(window.__adminContestStandingsTimer);
+      window.__adminContestStandingsTimer = null;
+    }
+    if (!isEnded) {
+      window.__adminContestStandingsTimer = setInterval(() => {
+        if (currentPage !== 'contest-details') {
+          clearInterval(window.__adminContestStandingsTimer);
+          window.__adminContestStandingsTimer = null;
+          return;
+        }
+        loadAdminLiveStandings();
+      }, 5000);
+    }
 
     window.__onAdminContestQuestionSse = (payload) => {
       if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
@@ -4491,8 +4547,23 @@ function bindPageEvents(pageKey) {
     }
 
     window.__onAdminContestSubSse = () => {
-      if (currentPage === 'contest-details') loadAdminLiveStandings();
+      if (currentPage === 'contest-details' && !isEnded) loadAdminLiveStandings();
     };
+
+    if (window.__adminContestStandingsTimer) {
+      clearInterval(window.__adminContestStandingsTimer);
+      window.__adminContestStandingsTimer = null;
+    }
+    if (!isEnded) {
+      window.__adminContestStandingsTimer = setInterval(() => {
+        if (currentPage !== 'contest-details') {
+          clearInterval(window.__adminContestStandingsTimer);
+          window.__adminContestStandingsTimer = null;
+          return;
+        }
+        loadAdminLiveStandings();
+      }, 5000);
+    }
 
     window.__onAdminContestQuestionSse = (payload) => {
       if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
@@ -4606,8 +4677,23 @@ function bindPageEvents(pageKey) {
     }
 
     window.__onAdminContestSubSse = () => {
-      if (currentPage === 'contest-details') loadAdminLiveStandings();
+      if (currentPage === 'contest-details' && !isEnded) loadAdminLiveStandings();
     };
+
+    if (window.__adminContestStandingsTimer) {
+      clearInterval(window.__adminContestStandingsTimer);
+      window.__adminContestStandingsTimer = null;
+    }
+    if (!isEnded) {
+      window.__adminContestStandingsTimer = setInterval(() => {
+        if (currentPage !== 'contest-details') {
+          clearInterval(window.__adminContestStandingsTimer);
+          window.__adminContestStandingsTimer = null;
+          return;
+        }
+        loadAdminLiveStandings();
+      }, 5000);
+    }
 
     window.__onAdminContestQuestionSse = (payload) => {
       if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
@@ -4785,8 +4871,23 @@ function bindPageEvents(pageKey) {
     }
 
     window.__onAdminContestSubSse = () => {
-      if (currentPage === 'contest-details') loadAdminLiveStandings();
+      if (currentPage === 'contest-details' && !isEnded) loadAdminLiveStandings();
     };
+
+    if (window.__adminContestStandingsTimer) {
+      clearInterval(window.__adminContestStandingsTimer);
+      window.__adminContestStandingsTimer = null;
+    }
+    if (!isEnded) {
+      window.__adminContestStandingsTimer = setInterval(() => {
+        if (currentPage !== 'contest-details') {
+          clearInterval(window.__adminContestStandingsTimer);
+          window.__adminContestStandingsTimer = null;
+          return;
+        }
+        loadAdminLiveStandings();
+      }, 5000);
+    }
 
     window.__onAdminContestQuestionSse = (payload) => {
       if (currentPage !== 'contest-details' || !payload || payload.contestId !== contest.id || !payload.question) return;
@@ -5929,5 +6030,37 @@ window.addEventListener('pageshow', async (e) => {
         lastActiveAt = Date.now();
       }
     }
+  });
+})();
+
+(function initGlobalDropzones() {
+  const findDropzone = (el) => el && el.closest ? el.closest('.dropzone-box') : null;
+  document.addEventListener('dragover', (e) => {
+    const dz = findDropzone(e.target);
+    if (!dz) return;
+    e.preventDefault();
+    dz.classList.add('drag-over');
+  });
+  document.addEventListener('dragleave', (e) => {
+    const dz = findDropzone(e.target);
+    if (!dz) return;
+    if (!dz.contains(e.relatedTarget)) dz.classList.remove('drag-over');
+  });
+  document.addEventListener('drop', (e) => {
+    const dz = findDropzone(e.target);
+    if (!dz) return;
+    e.preventDefault();
+    dz.classList.remove('drag-over');
+    const files = e.dataTransfer && e.dataTransfer.files;
+    if (!files || !files.length) return;
+    const forId = dz.getAttribute('for');
+    const inp = (forId ? document.getElementById(forId) : null) || dz.querySelector('input[type="file"]');
+    if (!inp) return;
+    try {
+      const dt = new DataTransfer();
+      Array.from(files).forEach(f => dt.items.add(f));
+      inp.files = dt.files;
+    } catch (_) {}
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
   });
 })();

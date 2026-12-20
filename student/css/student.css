@@ -182,28 +182,44 @@
 
 .notif-banner-card {
   border-radius: var(--radius-md);
-  padding: 14px 18px;
+  padding: 16px 18px;
   border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--primary);
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.notif-banner-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.07);
 }
 
 .notif-banner-card.src-college {
-  background: rgba(99, 102, 241, 0.08);
-  border-color: rgba(99, 102, 241, 0.28);
+  background: rgba(99, 102, 241, 0.07);
+  border-color: rgba(99, 102, 241, 0.25);
+  border-inline-start-color: #6366f1;
 }
 
 .notif-banner-card.src-system {
   background: var(--primary-soft);
-  border-color: rgba(23, 114, 69, 0.28);
+  border-color: rgba(23, 114, 69, 0.25);
+  border-inline-start-color: var(--primary);
 }
 
 .notif-banner-card.src-contests {
   background: var(--warning-bg);
   border-color: rgba(234, 179, 8, 0.35);
+  border-inline-start-color: #d97706;
+}
+
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none !important;
 }
 
 .podium-grid {

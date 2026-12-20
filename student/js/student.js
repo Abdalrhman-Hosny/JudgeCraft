@@ -275,7 +275,15 @@ function navigate(pageKey, opts = {}) {
     state.prevPage = currentPage || 'dashboard';
     state.quizIntroAck = false;
   }
-  const histState = { page: pageKey, topicId: state.topicId || null, level: state.level || 1, problemId: state.problemId || null };
+  const histState = {
+    page: pageKey,
+    topicId: state.topicId || null,
+    level: state.level || 1,
+    problemId: state.problemId || null,
+    contestId: state.contestId || null,
+    problemCode: pageKey === 'contest-live' ? (state.contestProblemCode || null) : null,
+    scoreboard: pageKey === 'contest-live' ? !!state.contestScoreboardView : false
+  };
   const sameTopicStay = pageKey === 'topic-detail' && opts.forcePush;
   if (pushHist && (currentPage !== pageKey || sameTopicStay)) {
     try { history.pushState(histState, '', `#${pageKey}`); } catch (_) {}
@@ -425,8 +433,16 @@ async function renderTelegramGate(userObj) {
   });
 
   const checkNow = async () => {
+    if (state.telegramLinked === true) {
+      if (tgPollTimer) { clearInterval(tgPollTimer); tgPollTimer = null; }
+      return true;
+    }
     try {
       const s = await apiFetch('/api/v1/student/telegram/status');
+      if (state.telegramLinked === true) {
+        if (tgPollTimer) { clearInterval(tgPollTimer); tgPollTimer = null; }
+        return true;
+      }
       if (s.linked) {
         state.telegramLinked = true;
         if (tgPollTimer) { clearInterval(tgPollTimer); tgPollTimer = null; }
@@ -1755,37 +1771,6 @@ async function renderStudentPage(pageKey) {
         document.removeEventListener('visibilitychange', window.__contestTabGuardHandler);
         window.__contestTabGuardHandler = null;
       }
-      if (!isContestEnded && contest.isRegistered) {
-        let tabWarnCount = 0;
-        window.__contestTabGuardHandler = () => {
-          if (currentPage !== 'contest-live' || !document.hidden) return;
-          tabWarnCount++;
-          try {
-            fetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/tab-switch`, {
-              method: 'POST',
-              credentials: 'include',
-              keepalive: true
-            }).catch(() => {});
-          } catch (_) {}
-          const oldW = document.getElementById('jcTabGuardModal');
-          if (oldW) oldW.remove();
-          const wm = document.createElement('div');
-          wm.id = 'jcTabGuardModal';
-          wm.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:10000; display:flex; align-items:center; justify-content:center; padding:16px;';
-          wm.innerHTML = `
-            <div class="panel" style="max-width:420px; width:100%; border-top:4px solid #dc2626; text-align:center;">
-              <h3 class="settings-card-title" style="color:#dc2626; margin-bottom:8px;">${ar ? 'تحذير: الخروج من تبويب المسابقة' : 'Warning: Left Contest Tab'}</h3>
-              <p class="page-subtitle" style="line-height:1.7; margin-bottom:14px;">
-                ${ar ? `تم رصد خروجك من صفحة المسابقة (تنبيه رقم ${tabWarnCount}). يُمنع فتح تبويبات خارجية أثناء المسابقة وقد يتم إبلاغ الإدارة.` : `Leaving the contest tab was detected (Warning #${tabWarnCount}). External tabs are not allowed during the contest.`}
-              </p>
-              <button type="button" class="btn-primary" id="closeTabGuardBtn">${ar ? 'فهمت، العودة للمسابقة' : 'Understood, Return'}</button>
-            </div>
-          `;
-          document.body.appendChild(wm);
-          wm.querySelector('#closeTabGuardBtn')?.addEventListener('click', () => wm.remove());
-        };
-        document.addEventListener('visibilitychange', window.__contestTabGuardHandler);
-      }
 
       if (window.__contestClockTimer) { clearInterval(window.__contestClockTimer); window.__contestClockTimer = null; }
       if (!isContestEnded && !Number.isNaN(endMs)) {
@@ -2095,7 +2080,7 @@ async function renderStudentPage(pageKey) {
             const nTitle = ar ? (n.title || '') : (n.titleEn || n.title || '');
             const nMsg = ar ? (n.message || '') : (n.messageEn || n.message || '');
             return `
-            <div class="notif-banner-card src-${escapeHtml(n.source || 'college')} ${n.isRead ? '' : 'notif-unread-item'}" data-nid="${escapeHtml(n.id)}" data-source="${escapeHtml(n.source || 'college')}" style="cursor:pointer; ${n.isRead ? 'opacity:0.8;' : ''}">
+            <div class="notif-banner-card src-${escapeHtml(n.source || 'college')} ${n.isRead ? '' : 'notif-unread-item'}" data-nid="${escapeHtml(n.id)}" data-source="${escapeHtml(n.source || 'college')}" data-cid="${escapeHtml(n.contestId || '')}" data-pid="${escapeHtml(n.problemId || '')}" style="cursor:pointer; ${n.isRead ? 'opacity:0.82;' : ''}">
               <div style="flex:1; min-width:0;">
                 <div class="field-hint">${n.source === 'system' ? (ar ? 'من النظام' : 'System') : n.source === 'contests' ? (ar ? 'المسابقات' : 'Contests') : (ar ? 'من إدارة الكلية' : 'College Admin')}</div>
                 ${nTitle && nTitle !== nMsg ? `<div style="font-weight:800; margin-bottom:2px;">${escapeHtml(nTitle)}</div>` : ''}
@@ -2109,11 +2094,12 @@ async function renderStudentPage(pageKey) {
 
       container.querySelectorAll('.notif-banner-card').forEach(card => {
         card.addEventListener('click', async () => {
-          const isContestNtf = card.dataset.source === 'contests';
+          const isContestNtf = card.dataset.source === 'contests' || Boolean(card.dataset.cid);
+          const targetProbId = card.dataset.pid || '';
           card.classList.toggle('expanded');
           if (card.classList.contains('notif-unread-item')) {
             card.classList.remove('notif-unread-item');
-            card.style.opacity = '0.8';
+            card.style.opacity = '0.82';
             state.unreadCount = Math.max(0, (Number(state.unreadCount) || 0) - 1);
             if (badge) {
               badge.textContent = String(state.unreadCount);
@@ -2137,6 +2123,10 @@ async function renderStudentPage(pageKey) {
             updateContestNavDot();
             if (typeof window.__renderStudentMobileNav === 'function') window.__renderStudentMobileNav();
             navigate('contests');
+          } else if (targetProbId) {
+            setStateProblemId(targetProbId);
+            state.contestMode = false;
+            navigate('problem-solve');
           }
         });
       });

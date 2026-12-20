@@ -371,6 +371,24 @@ loadBotChallenge('register');
 applyLanguage(localStorage.getItem('judge_lang') || 'en');
 updateRegEmailPreview();
 
+(function clearRegisterOnLoad() {
+  const resetFields = () => {
+    const rf = document.getElementById('registerForm');
+    if (rf) rf.reset();
+    ['regUsername', 'regAcademicNumber', 'regPassword', 'regChallengeAns'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    const lv = document.getElementById('initialLevel');
+    if (lv) lv.value = '1';
+    const pl = document.getElementById('preferredLanguage');
+    if (pl) pl.value = 'C++';
+  };
+  resetFields();
+  window.addEventListener('pageshow', resetFields);
+  setTimeout(resetFields, 150);
+})();
+
 function openAuthModal(htmlContent) {
   const old = document.getElementById('jcAuthModal');
   if (old) old.remove();

@@ -244,6 +244,15 @@ html[dir="rtl"] .input-box input {
   box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.14);
 }
 
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear,
+input[type="password"]::-webkit-contacts-auto-fill-button,
+input[type="password"]::-webkit-credentials-auto-fill-button {
+  display: none !important;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .input-box > i {
   position: absolute;
   inset-inline-end: 13px;

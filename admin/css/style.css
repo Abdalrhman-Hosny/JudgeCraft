@@ -2497,3 +2497,13 @@ body.dark-mode .stu-notif-panel {
   padding: 4px 8px;
   display: inline-block;
 }
+
+.dropzone-box.drag-over {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none !important;
+}
