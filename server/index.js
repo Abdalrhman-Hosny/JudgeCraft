@@ -1966,7 +1966,7 @@ function buildContestStandings(db, contest, opts = {}) {
       const cid = decodeURIComponent(cntStandingsMatch[1]);
       const contest = (db.contests || []).find(c => c.id === cid);
       if (!contest) return sendJson(res, 404, { error: 'Contest not found' });
-      const opts = isAdminUser(activeUser) ? { forAdmin: true } : { viewerUserId: activeUser?.id || null };
+      const opts = isAdminUser(activeStudent) ? { forAdmin: true } : { viewerUserId: activeStudent?.id || null };
       return sendJson(res, 200, buildContestStandings(db, contest, opts));
     }
 
@@ -1977,8 +1977,8 @@ function buildContestStandings(db, contest, opts = {}) {
       if (!contest) return sendJson(res, 404, { error: 'Contest not found' });
       contest.tabViolations = Array.isArray(contest.tabViolations) ? contest.tabViolations : [];
       contest.tabViolations.unshift({
-        userId: activeUser?.id || '',
-        userName: activeUser?.name || '',
+        userId: activeStudent?.id || '',
+        userName: activeStudent?.name || '',
         at: new Date().toISOString()
       });
       if (contest.tabViolations.length > 200) contest.tabViolations.length = 200;

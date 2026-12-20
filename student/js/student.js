@@ -1955,12 +1955,11 @@ async function renderStudentPage(pageKey) {
       if (mySeq !== renderSeq || currentPage !== pageKey) return;
       const contest = data.contests.find(c => c.id === state.contestId) || data.contests[data.contests.length - 1];
       const probs = contest.problems || [];
-      const standingsData = await apiFetch(`/api/v1/contests/${encodeURIComponent(contest.id)}/standings`).catch(() => ({ rows: [], problems: probs }));
 
       container.innerHTML = `
         <div class="page-header">
           <div>
-            <button type="button" class="back-link-btn" id="backToContestsPastBtn">${ar ? 'الرجوع للمسابقات' : 'Back to Contests'}</button>
+            <button type="button" class="back-link-btn" id="backToContestsPastBtn">${ar ? '← المسابقات' : '← Contests'}</button>
             <h1 class="page-title">${escapeHtml(ar ? contest.title : (contest.titleEn || contest.title))}</h1>
             <p class="page-subtitle">${escapeHtml(contest.date || '')} • ${escapeHtml(formatContestLevel(contest.level, ar))}</p>
           </div>
@@ -1973,10 +1972,6 @@ async function renderStudentPage(pageKey) {
             <div class="student-kpi-card"><span class="student-kpi-label">${ar ? 'الوقت الكلي' : 'Total Time'}</span><strong class="student-kpi-val">${contest.myTime ? `${contest.myTime} ${ar ? 'دقيقة' : 'mins'}` : '—'}</strong></div>
           </div>
         ` : ''}
-
-        <div style="margin-bottom:16px;">
-          ${buildContestScoreboardPanelHtml(standingsData, probs, true, ar)}
-        </div>
 
         <div class="panel" style="overflow-x:auto;">
           <h3 class="settings-card-title">${ar ? 'أسئلة المسابقة' : 'Contest Problems'}</h3>
