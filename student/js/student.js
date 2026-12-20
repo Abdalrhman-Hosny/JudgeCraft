@@ -1450,15 +1450,17 @@ async function renderStudentPage(pageKey) {
                 </tr>
               </thead>
               <tbody>
-                ${pastList.map(c => `
+                ${pastList.map(c => {
+                  const joined = !!(c.didParticipate || c.isRegistered || (c.mySubmissions && c.mySubmissions.length));
+                  return `
                   <tr>
                     <td><strong>${escapeHtml(ar ? c.title : (c.titleEn || c.title))}</strong></td>
                     <td>${escapeHtml(c.date)}</td>
-                    <td>${c.isRegistered ? (c.myRank ? `${c.myRank} ${ar ? 'من' : 'of'} ${c.participants || c.registered || 1}` : '—') : (ar ? 'لم يشارك' : 'Not registered')}</td>
-                    <td>${c.isRegistered ? `${c.mySolved ?? 0} ${ar ? 'من' : 'of'} ${(c.problems || []).length}` : '—'}</td>
+                    <td>${joined ? (c.myRank ? `${c.myRank} ${ar ? 'من' : 'of'} ${c.participants || c.registered || 1}` : '—') : (ar ? 'لم تشترك' : 'Not participated')}</td>
+                    <td>${joined ? `${c.mySolved ?? 0} ${ar ? 'من' : 'of'} ${(c.problems || []).length}` : '—'}</td>
                     <td><button type="button" class="prob-action-link view-past-cnt-btn" data-id="${c.id}">${ar ? 'تفاصيل' : 'Details'}</button></td>
-                  </tr>
-                `).join('')}
+                  </tr>`;
+                }).join('')}
               </tbody>
             </table>
           ` : `<p class="field-hint">${ar ? 'لا توجد مسابقات سابقة مسجلة بعد.' : 'No past contests recorded yet.'}</p>`}

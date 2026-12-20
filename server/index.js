@@ -1935,6 +1935,19 @@ function buildContestStandings(db, contest, opts = {}) {
         }
         const mySolved = Object.values(myProblemStatus).filter(v => v === 'solved').length;
         const isReg = (c.registeredUserIds || []).includes(activeStudent?.id);
+        const didParticipate = isReg || stuSubs.length > 0;
+        let myRank = c.myRank || null;
+        let myTime = c.myTime || null;
+        let participantsCount = (c.registeredUserIds || []).length || c.participants || 0;
+        if (effectiveStatus === 'ended' || didParticipate) {
+          const st = buildContestStandings(db, c, { viewerUserId: activeStudent?.id || null });
+          participantsCount = st.rows.length;
+          const myStRow = activeStudent ? st.rows.find(r => r.userId === activeStudent.id) : null;
+          if (myStRow && (stuSubs.length > 0 || isReg)) {
+            myRank = myStRow.rank;
+            myTime = myStRow.penalty;
+          }
+        }
         const visibleQuestions = isReg
           ? (c.questions || []).filter(q => q.audience === 'all' || (activeStudent && q.userId === activeStudent.id))
           : [];
@@ -1943,6 +1956,10 @@ function buildContestStandings(db, contest, opts = {}) {
           questions: visibleQuestions,
           status: effectiveStatus,
           isRegistered: isReg,
+          didParticipate,
+          myRank,
+          myTime,
+          participants: participantsCount,
           canCancel,
           myProblemStatus,
           mySolved,
